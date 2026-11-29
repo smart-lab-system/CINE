@@ -288,6 +288,17 @@ describe('session header (spec §3.3)', () => {
     expect(screen.getByRole('link', { name: 'Chốt điểm phiên' })).toHaveAttribute('href', '/teacher/grading/finalize?sessionId=s1');
   });
 
+  it('"Chốt điểm phiên" becomes a secondary outline button when every result is already finalized', () => {
+    h.results = {
+      ...h.results,
+      data: [result({ id: 'a', status: 'finalized' }), result({ id: 'b', status: 'exported' })],
+    };
+    render(<GradingPage />);
+    const link = screen.getByRole('link', { name: 'Chốt điểm phiên' });
+    expect(link.className).not.toContain('bg-accent-strong');
+    expect(link.className).toContain('bg-surface');
+  });
+
   it('finalizing is not offered before anything was graded - said, not silently dead', () => {
     h.results = { ...h.results, data: [] };
     render(<GradingPage />);

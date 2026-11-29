@@ -113,6 +113,7 @@ function SessionScreen({
 
   const running = (progress.data?.pending ?? 0) > 0;
   const allUngradable = list.length > 0 && counts.ungradable === list.length;
+  const allFinalized = list.length > 0 && counts.finalised === list.length;
   const loading = (results.isLoading && !results.data) || (progress.isLoading && !progress.data);
 
   // Danh sách chỉ được làm mới khi lượt chấm KẾT THÚC (useGradingProgress). Giữa chừng, mỗi lần đọc được tiến độ
@@ -148,6 +149,7 @@ function SessionScreen({
         resultCount={list.length}
         systemFailed={countSystemUngradable(list)}
         remaining={blockers(list).remaining}
+        allFinalized={allFinalized}
         stuck={progress.data ? stuckCountOf(progress.data, online, progress.isError ? progress.error : null) : 0}
         prepareReviewHref={showPrepareLink ? prepareHref : null}
       />

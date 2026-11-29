@@ -32,6 +32,7 @@ export function SessionHeader({
   resultCount,
   systemFailed,
   remaining = 0,
+  allFinalized = false,
   stuck = 0,
   prepareReviewHref = null,
 }: {
@@ -42,6 +43,8 @@ export function SessionHeader({
   systemFailed: number;
   /** Số bài còn chặn việc chốt (đang chấm, chờ duyệt, chưa xử lý). 0 = chốt được. */
   remaining?: number;
+  /** Mọi bài trong phiên đã chốt hết: hạ nút Chốt điểm phiên thành nút phụ (outline). */
+  allFinalized?: boolean;
   /** Số bài còn "đang chấm" nhưng không tiến trình nào xử lý: chấm lại chung một nút với bài lỗi hệ thống. */
   stuck?: number;
   /** Có địa chỉ thì hiện lối xem lại bước chuẩn bị. Màn chuẩn bị sửa được và màn đang xem lại thì để null. */
@@ -64,9 +67,9 @@ export function SessionHeader({
           </Button>
         )}
         {resultCount > 0 ? (
-          // Chỉ là CTA chính khi thật sự chốt được. Còn bài đang chấm thì nút phụ và nói rõ còn bao nhiêu bài.
+          // Chỉ là CTA chính khi thật sự sẵn sàng chốt (remaining = 0 và chưa chốt hết).
           <div className="flex flex-col items-end gap-1">
-            <Button asChild variant={remaining > 0 ? 'outline' : 'default'}>
+            <Button asChild variant={remaining > 0 || allFinalized ? 'outline' : 'default'}>
               <Link href={`/teacher/grading/finalize?sessionId=${sessionId}`}>Chốt điểm phiên</Link>
             </Button>
             {remaining > 0 && (
