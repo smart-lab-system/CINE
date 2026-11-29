@@ -33,7 +33,7 @@ export function CaseFlagsBanner({
         {unpriced.map((f) => (
           <li key={f.ruleKey} className="flex flex-wrap items-center justify-between gap-2 text-small">
             <span>
-              Luật <span className="font-mono">{f.ruleKey}</span> chưa có giá
+              Quy tắc <span className="font-mono">{f.ruleKey}</span> chưa có giá
             </span>
             <Button asChild size="sm" variant="outline">
               <Link href={rulesHref}>Đặt giá</Link>
@@ -46,7 +46,7 @@ export function CaseFlagsBanner({
               <span>{caseFlagLabel(flag.code, flag.detail)}</span>
               {RULE_FIXABLE.has(flag.code) ? (
                 <Button asChild size="sm" variant="outline">
-                  <Link href={rulesHref}>Tạo luật cho tiêu chí này</Link>
+                  <Link href={rulesHref}>Tạo quy tắc cho tiêu chí này</Link>
                 </Button>
               ) : (
                 <Button size="sm" variant="outline" onClick={onManualScore}>

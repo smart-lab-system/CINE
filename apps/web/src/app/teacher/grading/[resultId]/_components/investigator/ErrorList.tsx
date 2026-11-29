@@ -54,10 +54,10 @@ export function ErrorList({
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between">
-        <h2 className="section-label">Lỗi chẩn đoán được</h2>
+        <h2 className="section-label">Lỗi hệ thống tìm thấy</h2>
         <span className="text-caption text-muted-foreground">
           {errors.filter((e) => e.counted === 'counted').length} lỗi đã trừ
-          {errors.some((e) => e.counted === 'refuted') && ` · ${errors.filter((e) => e.counted === 'refuted').length} bị bác bỏ`}
+          {errors.some((e) => e.counted === 'refuted') && ` · ${errors.filter((e) => e.counted === 'refuted').length} đề nghị bỏ`}
           {errors.some((e) => e.counted === 'excluded') && ` · ${errors.filter((e) => e.counted === 'excluded').length} đã bỏ cho bài này`}
           {errors.some((e) => e.counted === 'unpriced') && ` · ${errors.filter((e) => e.counted === 'unpriced').length} chờ giá`}
         </span>
@@ -100,7 +100,7 @@ export function ErrorList({
                   <Badge variant="outline">Tiêu chí chạm trần</Badge>
                 )}
                 {unverified && !notCounted && (
-                  <Badge variant="warning">Chưa xác minh - vẫn bị trừ, nhưng bài không được tự duyệt</Badge>
+                  <Badge variant="warning">Chưa kiểm tra lại được — vẫn bị trừ, nhưng bài không được tự chốt</Badge>
                 )}
                 {excluded && <Badge variant="outline">Đã bỏ cho bài này</Badge>}
                 <span className="ml-auto font-semibold tabular-nums">
@@ -131,7 +131,7 @@ export function ErrorList({
                         disabled={busy}
                         onClick={() => setException.mutate({ resultId, ruleId: error.ruleId, direction: 'exclude' })}
                       >
-                        Đồng ý bác bỏ
+                        Đồng ý bỏ lỗi này
                       </Button>
                       <Button
                         variant="link"
@@ -170,7 +170,7 @@ export function ErrorList({
                   {!notCounted && !unverified && (
                     <>
                       <Link href={rulesHref} className="font-medium text-accent-strong hover:underline">
-                        Sửa luật này
+                        Sửa quy tắc này
                       </Link>
                       <Button
                         variant="link"

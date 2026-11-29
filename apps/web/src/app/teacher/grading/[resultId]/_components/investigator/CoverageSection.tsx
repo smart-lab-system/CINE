@@ -10,7 +10,7 @@ export function CoverageSection({ investigation }: { investigation: NonNullable<
 
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="section-label">Mức kiểm tra bài</h2>
+      <h2 className="section-label">Hệ thống đã kiểm tra những gì</h2>
       <p className="text-caption text-muted-foreground">
         "Không tìm thấy lỗi" và "đã kiểm và không có lỗi" là hai chuyện khác nhau. Đây là phần đã kiểm.
       </p>

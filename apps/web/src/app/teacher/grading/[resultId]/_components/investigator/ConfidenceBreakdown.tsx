@@ -48,7 +48,7 @@ export function ConfidenceBreakdown({
           <thead>
             <tr className="text-left text-caption text-muted-foreground">
               <th className="py-1 font-medium">Lỗi</th>
-              <th className="py-1 font-medium">Cách phát hiện</th>
+              <th className="py-1 font-medium">Cách hệ thống tìm ra lỗi</th>
               <th className="py-1 text-right font-medium">Trần</th>
               <th className="py-1 text-right font-medium">Điểm bị trừ</th>
             </tr>

@@ -57,7 +57,7 @@ describe('ErrorList', () => {
     expect(mutate).toHaveBeenCalledWith({ resultId: 'r1', ruleId: 'rule-1', direction: 'exclude' });
   });
 
-  it('"Sửa luật này" mở Bảng lỗi đúng rubric của bài', () => {
+  it('"Sửa quy tắc này" mở Bảng lỗi đúng rubric của bài', () => {
     render(
       <ErrorList
         resultId="r1"
@@ -70,7 +70,8 @@ describe('ErrorList', () => {
         rulesHref="/teacher/rules?rubric=CTDL"
       />,
     );
-    expect(screen.getByRole('link', { name: 'Sửa luật này' })).toHaveAttribute('href', '/teacher/rules?rubric=CTDL');
+    expect(screen.getByRole('heading', { name: 'Lỗi hệ thống tìm thấy' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sửa quy tắc này' })).toHaveAttribute('href', '/teacher/rules?rubric=CTDL');
   });
 
   it('hides exclude/include actions once the result is finalized (Review Focus #2)', () => {
@@ -118,9 +119,9 @@ describe('ErrorList', () => {
         />,
       );
 
-    it('"Đồng ý bác bỏ" sends exclude', () => {
+    it('"Đồng ý bỏ lỗi này" sends exclude', () => {
       renderRefuted();
-      fireEvent.click(screen.getByRole('button', { name: 'Đồng ý bác bỏ' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Đồng ý bỏ lỗi này' }));
       expect(mutate).toHaveBeenCalledWith({ resultId: 'r1', ruleId: 'rule-1', direction: 'exclude' });
     });
 
@@ -147,7 +148,7 @@ describe('ErrorList', () => {
           errorFlags={[]} verdicts={[]} investigationNotes={[]}
         />,
       );
-      expect(screen.queryByRole('button', { name: /Đồng ý bác bỏ|Không đồng ý/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Đồng ý bỏ lỗi này|Không đồng ý/ })).not.toBeInTheDocument();
     });
   });
 
@@ -182,7 +183,7 @@ describe('ErrorList', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Giữ lại lỗi này' }));
       expect(mutate).toHaveBeenCalledWith({ resultId: 'r1', ruleId: 'rule-1', direction: 'include' });
       expect(screen.queryByRole('button', { name: /Bỏ lỗi/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Sửa luật này' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Sửa quy tắc này' })).not.toBeInTheDocument();
     });
 
     it('is counted in the header summary', () => {
@@ -261,14 +262,14 @@ describe('ErrorList', () => {
         investigationNotes={[]}
       />,
     );
-    expect(screen.getByText('Chưa xác minh - vẫn bị trừ, nhưng bài không được tự duyệt')).toBeInTheDocument();
+    expect(screen.getByText('Chưa kiểm tra lại được — vẫn bị trừ, nhưng bài không được tự chốt')).toBeInTheDocument();
   });
 
   it('does not say it for an error nobody flagged as unverified', () => {
     render(
       <ErrorList resultId="r1" sessionId="s1" status="flagged_for_review" errors={[baseError]} errorFlags={[]} verdicts={[]} investigationNotes={[]} />,
     );
-    expect(screen.queryByText(/Chưa xác minh/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chưa kiểm tra lại được — vẫn bị trừ/)).not.toBeInTheDocument();
   });
 
   it('shows the investigation note as the evidence line when present', () => {

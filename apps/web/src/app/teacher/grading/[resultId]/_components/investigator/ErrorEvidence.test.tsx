@@ -37,6 +37,8 @@ const noVerdicts: ChallengeVerdict[] = [];
 describe('ErrorEvidence', () => {
   it('hiện luật, điều kiện đo, và cách phát hiện với mức chắc chắn, không dùng từ của AI', () => {
     render(<ErrorEvidence error={error()} toolCalls={[]} verdicts={noVerdicts} note={null} />);
+    expect(screen.getByText('Cách nhận biết:')).toBeInTheDocument();
+    expect(screen.getByText('Cách hệ thống tìm ra lỗi:')).toBeInTheDocument();
     expect(screen.getByText(/Có ca kiểm thử thuộc nhóm “bien” không đạt/)).toBeInTheDocument();
     expect(screen.getByText('Bỏ sót ca biên n = 0')).toBeInTheDocument();
     expect(screen.getByText(/Hệ thống đo bằng cách chạy bài/)).toBeInTheDocument();
@@ -84,7 +86,7 @@ describe('ErrorEvidence', () => {
       { lens: 'qua_tay', ruleKey: 'sai_ca_bien', status: 'confirmed', reason: 'Trừ 150 là đúng', toolCallIds: ['tc-2'] },
     ];
     render(<ErrorEvidence error={error()} toolCalls={[call('tc-2')]} verdicts={verdicts} note={null} />);
-    expect(screen.getByText(/Hệ thống kiểm lại: “Lỗi có thật không\?”/)).toBeInTheDocument();
+    expect(screen.getByText(/Hệ thống tự kiểm tra lại: “Lỗi có thật không\?”/)).toBeInTheDocument();
     expect(screen.getByText('Chưa có lý do kèm theo')).toBeInTheDocument();
     expect(screen.getByText('Trừ 150 là đúng')).toBeInTheDocument();
   });
@@ -94,7 +96,7 @@ describe('ErrorEvidence', () => {
     const bad: ErrorEvidenceItem = { file: 'main.cpp', startLine: 9, endLine: 9, quote: 'x', verified: false };
     render(<ErrorEvidence error={error()} toolCalls={[]} verdicts={noVerdicts} note={null} evidence={[ok, bad]} />);
     expect(screen.getByText('main.cpp:3')).toBeInTheDocument();
-    expect(screen.getByText(/Đã kiểm tra: đoạn này đúng là có trong bài/)).toBeInTheDocument();
+    expect(screen.getByText(/Đã đối chiếu: đoạn này đúng là có trong bài/)).toBeInTheDocument();
     expect(screen.getByText(/Không tìm thấy đoạn này trong bài, nên không dùng làm bằng chứng/)).toBeInTheDocument();
   });
 

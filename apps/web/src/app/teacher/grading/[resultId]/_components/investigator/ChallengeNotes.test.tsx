@@ -13,13 +13,13 @@ describe('ChallengeNotes', () => {
     render(<ChallengeNotes notes={[{ lens: 'gian_lan', suspected: true, note: 'đổi input vẫn ra cùng kết quả' }]} />);
     expect(screen.getByText('Có dấu hiệu gian lận không?')).toBeInTheDocument();
     expect(screen.getByText(/đổi input vẫn ra cùng kết quả/)).toBeInTheDocument();
-    expect(screen.getByText(/góc kiểm phản biện nghi ngờ/i)).toBeInTheDocument();
+    expect(screen.getByText(/hệ thống kiểm tra toàn bài thấy nghi vấn/i)).toBeInTheDocument();
   });
 
   it('ghi chú không nghi ngờ → KHÔNG nổi thành cảnh báo, nhưng vẫn đọc được trong mục thu gọn (§3.5: "không phát hiện gì" vẫn phải hiện)', () => {
     render(<ChallengeNotes notes={[{ lens: 'bo_sot', suspected: false, note: 'đã chạy đủ' }]} />);
-    expect(screen.queryByText(/góc kiểm phản biện nghi ngờ/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/không thấy vấn đề \(1\)/i)).toBeInTheDocument();
+    expect(screen.queryByText(/hệ thống kiểm tra toàn bài thấy nghi vấn/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Hệ thống kiểm tra toàn bài, không thấy vấn đề (1)')).toBeInTheDocument();
     expect(screen.getByText(/đã chạy đủ/)).toBeInTheDocument();
   });
 

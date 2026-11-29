@@ -56,13 +56,13 @@ export function ErrorEvidence({
     <div className="flex flex-col gap-3 text-small">
       <div className="flex flex-col gap-0.5">
         <p>
-          <span className="font-medium">Điều kiện:</span> {predicateText(error.predicate)}
+          <span className="font-medium">Cách nhận biết:</span> {predicateText(error.predicate)}
         </p>
         {error.ruleDescription && <p className="text-muted-foreground">{error.ruleDescription}</p>}
       </div>
 
       <p>
-        <span className="font-medium">Cách phát hiện:</span> {source.explain}
+        <span className="font-medium">Cách hệ thống tìm ra lỗi:</span> {source.explain}
       </p>
 
       <section aria-label="Bằng chứng" className="flex flex-col gap-2">
@@ -92,7 +92,7 @@ export function ErrorEvidence({
       {verdicts.map((v) => (
         <div key={`${v.lens}-${v.ruleKey}`} className={`flex flex-col gap-1 rounded-md p-2 ${VERDICT_LABEL[v.status].tintClass}`}>
           <p>
-            <span className="font-medium">Hệ thống kiểm lại: “{lensLabel(v.lens)}”</span>{' '}
+            <span className="font-medium">Hệ thống tự kiểm tra lại: “{lensLabel(v.lens)}”</span>{' '}
             <Badge variant={VERDICT_LABEL[v.status].variant}>{VERDICT_LABEL[v.status].label}</Badge>
           </p>
           <p className="text-muted-foreground">{v.reason ?? 'Chưa có lý do kèm theo'}</p>
@@ -188,7 +188,7 @@ function CodeEvidence({ item }: { item: ErrorEvidenceItem }) {
         </Button>
       )}
       {item.verified ? (
-        <p className="text-caption text-success-strong">Đã kiểm tra: đoạn này đúng là có trong bài.</p>
+        <p className="text-caption text-success-strong">Đã đối chiếu: đoạn này đúng là có trong bài.</p>
       ) : (
         <p className="text-caption text-warning-strong">
           Không tìm thấy đoạn này trong bài, nên không dùng làm bằng chứng.
