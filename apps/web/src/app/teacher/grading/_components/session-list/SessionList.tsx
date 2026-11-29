@@ -159,7 +159,7 @@ export function SessionList({ sessions, loading, error }: { sessions: SessionOve
           icon={Inbox}
           title="Chưa có phiên thi nào thu được bài"
           titleAs="h2"
-          description="Chấm điểm chỉ làm việc với bài đã thu. Mở quản lý bài thu để theo dõi và thu bài trước khi chấm."
+          description="Khi phiên thi kết thúc và đã thu bài, phiên sẽ tự xuất hiện ở đây để chấm điểm."
           action={
             <Button asChild variant="outline">
               <Link href="/teacher/submissions">Mở quản lý bài thu</Link>

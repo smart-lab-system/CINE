@@ -3,6 +3,7 @@
  * Dưới 1 giờ giữ giây để đồng hồ sống mỗi giây có ý nghĩa; từ 1 giờ trở lên chỉ hiện giờ và phút.
  */
 export function formatGradingElapsed(ms: number): string {
+  if (!Number.isFinite(ms)) return '0 giây';
   const totalSec = Math.max(0, Math.floor(ms / 1000));
   const hours = Math.floor(totalSec / 3600);
   const minutes = Math.floor((totalSec % 3600) / 60);

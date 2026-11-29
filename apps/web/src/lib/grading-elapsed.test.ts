@@ -23,6 +23,11 @@ describe('formatGradingElapsed', () => {
   it('không âm', () => {
     expect(formatGradingElapsed(-500)).toBe('0 giây');
   });
+
+  it('giá trị không hữu hạn (NaN, Infinity) trả về 0 giây', () => {
+    expect(formatGradingElapsed(Number.NaN)).toBe('0 giây');
+    expect(formatGradingElapsed(Number.POSITIVE_INFINITY)).toBe('0 giây');
+  });
 });
 
 describe('gradingInProgressMessage', () => {
