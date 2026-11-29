@@ -209,6 +209,7 @@ export default function GradingDetailPage({
           return spec?.approachKey === selectedApproachKey;
         })
       : rows;
+  const waitingForCriteria = readOnly && !aiFailedToGrade && visibleRows.length === 0;
 
   return (
     <div className="flex flex-col gap-5">
@@ -345,7 +346,16 @@ export default function GradingDetailPage({
             data-criteria-scroll
             className="flex min-h-0 max-h-[80vh] flex-col gap-3 overflow-y-auto p-4 [scroll-padding-top:0.75rem]"
           >
-            {aiFailedToGrade
+            {waitingForCriteria ? (
+              <div className="flex flex-col gap-3">
+                <p role="status" className="text-small text-muted-foreground">
+                  AI đang chấm bài này; kết quả hiện ở đây khi xong.
+                </p>
+                <Skeleton aria-hidden="true" className="h-20 w-full" />
+                <Skeleton aria-hidden="true" className="h-20 w-full" />
+                <Skeleton aria-hidden="true" className="h-16 w-4/5" />
+              </div>
+            ) : aiFailedToGrade
               ? visibleRows.map((row) => {
                   const spec = rubric?.criteria.find((item) => item.id === row.criterionId);
                   return (
