@@ -1,9 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { Inbox } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/layout/empty-state';
 import { PageHeader } from '@/components/layout/page-header';
 import { useGradingSessionSummaries } from '@/hooks/useGrading';
 import { NARROW_LIST_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
@@ -152,9 +155,17 @@ export function SessionList({ sessions, loading, error }: { sessions: SessionOve
       {loading && <Skeleton className="h-40 w-full" />}
 
       {!loading && !error && rows.length === 0 && (
-        <p className="rounded-lg border border-dashed border-border px-4 py-6 text-small text-muted-foreground">
-          Chưa có phiên thi nào thu được bài. Chấm điểm chỉ làm việc với bài đã thu.
-        </p>
+        <EmptyState
+          icon={Inbox}
+          title="Chưa có phiên thi nào thu được bài"
+          titleAs="h2"
+          description="Chấm điểm chỉ làm việc với bài đã thu. Mở quản lý bài thu để theo dõi và thu bài trước khi chấm."
+          action={
+            <Button asChild variant="outline">
+              <Link href="/teacher/submissions">Mở quản lý bài thu</Link>
+            </Button>
+          }
+        />
       )}
 
       {!loading && rows.length > 0 && (
