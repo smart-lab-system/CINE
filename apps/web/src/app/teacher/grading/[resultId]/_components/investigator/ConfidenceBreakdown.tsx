@@ -28,10 +28,12 @@ export function ConfidenceBreakdown({
   terms,
   confidence,
   theta,
+  ruleNames,
 }: {
   terms: ConfidenceTerm[];
   confidence: number | null;
   theta: number;
+  ruleNames?: Record<string, string>;
 }) {
   const average = weightedConfidence(terms);
   const lowerBy = confidence !== null && average !== null && Math.abs(average - confidence) > EPSILON ? confidence : null;
@@ -52,16 +54,24 @@ export function ConfidenceBreakdown({
             </tr>
           </thead>
           <tbody>
-            {terms.map((t) => (
-              <tr key={t.ruleKey} className="border-t border-border">
-                <td className="py-1.5 font-medium">{t.ruleKey}</td>
-                <td className="py-1.5">
-                  <Badge variant={SOURCE_LABEL[t.source].variant}>{SOURCE_LABEL[t.source].label}</Badge>
-                </td>
-                <td className="py-1.5 text-right tabular-nums">{percentOf(t.cap)}</td>
-                <td className="py-1.5 text-right tabular-nums">{formatVnPoints(-t.deductionHundredths / 100)}</td>
-              </tr>
-            ))}
+            {terms.map((t) => {
+              const name = ruleNames?.[t.ruleKey]?.trim() || t.ruleKey;
+              return (
+                <tr key={t.ruleKey} className="border-t border-border">
+                  <td className="py-1.5">
+                    <span className="font-medium">{name}</span>
+                    {name !== t.ruleKey && (
+                      <span className="ml-1.5 font-mono text-caption text-muted-foreground">{t.ruleKey}</span>
+                    )}
+                  </td>
+                  <td className="py-1.5">
+                    <Badge variant={SOURCE_LABEL[t.source].variant}>{SOURCE_LABEL[t.source].label}</Badge>
+                  </td>
+                  <td className="py-1.5 text-right tabular-nums">{percentOf(t.cap)}</td>
+                  <td className="py-1.5 text-right tabular-nums">{formatVnPoints(-t.deductionHundredths / 100)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </Table>
       )}

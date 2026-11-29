@@ -9,6 +9,7 @@ let overviewMock = () => ({ data: [] as unknown[] });
 let rubricsMock = () => ({ data: [] as unknown[] });
 const manualMutate = vi.fn();
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/hooks/useAudit', () => ({
   useOpenSubmission: () => ({ mutate: () => {}, isPending: false, isError: false, error: null }),
 }));
@@ -107,13 +108,18 @@ describe('InvestigatorDossier', () => {
           caseFlags: [], errorFlags: [], confidence: 0.9, mismatchedRules: [], notConsidered: [], ungradable: null,
         },
         investigation: { summary: 'x', verdict: { errors: [] }, replay: null, investigation: { toolCalls: [] } },
-        challengeNotes: [], challengeVerdicts: [], confidenceTerms: [], noErrorAgreement: { n: 0, disagreements: 0, paused: false }, testBundle: null,
+        challengeNotes: [],
+        challengeVerdicts: [],
+        confidenceTerms: [{ ruleKey: 'sai_bien', source: 'deterministic', cap: 1, deductionHundredths: 150 }],
+        noErrorAgreement: { n: 0, disagreements: 0, paused: false },
+        testBundle: null,
       },
       isLoading: false,
     });
     render(<InvestigatorDossier resultId="r1" sessionId="s1" />);
     expect(screen.getAllByText(/SV1/).length).toBeGreaterThan(0);
-    expect(screen.getByText('sai_bien')).toBeInTheDocument();
+    expect(screen.getAllByText('Sai biên')).toHaveLength(3);
+    expect(screen.getAllByText('sai_bien').length).toBeGreaterThanOrEqual(3);
     expect(screen.getByText('Theo tiêu chí')).toBeInTheDocument();
   });
 

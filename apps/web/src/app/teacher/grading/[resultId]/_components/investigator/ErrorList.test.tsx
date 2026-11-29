@@ -14,6 +14,29 @@ const baseError = {
 };
 
 describe('ErrorList', () => {
+  it('dùng ruleName làm tiêu đề chính và đẩy ruleKey xuống nhãn phụ nhỏ; rơi về ruleKey khi ruleName rỗng', () => {
+    const { rerender } = render(
+      <ErrorList
+        resultId="r1" sessionId="s1" status="flagged_for_review"
+        errors={[baseError]}
+        errorFlags={[]} verdicts={[]} investigationNotes={[]}
+      />,
+    );
+    expect(screen.getByText('Sai biên')).toHaveClass('font-medium');
+    expect(screen.getByText('sai_bien')).toHaveClass('font-mono', 'text-caption', 'text-muted-foreground');
+
+    rerender(
+      <ErrorList
+        resultId="r1" sessionId="s1" status="flagged_for_review"
+        errors={[{ ...baseError, ruleName: '' }]}
+        errorFlags={[]} verdicts={[]} investigationNotes={[]}
+      />,
+    );
+    const keyMatches = screen.getAllByText('sai_bien');
+    expect(keyMatches).toHaveLength(1);
+    expect(keyMatches[0]).toHaveClass('font-medium');
+  });
+
   it('uses the spec §2.2 wording, not "Model + công cụ"', () => {
     render(
       <ErrorList
@@ -76,7 +99,7 @@ describe('ErrorList', () => {
         investigationNotes={[]}
       />,
     );
-    expect(screen.getByText('sai_bien')).toHaveClass('line-through');
+    expect(screen.getByText('Sai biên')).toHaveClass('line-through');
     expect(screen.getByText('0')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bỏ lỗi này cho riêng bài này' })).not.toBeInTheDocument();
   });
@@ -142,7 +165,7 @@ describe('ErrorList', () => {
 
     it('strikes it through, shows "0" and the "Đã bỏ cho bài này" badge - not "−1,5"', () => {
       renderExcluded();
-      expect(screen.getByText('sai_bien')).toHaveClass('line-through');
+      expect(screen.getByText('Sai biên')).toHaveClass('line-through');
       expect(screen.getByText('Đã bỏ cho bài này')).toBeInTheDocument();
       expect(screen.getByText('0')).toBeInTheDocument();
       expect(screen.queryByText(/1,5/)).not.toBeInTheDocument();

@@ -77,6 +77,7 @@ export function ErrorList({
           const busy = setException.isPending;
           const unverified = unverifiedByRule.has(error.ruleKey);
           const note = investigationNotes.find((n) => n.ruleKey === error.ruleKey)?.note ?? null;
+          const title = error.ruleName?.trim() || error.ruleKey;
 
           return (
             <li
@@ -84,10 +85,11 @@ export function ErrorList({
               className={`flex flex-col gap-1.5 rounded-md border border-border bg-surface p-3 ${notCounted ? 'opacity-70' : ''}`}
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className={`font-medium ${notCounted ? 'line-through' : ''}`}>{error.ruleKey}</span>
-                <span className="text-caption text-muted-foreground">
-                  {error.ruleName} · {error.criterionKey}
-                </span>
+                <span className={`font-medium ${notCounted ? 'line-through' : ''}`}>{title}</span>
+                {title !== error.ruleKey && (
+                  <span className="font-mono text-caption text-muted-foreground">{error.ruleKey}</span>
+                )}
+                <span className="text-caption text-muted-foreground">· {error.criterionKey}</span>
                 <Badge variant={source.variant}>{source.label}</Badge>
                 <span className="text-caption text-muted-foreground">Chắc chắn {percentOf(source.certaintyPercent / 100)}</span>
                 {unpriced && <Badge variant="warning">Chờ giá - chưa trừ</Badge>}

@@ -55,15 +55,18 @@ export function CertaintyHero({
   theta,
   terms,
   agreement,
+  ruleNames,
 }: {
   confidence: number | null;
   theta: number;
   terms: ConfidenceTerm[];
   agreement: Agreement;
+  ruleNames?: Record<string, string>;
 }) {
   const state = certaintyState({ confidence, theta, paused: agreement.paused });
   const unmeasured = state === 'unmeasured' || state === 'paused';
   const lowest = terms.reduce<ConfidenceTerm | null>((min, t) => (min === null || t.cap < min.cap ? t : min), null);
+  const lowestName = lowest ? ruleNames?.[lowest.ruleKey]?.trim() || lowest.ruleKey : null;
   const shortBy = state === 'below' && confidence !== null ? Math.round((theta - confidence) * 100) : null;
   const chip = CHIP[state];
   const agreed = agreement.n - agreement.disagreements;
@@ -105,10 +108,13 @@ export function CertaintyHero({
           Bài không có lỗi nào: mức này đến từ mức kiểm tra bài (độ phủ), không phải từ một lỗi cụ thể.
         </p>
       )}
-      {lowest && !unmeasured && (
+      {lowest && lowestName && !unmeasured && (
         <p className="text-small text-muted-foreground">
-          Lỗi kéo mức thấp nhất: <span className="font-medium text-foreground">{lowest.ruleKey}</span> (
-          {SOURCE_LABEL[lowest.source].label}, trần {percentOf(lowest.cap)})
+          Lỗi kéo mức thấp nhất: <span className="font-medium text-foreground">{lowestName}</span>
+          {lowestName !== lowest.ruleKey && (
+            <span className="ml-1 font-mono text-caption text-muted-foreground">{lowest.ruleKey}</span>
+          )}{' '}
+          ({SOURCE_LABEL[lowest.source].label}, trần {percentOf(lowest.cap)})
         </p>
       )}
       <p className="text-small">

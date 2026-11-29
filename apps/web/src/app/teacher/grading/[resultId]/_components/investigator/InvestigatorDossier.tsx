@@ -152,6 +152,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
 
   // Độ khớp: bài có lỗi thì cộng dồn độ khớp của các lỗi; bài không lỗi thì dùng độ khớp của lớp không lỗi.
   const errors = d.breakdown?.errors ?? [];
+  const ruleNames = Object.fromEntries(errors.map((e) => [e.ruleKey, e.ruleName]));
   const agreement = errors.length > 0 ? sumAgreement(errors.map((e) => e.agreement)) : d.noErrorAgreement;
   const toolCalls = d.investigation?.investigation.toolCalls ?? [];
 
@@ -182,6 +183,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
               theta={AUTO_THETA_DEFAULT}
               terms={d.confidenceTerms}
               agreement={agreement}
+              ruleNames={ruleNames}
             />
           )}
           <ScoreCard currentScore={d.currentScore} currentScoreSource={d.currentScoreSource} breakdown={d.breakdown} />
@@ -200,7 +202,12 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
             />
           )}
           {d.breakdown && (
-            <ConfidenceBreakdown terms={d.confidenceTerms} confidence={d.breakdown.confidence} theta={AUTO_THETA_DEFAULT} />
+            <ConfidenceBreakdown
+              terms={d.confidenceTerms}
+              confidence={d.breakdown.confidence}
+              theta={AUTO_THETA_DEFAULT}
+              ruleNames={ruleNames}
+            />
           )}
           {d.testBundle && <TestBundleMap bundle={d.testBundle} rulesHref={rulesHref(rubric?.name)} />}
           <ChallengeNotes notes={d.challengeNotes} />

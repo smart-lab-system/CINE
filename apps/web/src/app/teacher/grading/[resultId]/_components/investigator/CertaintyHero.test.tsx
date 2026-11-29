@@ -58,6 +58,32 @@ describe('CertaintyHero', () => {
     expect(screen.queryByTestId('threshold-marker')).not.toBeInTheDocument();
   });
 
+  it('dùng ruleName làm tên lỗi kéo mức thấp nhất khi có ruleNames, đẩy ruleKey xuống nhãn phụ nhỏ', () => {
+    const { rerender } = render(
+      <CertaintyHero
+        confidence={0.75}
+        theta={0.85}
+        terms={ONE_ERROR}
+        agreement={NO_AGREEMENT}
+        ruleNames={{ ro_ri_bo_nho: 'Rò rỉ bộ nhớ' }}
+      />,
+    );
+    expect(screen.getByText('Rò rỉ bộ nhớ')).toHaveClass('font-medium', 'text-foreground');
+    expect(screen.getByText('ro_ri_bo_nho')).toHaveClass('font-mono', 'text-caption', 'text-muted-foreground');
+
+    rerender(
+      <CertaintyHero
+        confidence={0.75}
+        theta={0.85}
+        terms={ONE_ERROR}
+        agreement={NO_AGREEMENT}
+        ruleNames={{ ro_ri_bo_nho: '   ' }}
+      />,
+    );
+    expect(screen.getAllByText('ro_ri_bo_nho')).toHaveLength(1);
+    expect(screen.getByText('ro_ri_bo_nho')).toHaveClass('font-medium', 'text-foreground');
+  });
+
   it('độ khớp: "bạn đồng ý N/M lần", hoặc nói chưa có bài kiểm tra nào khi n = 0', () => {
     const { unmount } = render(<CertaintyHero confidence={0.9} theta={0.85} terms={ONE_ERROR} agreement={{ n: 3, disagreements: 1, paused: false }} />);
     expect(screen.getByText(/bạn đồng ý 2\/3 lần/)).toBeInTheDocument();
