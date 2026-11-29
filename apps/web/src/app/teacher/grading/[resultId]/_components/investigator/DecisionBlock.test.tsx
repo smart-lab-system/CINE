@@ -66,8 +66,19 @@ describe('DecisionBlock', () => {
         onOpenManualScore={vi.fn()}
       />,
     );
+    rerender(
+      <DecisionBlock
+        sessionId="s1"
+        resultId="r1"
+        status="flagged_for_review"
+        currentScore={6}
+        confidence={Number.NaN}
+        paused={false}
+        onOpenManualScore={vi.fn()}
+      />,
+    );
     expect(screen.getByText('Chưa đo được')).toBeInTheDocument();
-    expect(screen.queryByText('90%')).not.toBeInTheDocument();
+    expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
   });
 
   it('bài chưa ghi nhận thuộc nhóm duyệt nhanh hiện nút "Chấp nhận điểm 6,0" và "Chấm tay…"', () => {

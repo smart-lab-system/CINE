@@ -114,9 +114,13 @@ describe('ErrorEvidence', () => {
     const longOutput = `${'A'.repeat(260)}PHAN_CUOI_OUTPUT`;
     render(<ErrorEvidence error={error()} toolCalls={[call('tc-2', { output: longOutput, structuredRef: null })]} verdicts={noVerdicts} note={null} />);
     expect(screen.queryByText(/PHAN_CUOI_OUTPUT/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Xem thêm đầu ra' }));
+    const expandBtn = screen.getByRole('button', { name: 'Xem thêm đầu ra' });
+    expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(expandBtn);
     expect(screen.getByText(/PHAN_CUOI_OUTPUT/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn đầu ra' }));
+    const collapseBtn = screen.getByRole('button', { name: 'Thu gọn đầu ra' });
+    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(collapseBtn);
     expect(screen.queryByText(/PHAN_CUOI_OUTPUT/)).not.toBeInTheDocument();
   });
 

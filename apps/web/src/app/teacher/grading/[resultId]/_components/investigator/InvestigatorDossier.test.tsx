@@ -345,5 +345,43 @@ describe('InvestigatorDossier', () => {
     const errorHeading = screen.getByRole('heading', { name: /Lỗi/ });
     expect(hero.compareDocumentPosition(decisions[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(decisions[0].compareDocumentPosition(errorHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(decisions[0]).not.toHaveClass('lg:sticky');
+    expect(decisions[0].parentElement).toHaveClass('lg:sticky', 'lg:top-4', 'lg:self-start');
+  });
+
+  it('giữ ruleName hợp lệ đầu tiên khi cùng ruleKey lặp lại kèm bản ghi rỗng; ẩn nút Chấm tay header ở UngradableView', () => {
+    resultsMock = () => ({ data: [baseResult], isLoading: false, isError: false });
+    detailMock = () => ({
+      data: {
+        pipeline: 'investigator', currentScore: 6, currentScoreSource: 'computation', status: 'flagged_for_review',
+        ungradableClass: null, ungradableReason: null,
+        breakdown: {
+          errors: [
+            { ruleId: 'rule-1', ruleKey: 'sai_bien', ruleName: 'Sai biên', criterionKey: 'tinh_dung', source: 'deterministic', toolCallIds: [], deductionHundredths: 100, counted: 'counted', agreement: { n: 0, disagreements: 0, paused: false } },
+            { ruleId: 'rule-2', ruleKey: 'sai_bien', ruleName: '   ', criterionKey: 'tinh_dung', source: 'deterministic', toolCallIds: [], deductionHundredths: 50, counted: 'counted', agreement: { n: 0, disagreements: 0, paused: false } },
+          ],
+          perCriterion: [{ key: 'tinh_dung', maxHundredths: 1000, deductedHundredths: 150, capped: false }],
+          caseFlags: [], errorFlags: [], confidence: 0.9, mismatchedRules: [], notConsidered: [], ungradable: null,
+        },
+        investigation: { summary: 'x', verdict: { errors: [] }, replay: null, investigation: { toolCalls: [] } },
+        challengeNotes: [], challengeVerdicts: [],
+        confidenceTerms: [{ ruleKey: 'sai_bien', source: 'deterministic', cap: 1, deductionHundredths: 150 }],
+        noErrorAgreement: { n: 0, disagreements: 0, paused: false }, testBundle: null,
+      },
+      isLoading: false,
+    });
+    const { unmount } = render(<InvestigatorDossier resultId="r1" sessionId="s1" />);
+    // CertaintyHero + ConfidenceBreakdown + ErrorList(rule-1) đều giữ 'Sai biên'
+    expect(screen.getAllByText('Sai biên')).toHaveLength(3);
+    unmount();
+
+    resultsMock = () => ({ data: [{ ...baseResult, ungradableReason: 'x' }], isLoading: false, isError: false });
+    detailMock = () => ({
+      data: { pipeline: 'investigator', currentScore: null, currentScoreSource: 'none', status: 'flagged_for_review', ungradableClass: 'system', ungradableReason: 'x', breakdown: null, investigation: { summary: 's', investigation: { toolCalls: [] } }, challengeNotes: [], challengeVerdicts: [], confidenceTerms: [], noErrorAgreement: { n: 0, disagreements: 0, paused: false }, testBundle: null },
+      isLoading: false,
+    });
+    render(<InvestigatorDossier resultId="r1" sessionId="s1" />);
+    // Chỉ có đúng 1 nút "Chấm tay bài này" (từ UngradableView, không trùng ở DossierHeader)
+    expect(screen.getAllByRole('button', { name: 'Chấm tay bài này' })).toHaveLength(1);
   });
 });

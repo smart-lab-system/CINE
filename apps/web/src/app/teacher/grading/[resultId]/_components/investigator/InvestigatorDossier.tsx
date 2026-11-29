@@ -156,7 +156,11 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
 
   // Độ khớp: bài có lỗi thì cộng dồn độ khớp của các lỗi; bài không lỗi thì dùng độ khớp của lớp không lỗi.
   const errors = d.breakdown?.errors ?? [];
-  const ruleNames = Object.fromEntries(errors.map((e) => [e.ruleKey, e.ruleName]));
+  const ruleNames: Record<string, string> = {};
+  for (const e of errors) {
+    const trimmed = e.ruleName?.trim();
+    if (trimmed && !ruleNames[e.ruleKey]) ruleNames[e.ruleKey] = trimmed;
+  }
   const agreement = errors.length > 0 ? sumAgreement(errors.map((e) => e.agreement)) : d.noErrorAgreement;
   const toolCalls = d.investigation?.investigation.toolCalls ?? [];
 
@@ -192,7 +196,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
           )}
           <ScoreCard currentScore={d.currentScore} currentScoreSource={d.currentScoreSource} breakdown={d.breakdown} />
         </div>
-        <div className="contents lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:flex lg:flex-col lg:gap-4">
+        <div className="contents lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:flex lg:flex-col lg:gap-4 lg:self-start">
           <DecisionBlock
             sessionId={sessionId}
             resultId={resultId}

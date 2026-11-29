@@ -121,7 +121,8 @@ const OUTPUT_PREVIEW_LIMIT = 240;
 function CallEvidence({ call, structured }: { call: ToolCallView; structured?: { kind: string } | StructuredRunTests }) {
   const [expanded, setExpanded] = useState(false);
   const cases = structured?.kind === 'run_tests' ? [...(structured as StructuredRunTests).cases].sort((a, b) => Number(failing(b.status)) - Number(failing(a.status))) : null;
-  const longOutput = call.output.length > OUTPUT_PREVIEW_LIMIT;
+  const output = call.output ?? '';
+  const longOutput = output.length > OUTPUT_PREVIEW_LIMIT;
 
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-border p-2">
@@ -143,19 +144,25 @@ function CallEvidence({ call, structured }: { call: ToolCallView; structured?: {
           ))}
         </ul>
       ) : (
-        call.output && (
+        output && (
           <div className="flex flex-col gap-1">
             {longOutput && !expanded ? (
               <pre className="max-h-24 overflow-hidden rounded bg-muted p-1.5 font-mono text-caption">
-                {`${call.output.slice(0, OUTPUT_PREVIEW_LIMIT)}…`}
+                {`${output.slice(0, OUTPUT_PREVIEW_LIMIT)}…`}
               </pre>
             ) : (
               <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted p-1.5 font-mono text-caption">
-                {call.output}
+                {output}
               </pre>
             )}
             {longOutput && (
-              <Button variant="link" className="h-auto justify-start p-0" onClick={() => setExpanded((v) => !v)}>
+              <Button
+                type="button"
+                variant="link"
+                aria-expanded={expanded}
+                className="h-auto justify-start p-0"
+                onClick={() => setExpanded((v) => !v)}
+              >
                 {expanded ? 'Thu gọn đầu ra' : 'Xem thêm đầu ra'}
               </Button>
             )}

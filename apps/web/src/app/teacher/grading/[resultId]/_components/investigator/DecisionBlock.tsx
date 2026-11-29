@@ -51,7 +51,7 @@ export function DecisionBlock({
   return (
     <aside
       aria-label="Quyết định của bạn"
-      className={`flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 lg:sticky lg:top-4 ${className}`.trim()}
+      className={`flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 ${className}`.trim()}
     >
       <h2 className="section-label">Quyết định của bạn</h2>
 
@@ -59,7 +59,7 @@ export function DecisionBlock({
         <p className="text-caption text-muted-foreground">
           Mức chắc chắn:{' '}
           <span className="font-semibold text-foreground tabular-nums">
-            {paused || confidence === null ? 'Chưa đo được' : percentOf(confidence)}
+            {paused || confidence === null || !Number.isFinite(confidence) ? 'Chưa đo được' : percentOf(confidence)}
           </span>
         </p>
       )}
