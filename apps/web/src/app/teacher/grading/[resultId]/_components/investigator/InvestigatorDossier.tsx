@@ -183,6 +183,8 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
           rulesHref={rulesHref(rubric?.name)}
         />
       )}
+      {/* Giữ đúng MỘT DecisionBlock trong DOM cho cả 390px và 1280px bằng `contents lg:flex` + `order-1..4`
+          (đánh đổi nhẹ thứ tự Tab của CriteriaTable/CoverageSection trên < lg để không nhân đôi node hay rẽ nhánh JS). */}
       <div className="grid gap-4 lg:grid-cols-[1fr_404px]">
         <div className="order-1 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-1">
           {d.breakdown && (

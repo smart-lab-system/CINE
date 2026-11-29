@@ -10,7 +10,7 @@ import { formatVnPoints } from '@/lib/format';
 import type { ResultDetailError, ChallengeVerdict, StructuredRunTests, ToolCallView } from '@/lib/api/grading';
 import { RULES_PATH } from '@/lib/rules-links';
 import { ErrorEvidence } from './ErrorEvidence';
-import { percentOf } from './ConfidenceBreakdown';
+import { percentOf } from './percent';
 
 /** Trạng thái mà một lỗi vẫn sửa được (§4.3 EDITABLE, review/error-exception.service.ts). */
 const EDITABLE = new Set(['auto_approved', 'flagged_for_review', 'teacher_reviewed']);

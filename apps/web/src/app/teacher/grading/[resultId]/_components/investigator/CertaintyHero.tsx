@@ -3,7 +3,7 @@
 import { Badge } from '@/components/ui/badge';
 import { SOURCE_LABEL } from '@/lib/grading-vocab';
 import type { Agreement, ConfidenceTerm } from '@/lib/api/grading';
-import { percentOf } from './ConfidenceBreakdown';
+import { percentOf } from './percent';
 
 /**
  * Khoảng trên ngưỡng θ mà từ đó bài được gọi là "đạt ngưỡng" rõ ràng; trong [θ, θ + khoảng) là "vừa đủ ngưỡng". Đây là

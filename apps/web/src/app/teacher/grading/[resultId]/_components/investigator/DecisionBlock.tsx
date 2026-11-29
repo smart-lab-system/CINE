@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useConfirmReviewGroup, useReviewGroups } from '@/hooks/useReviewGroups';
 import { formatVnPoints } from '@/lib/format';
 import type { ConfirmSkipReason } from '@/lib/api/review-groups';
-import { percentOf } from './ConfidenceBreakdown';
+import { percentOf } from './percent';
 
 /** Trạng thái mà bài đã được giảng viên ghi nhận - không còn quyết định nào để đưa ra. */
 const RECORDED = new Set(['teacher_reviewed', 'finalized', 'exported']);

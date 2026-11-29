@@ -65,7 +65,7 @@ export function ScoreCard({
           {c.capped && ' (chạm trần)'}
         </p>
       ))}
-      <p className="text-caption text-muted-foreground">Điểm bị trừ lấy từ Bảng lỗi - hệ thống không tự đặt con số nào.</p>
+      <p className="text-caption text-muted-foreground">Điểm bị trừ lấy từ Bảng lỗi — hệ thống không tự đặt con số nào.</p>
     </section>
   );
 }

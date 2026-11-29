@@ -5,6 +5,9 @@ import { Badge } from '@/components/ui/badge';
 import { formatVnPoints } from '@/lib/format';
 import { SOURCE_LABEL } from '@/lib/grading-vocab';
 import type { ConfidenceTerm } from '@/lib/api/grading';
+import { percentOf } from './percent';
+
+export { percentOf };
 
 /** Sai số cho phép khi so trung bình tính lại với giá trị đã lưu - cùng ngưỡng với `AUTO_THETA_EPSILON` ở backend. */
 const EPSILON = 1e-9;
@@ -17,8 +20,6 @@ export function weightedConfidence(terms: ConfidenceTerm[]): number | null {
   if (weight === 0) return null;
   return terms.reduce((sum, t) => sum + t.cap * t.deductionHundredths, 0) / weight;
 }
-
-export const percentOf = (value: number) => `${Math.round(value * 100)}%`;
 
 /**
  * Bảng đóng góp vào mức chắc chắn của bài (§5.8, mục 6): từng lỗi, nguồn, trần, mức trừ; trung bình có trọng số; và
