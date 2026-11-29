@@ -162,7 +162,7 @@ export function CriterionCard({
             style={{ borderLeftColor: hueFor(index) }}
             className="rounded-r-sm border-l-[3px] bg-surface-2 px-3 py-2 text-small leading-relaxed"
           >
-            {criterion.evidence ? `„${criterion.evidence}”` : 'AI không đưa trích dẫn nào.'}
+            {criterion.evidence ? `“${criterion.evidence}”` : 'AI không đưa trích dẫn nào.'}
             {criterion.check === 'unverified' && (
               <p className="mt-1.5 text-caption font-semibold text-danger-strong">
                 Đối chiếu từng chữ: câu này không có trong bài làm. AI đã diễn giải lại thay vì

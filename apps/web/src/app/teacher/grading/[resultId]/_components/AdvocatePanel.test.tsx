@@ -102,4 +102,10 @@ describe('AdvocatePanel', () => {
     // Lập luận vẫn hiện - nó nói về cả bài, không chỉ về một tiêu chí.
     expect(screen.getByText(/mô tả đúng cơ chế bù trừ/)).toBeInTheDocument();
   });
+
+  it('trích dẫn dùng ngoặc kép mở/đóng kiểu “…”', () => {
+    const { container } = panel();
+    expect(screen.getByText('“ghi một bản ghi trạng thái trung gian”')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('\u201e');
+  });
 });
