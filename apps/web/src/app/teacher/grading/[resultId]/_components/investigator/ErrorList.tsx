@@ -25,6 +25,7 @@ export function ErrorList({
   investigationNotes,
   toolCalls = [],
   structuredResults,
+  perCriterion = [],
   rulesHref = RULES_PATH,
 }: {
   resultId: string;
@@ -37,6 +38,7 @@ export function ErrorList({
   /** Đường điều tra; rỗng khi bài không có điều tra (bằng chứng chỉ hiện khi có). */
   toolCalls?: ToolCallView[];
   structuredResults?: Record<string, { kind: string } | StructuredRunTests>;
+  perCriterion?: { key: string; maxHundredths: number; deductedHundredths: number; capped: boolean }[];
   rulesHref?: string;
 }) {
   const setException = useSetErrorException(sessionId);
@@ -47,6 +49,7 @@ export function ErrorList({
   const verdictsByRule = new Map<string, ChallengeVerdict[]>();
   for (const v of verdicts) verdictsByRule.set(v.ruleKey, [...(verdictsByRule.get(v.ruleKey) ?? []), v]);
   const unverifiedByRule = new Set(errorFlags.filter((f) => f.code === 'unverified').map((f) => f.ruleKey));
+  const cappedCriteria = new Set(perCriterion.filter((c) => c.capped).map((c) => c.key));
 
   return (
     <section className="flex flex-col gap-2">
@@ -93,6 +96,9 @@ export function ErrorList({
                 <Badge variant={source.variant}>{source.label}</Badge>
                 <span className="text-caption text-muted-foreground">Chắc chắn {percentOf(source.certaintyPercent / 100)}</span>
                 {unpriced && <Badge variant="warning">Chờ giá - chưa trừ</Badge>}
+                {!notCounted && !unpriced && cappedCriteria.has(error.criterionKey) && (
+                  <Badge variant="outline">Tiêu chí chạm trần</Badge>
+                )}
                 {unverified && !notCounted && (
                   <Badge variant="warning">Chưa xác minh - vẫn bị trừ, nhưng bài không được tự duyệt</Badge>
                 )}

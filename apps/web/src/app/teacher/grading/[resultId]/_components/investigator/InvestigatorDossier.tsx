@@ -220,6 +220,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
               investigationNotes={d.investigation?.verdict?.errors ?? []}
               toolCalls={toolCalls}
               structuredResults={d.investigation?.investigation.structuredResults}
+              perCriterion={d.breakdown.perCriterion}
               rulesHref={rulesHref(rubric?.name)}
             />
           )}

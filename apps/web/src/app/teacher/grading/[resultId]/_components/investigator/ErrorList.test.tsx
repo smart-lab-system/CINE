@@ -280,4 +280,48 @@ describe('ErrorList', () => {
     );
     expect(screen.getByText(/trượt 3\/5/)).toBeInTheDocument();
   });
+
+  it('nhắc chạm trần tiêu chí trên thẻ lỗi khi perCriterion[].capped đúng (§5.8 mục 4)', () => {
+    const { rerender } = render(
+      <ErrorList
+        resultId="r1"
+        sessionId="s1"
+        status="flagged_for_review"
+        errors={[baseError]}
+        errorFlags={[]}
+        verdicts={[]}
+        investigationNotes={[]}
+        perCriterion={[{ key: 'tinh_dung', maxHundredths: 400, deductedHundredths: 400, capped: true }]}
+      />,
+    );
+    expect(screen.getByText('Tiêu chí chạm trần')).toBeInTheDocument();
+
+    rerender(
+      <ErrorList
+        resultId="r1"
+        sessionId="s1"
+        status="flagged_for_review"
+        errors={[baseError]}
+        errorFlags={[]}
+        verdicts={[]}
+        investigationNotes={[]}
+        perCriterion={[{ key: 'tinh_dung', maxHundredths: 400, deductedHundredths: 150, capped: false }]}
+      />,
+    );
+    expect(screen.queryByText('Tiêu chí chạm trần')).not.toBeInTheDocument();
+
+    rerender(
+      <ErrorList
+        resultId="r1"
+        sessionId="s1"
+        status="teacher_reviewed"
+        errors={[{ ...baseError, counted: 'excluded' }]}
+        errorFlags={[]}
+        verdicts={[]}
+        investigationNotes={[]}
+        perCriterion={[{ key: 'tinh_dung', maxHundredths: 400, deductedHundredths: 400, capped: true }]}
+      />,
+    );
+    expect(screen.queryByText('Tiêu chí chạm trần')).not.toBeInTheDocument();
+  });
 });

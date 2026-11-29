@@ -107,4 +107,21 @@ describe('ErrorEvidence', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hiện cả đoạn: còn 5 dòng ẩn' }));
     expect(screen.getByText(/dòng 5\b/)).toBeInTheDocument();
   });
+
+  it('đầu ra lời gọi dài hơn 240 ký tự cho phép mở rộng và thu gọn tại chỗ (§5.8 mục 3)', () => {
+    const longOutput = `${'A'.repeat(260)}PHAN_CUOI_OUTPUT`;
+    render(<ErrorEvidence error={error()} toolCalls={[call('tc-2', { output: longOutput, structuredRef: null })]} verdicts={noVerdicts} note={null} />);
+    expect(screen.queryByText(/PHAN_CUOI_OUTPUT/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem thêm đầu ra' }));
+    expect(screen.getByText(/PHAN_CUOI_OUTPUT/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn đầu ra' }));
+    expect(screen.queryByText(/PHAN_CUOI_OUTPUT/)).not.toBeInTheDocument();
+  });
+
+  it('đầu ra lời gọi ngắn (<= 240 ký tự) hiện nguyên, không có nút Xem thêm đầu ra', () => {
+    const shortOutput = 'B'.repeat(240);
+    render(<ErrorEvidence error={error()} toolCalls={[call('tc-2', { output: shortOutput, structuredRef: null })]} verdicts={noVerdicts} note={null} />);
+    expect(screen.getByText(shortOutput)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xem thêm đầu ra' })).not.toBeInTheDocument();
+  });
 });
