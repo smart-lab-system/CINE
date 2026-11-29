@@ -29,6 +29,7 @@ export function DecisionBlock({
   currentScore,
   confidence,
   paused = false,
+  className = '',
   onOpenManualScore,
 }: {
   sessionId: string;
@@ -37,6 +38,7 @@ export function DecisionBlock({
   currentScore: number | null;
   confidence?: number | null;
   paused?: boolean;
+  className?: string;
   onOpenManualScore: () => void;
 }) {
   const groups = useReviewGroups(sessionId);
@@ -49,7 +51,7 @@ export function DecisionBlock({
   return (
     <aside
       aria-label="Quyết định của bạn"
-      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 lg:sticky lg:top-4"
+      className={`flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 lg:sticky lg:top-4 ${className}`.trim()}
     >
       <h2 className="section-label">Quyết định của bạn</h2>
 

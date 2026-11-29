@@ -62,6 +62,7 @@ describe('InvestigatorDossier', () => {
     });
     render(<InvestigatorDossier resultId="r1" sessionId="s1" />);
     expect(screen.getByText(/AI đang chấm bài này - đã 4\d giây/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mở phiên để chấm lại' })).toHaveAttribute('href', '/teacher/grading?sessionId=s1');
   });
 
   it('renders the Ungradable view when ungradableClass is set', () => {
@@ -313,7 +314,36 @@ describe('InvestigatorDossier', () => {
   it('shows "not found" when the result is missing from the session list', () => {
     resultsMock = () => ({ data: [], isLoading: false, isError: false });
     detailMock = () => ({ data: undefined, isLoading: false, isError: false, error: null });
-    render(<InvestigatorDossier resultId="missing" sessionId="s1" />);
+    const { container } = render(<InvestigatorDossier resultId="missing" sessionId="s1" />);
     expect(screen.getByText(/Không tìm thấy bài này/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Về phiên chấm' })).toHaveAttribute('href', '/teacher/grading?sessionId=s1');
+    expect(container.textContent).not.toContain('Điều phối');
+  });
+
+  it('thứ tự DOM đặt DecisionBlock sau CertaintyHero/ScoreCard và trước ErrorList, chỉ có đúng một DecisionBlock', () => {
+    resultsMock = () => ({ data: [baseResult], isLoading: false, isError: false });
+    detailMock = () => ({
+      data: {
+        pipeline: 'investigator', currentScore: 6, currentScoreSource: 'computation', status: 'flagged_for_review',
+        ungradableClass: null, ungradableReason: null,
+        breakdown: {
+          errors: [{ ruleId: 'rule-1', ruleKey: 'sai_bien', ruleName: 'Sai biên', criterionKey: 'tinh_dung', source: 'deterministic', toolCallIds: [], deductionHundredths: 150, counted: 'counted', agreement: { n: 0, disagreements: 0, paused: false } }],
+          perCriterion: [{ key: 'tinh_dung', maxHundredths: 1000, deductedHundredths: 150, capped: false }],
+          caseFlags: [], errorFlags: [], confidence: 0.9, mismatchedRules: [], notConsidered: [], ungradable: null,
+        },
+        investigation: { summary: 'x', verdict: { errors: [] }, replay: null, investigation: { toolCalls: [] } },
+        challengeNotes: [], challengeVerdicts: [],
+        confidenceTerms: [{ ruleKey: 'sai_bien', source: 'deterministic', cap: 1, deductionHundredths: 150 }],
+        noErrorAgreement: { n: 0, disagreements: 0, paused: false }, testBundle: null,
+      },
+      isLoading: false,
+    });
+    render(<InvestigatorDossier resultId="r1" sessionId="s1" />);
+    const decisions = screen.getAllByRole('complementary', { name: 'Quyết định của bạn' });
+    expect(decisions).toHaveLength(1);
+    const hero = screen.getByRole('region', { name: 'Mức chắc chắn của bài' });
+    const errorHeading = screen.getByRole('heading', { name: /Lỗi/ });
+    expect(hero.compareDocumentPosition(decisions[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(decisions[0].compareDocumentPosition(errorHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
