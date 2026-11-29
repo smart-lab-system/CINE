@@ -56,4 +56,11 @@ describe('DossierHeader', () => {
     fireEvent.click(btn);
     expect(onOpenManualScore).toHaveBeenCalled();
   });
+
+  it('ẩn nút "Chấm tay bài này" khi không truyền onOpenManualScore (đã gộp vào DecisionBlock)', () => {
+    const { onOpenManualScore: _omit, ...withoutManual } = baseProps;
+    void _omit;
+    render(<DossierHeader {...withoutManual} />);
+    expect(screen.queryByRole('button', { name: 'Chấm tay bài này' })).not.toBeInTheDocument();
+  });
 });

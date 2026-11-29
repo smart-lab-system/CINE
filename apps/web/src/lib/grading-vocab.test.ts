@@ -25,7 +25,10 @@ describe('VERDICT_LABEL (spec §5.8a)', () => {
 describe('caseFlagLabel', () => {
   it('maps a known code', () => {
     expect(caseFlagLabel('criterion_without_rules', 'tiêu chí "hieu_nang" không có luật nào trỏ vào')).toBe(
-      'Tiêu chí chưa có luật nào',
+      'Tiêu chí chưa có quy tắc nào',
+    );
+    expect(caseFlagLabel('low_confidence', 'confidence 0.72 < θ 0.85')).toBe(
+      'Mức chắc chắn dưới ngưỡng tự chốt',
     );
   });
   it('resolves investigation_flag by its detail, not its code', () => {
@@ -58,7 +61,7 @@ describe('caseFlagLabel', () => {
     }
   });
   it('challenge_suspected gọi tên chung, vì nguồn của nó là hai lăng kính cấp bài (gian lận và bỏ sót)', () => {
-    expect(caseFlagLabel('challenge_suspected', 'bo_sot: có thể bỏ sót')).toBe('Góc kiểm phản biện nêu nghi vấn');
+    expect(caseFlagLabel('challenge_suspected', 'bo_sot: có thể bỏ sót')).toBe('Hệ thống kiểm tra toàn bài nêu nghi vấn');
   });
 });
 

@@ -12,7 +12,7 @@ describe('CaseFlagsBanner', () => {
         onManualScore={vi.fn()}
       />,
     );
-    expect(screen.getByText('Tiêu chí chưa có luật nào')).toBeInTheDocument();
+    expect(screen.getByText('Tiêu chí chưa có quy tắc nào')).toBeInTheDocument();
     expect(screen.getByText('tiêu chí "hieu_nang" không có luật nào trỏ vào')).toHaveClass('font-mono');
   });
 
@@ -36,7 +36,7 @@ describe('CaseFlagsBanner', () => {
       />,
     );
     expect(screen.getByRole('link', { name: /Đặt giá/i })).toHaveAttribute('href', '/teacher/rules?rubric=CTDL');
-    expect(screen.getByRole('link', { name: 'Tạo luật cho tiêu chí này' })).toHaveAttribute('href', '/teacher/rules?rubric=CTDL');
+    expect(screen.getByRole('link', { name: 'Tạo quy tắc cho tiêu chí này' })).toHaveAttribute('href', '/teacher/rules?rubric=CTDL');
   });
 
   it('offers "Chấm tay bài này" for a flag with no rule-level fix, and calls the handler', () => {
@@ -64,7 +64,7 @@ describe('CaseFlagsBanner', () => {
     );
     expect(container.querySelectorAll('a').length).toBe(2);
     expect(container.querySelector('a button')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Tạo luật cho tiêu chí này' })).toHaveAttribute('href', '/teacher/rules');
+    expect(screen.getByRole('link', { name: 'Tạo quy tắc cho tiêu chí này' })).toHaveAttribute('href', '/teacher/rules');
   });
 
   it('renders nothing when there is nothing to show', () => {

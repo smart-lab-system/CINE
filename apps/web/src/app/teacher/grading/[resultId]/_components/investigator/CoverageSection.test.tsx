@@ -51,6 +51,7 @@ describe('CoverageSection', () => {
 
   it('marks complexity analysis as not built - never fakes a chart (step 4 of the grading spec is not done)', () => {
     render(<CoverageSection investigation={investigation as never} />);
+    expect(screen.getByRole('heading', { name: 'Hệ thống đã kiểm tra những gì' })).toBeInTheDocument();
     expect(screen.getByText(/chưa có/i)).toBeInTheDocument();
   });
 });

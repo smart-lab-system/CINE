@@ -5,6 +5,9 @@ import { Badge } from '@/components/ui/badge';
 import { formatVnPoints } from '@/lib/format';
 import { SOURCE_LABEL } from '@/lib/grading-vocab';
 import type { ConfidenceTerm } from '@/lib/api/grading';
+import { percentOf } from './percent';
+
+export { percentOf };
 
 /** Sai số cho phép khi so trung bình tính lại với giá trị đã lưu - cùng ngưỡng với `AUTO_THETA_EPSILON` ở backend. */
 const EPSILON = 1e-9;
@@ -18,8 +21,6 @@ export function weightedConfidence(terms: ConfidenceTerm[]): number | null {
   return terms.reduce((sum, t) => sum + t.cap * t.deductionHundredths, 0) / weight;
 }
 
-export const percentOf = (value: number) => `${Math.round(value * 100)}%`;
-
 /**
  * Bảng đóng góp vào mức chắc chắn của bài (§5.8, mục 6): từng lỗi, nguồn, trần, mức trừ; trung bình có trọng số; và
  * dòng "giới hạn khác kéo xuống" khi giá trị đã lưu khác phép tính lại. So với ngưỡng tự chốt θ.
@@ -28,10 +29,12 @@ export function ConfidenceBreakdown({
   terms,
   confidence,
   theta,
+  ruleNames,
 }: {
   terms: ConfidenceTerm[];
   confidence: number | null;
   theta: number;
+  ruleNames?: Record<string, string>;
 }) {
   const average = weightedConfidence(terms);
   const lowerBy = confidence !== null && average !== null && Math.abs(average - confidence) > EPSILON ? confidence : null;
@@ -46,22 +49,30 @@ export function ConfidenceBreakdown({
           <thead>
             <tr className="text-left text-caption text-muted-foreground">
               <th className="py-1 font-medium">Lỗi</th>
-              <th className="py-1 font-medium">Cách phát hiện</th>
+              <th className="py-1 font-medium">Cách hệ thống tìm ra lỗi</th>
               <th className="py-1 text-right font-medium">Trần</th>
               <th className="py-1 text-right font-medium">Điểm bị trừ</th>
             </tr>
           </thead>
           <tbody>
-            {terms.map((t) => (
-              <tr key={t.ruleKey} className="border-t border-border">
-                <td className="py-1.5 font-medium">{t.ruleKey}</td>
-                <td className="py-1.5">
-                  <Badge variant={SOURCE_LABEL[t.source].variant}>{SOURCE_LABEL[t.source].label}</Badge>
-                </td>
-                <td className="py-1.5 text-right tabular-nums">{percentOf(t.cap)}</td>
-                <td className="py-1.5 text-right tabular-nums">{formatVnPoints(-t.deductionHundredths / 100)}</td>
-              </tr>
-            ))}
+            {terms.map((t) => {
+              const name = ruleNames?.[t.ruleKey]?.trim() || t.ruleKey;
+              return (
+                <tr key={t.ruleKey} className="border-t border-border">
+                  <td className="py-1.5">
+                    <span className="font-medium">{name}</span>
+                    {name !== t.ruleKey && (
+                      <span className="ml-1.5 font-mono text-caption text-muted-foreground">{t.ruleKey}</span>
+                    )}
+                  </td>
+                  <td className="py-1.5">
+                    <Badge variant={SOURCE_LABEL[t.source].variant}>{SOURCE_LABEL[t.source].label}</Badge>
+                  </td>
+                  <td className="py-1.5 text-right tabular-nums">{percentOf(t.cap)}</td>
+                  <td className="py-1.5 text-right tabular-nums">{formatVnPoints(-t.deductionHundredths / 100)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </Table>
       )}

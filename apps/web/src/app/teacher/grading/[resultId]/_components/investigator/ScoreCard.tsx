@@ -20,7 +20,7 @@ export function ScoreCard({
         <span className="text-caption font-semibold text-muted-foreground">Điểm - do bạn chấm tay</span>
         <span className="text-3xl font-semibold tabular-nums">{formatVnPoints(currentScore)}</span>
         <p className="text-caption text-muted-foreground">
-          Điểm này không theo công thức luật/giá - bạn đã chấm tay bài này.
+          Điểm này không theo công thức quy tắc/giá - bạn đã chấm tay bài này.
         </p>
       </section>
     );
@@ -65,7 +65,7 @@ export function ScoreCard({
           {c.capped && ' (chạm trần)'}
         </p>
       ))}
-      <p className="text-caption text-muted-foreground">Mức trừ lấy từ Bảng lỗi - mô hình không đặt con số nào.</p>
+      <p className="text-caption text-muted-foreground">Điểm bị trừ lấy từ Bảng lỗi — hệ thống không tự đặt con số nào.</p>
     </section>
   );
 }

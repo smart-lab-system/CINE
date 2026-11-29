@@ -56,13 +56,13 @@ export function ErrorEvidence({
     <div className="flex flex-col gap-3 text-small">
       <div className="flex flex-col gap-0.5">
         <p>
-          <span className="font-medium">Điều kiện:</span> {predicateText(error.predicate)}
+          <span className="font-medium">Cách nhận biết:</span> {predicateText(error.predicate)}
         </p>
         {error.ruleDescription && <p className="text-muted-foreground">{error.ruleDescription}</p>}
       </div>
 
       <p>
-        <span className="font-medium">Cách phát hiện:</span> {source.explain}
+        <span className="font-medium">Cách hệ thống tìm ra lỗi:</span> {source.explain}
       </p>
 
       <section aria-label="Bằng chứng" className="flex flex-col gap-2">
@@ -92,7 +92,7 @@ export function ErrorEvidence({
       {verdicts.map((v) => (
         <div key={`${v.lens}-${v.ruleKey}`} className={`flex flex-col gap-1 rounded-md p-2 ${VERDICT_LABEL[v.status].tintClass}`}>
           <p>
-            <span className="font-medium">Hệ thống kiểm lại: “{lensLabel(v.lens)}”</span>{' '}
+            <span className="font-medium">Hệ thống tự kiểm tra lại: “{lensLabel(v.lens)}”</span>{' '}
             <Badge variant={VERDICT_LABEL[v.status].variant}>{VERDICT_LABEL[v.status].label}</Badge>
           </p>
           <p className="text-muted-foreground">{v.reason ?? 'Chưa có lý do kèm theo'}</p>
@@ -114,9 +114,15 @@ export function ErrorEvidence({
   );
 }
 
+/** Độ dài đầu ra lời gọi tối đa trước khi cắt ngắn và hiện nút mở rộng tại chỗ (§5.8, mục 3). */
+const OUTPUT_PREVIEW_LIMIT = 240;
+
 /** Một lời gọi công cụ làm căn cứ. Với `run_tests`, liệt kê ca: ca không đạt đứng trước (§5.8, mục 3). */
 function CallEvidence({ call, structured }: { call: ToolCallView; structured?: { kind: string } | StructuredRunTests }) {
+  const [expanded, setExpanded] = useState(false);
   const cases = structured?.kind === 'run_tests' ? [...(structured as StructuredRunTests).cases].sort((a, b) => Number(failing(b.status)) - Number(failing(a.status))) : null;
+  const output = call.output ?? '';
+  const longOutput = output.length > OUTPUT_PREVIEW_LIMIT;
 
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-border p-2">
@@ -138,8 +144,29 @@ function CallEvidence({ call, structured }: { call: ToolCallView; structured?: {
           ))}
         </ul>
       ) : (
-        call.output && (
-          <pre className="max-h-24 overflow-hidden rounded bg-muted p-1.5 font-mono text-caption">{call.output.slice(0, 240)}</pre>
+        output && (
+          <div className="flex flex-col gap-1">
+            {longOutput && !expanded ? (
+              <pre className="max-h-24 overflow-hidden rounded bg-muted p-1.5 font-mono text-caption">
+                {`${output.slice(0, OUTPUT_PREVIEW_LIMIT)}…`}
+              </pre>
+            ) : (
+              <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted p-1.5 font-mono text-caption">
+                {output}
+              </pre>
+            )}
+            {longOutput && (
+              <Button
+                type="button"
+                variant="link"
+                aria-expanded={expanded}
+                className="h-auto justify-start p-0"
+                onClick={() => setExpanded((v) => !v)}
+              >
+                {expanded ? 'Thu gọn đầu ra' : 'Xem thêm đầu ra'}
+              </Button>
+            )}
+          </div>
         )
       )}
     </div>
@@ -168,7 +195,7 @@ function CodeEvidence({ item }: { item: ErrorEvidenceItem }) {
         </Button>
       )}
       {item.verified ? (
-        <p className="text-caption text-success-strong">Đã kiểm tra: đoạn này đúng là có trong bài.</p>
+        <p className="text-caption text-success-strong">Đã đối chiếu: đoạn này đúng là có trong bài.</p>
       ) : (
         <p className="text-caption text-warning-strong">
           Không tìm thấy đoạn này trong bài, nên không dùng làm bằng chứng.

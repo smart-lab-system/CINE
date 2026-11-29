@@ -37,6 +37,8 @@ const noVerdicts: ChallengeVerdict[] = [];
 describe('ErrorEvidence', () => {
   it('hiện luật, điều kiện đo, và cách phát hiện với mức chắc chắn, không dùng từ của AI', () => {
     render(<ErrorEvidence error={error()} toolCalls={[]} verdicts={noVerdicts} note={null} />);
+    expect(screen.getByText('Cách nhận biết:')).toBeInTheDocument();
+    expect(screen.getByText('Cách hệ thống tìm ra lỗi:')).toBeInTheDocument();
     expect(screen.getByText(/Có ca kiểm thử thuộc nhóm “bien” không đạt/)).toBeInTheDocument();
     expect(screen.getByText('Bỏ sót ca biên n = 0')).toBeInTheDocument();
     expect(screen.getByText(/Hệ thống đo bằng cách chạy bài/)).toBeInTheDocument();
@@ -84,7 +86,7 @@ describe('ErrorEvidence', () => {
       { lens: 'qua_tay', ruleKey: 'sai_ca_bien', status: 'confirmed', reason: 'Trừ 150 là đúng', toolCallIds: ['tc-2'] },
     ];
     render(<ErrorEvidence error={error()} toolCalls={[call('tc-2')]} verdicts={verdicts} note={null} />);
-    expect(screen.getByText(/Hệ thống kiểm lại: “Lỗi có thật không\?”/)).toBeInTheDocument();
+    expect(screen.getByText(/Hệ thống tự kiểm tra lại: “Lỗi có thật không\?”/)).toBeInTheDocument();
     expect(screen.getByText('Chưa có lý do kèm theo')).toBeInTheDocument();
     expect(screen.getByText('Trừ 150 là đúng')).toBeInTheDocument();
   });
@@ -94,7 +96,7 @@ describe('ErrorEvidence', () => {
     const bad: ErrorEvidenceItem = { file: 'main.cpp', startLine: 9, endLine: 9, quote: 'x', verified: false };
     render(<ErrorEvidence error={error()} toolCalls={[]} verdicts={noVerdicts} note={null} evidence={[ok, bad]} />);
     expect(screen.getByText('main.cpp:3')).toBeInTheDocument();
-    expect(screen.getByText(/Đã kiểm tra: đoạn này đúng là có trong bài/)).toBeInTheDocument();
+    expect(screen.getByText(/Đã đối chiếu: đoạn này đúng là có trong bài/)).toBeInTheDocument();
     expect(screen.getByText(/Không tìm thấy đoạn này trong bài, nên không dùng làm bằng chứng/)).toBeInTheDocument();
   });
 
@@ -106,5 +108,26 @@ describe('ErrorEvidence', () => {
     expect(screen.queryByText(/dòng 5\b/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Hiện cả đoạn: còn 5 dòng ẩn' }));
     expect(screen.getByText(/dòng 5\b/)).toBeInTheDocument();
+  });
+
+  it('đầu ra lời gọi dài hơn 240 ký tự cho phép mở rộng và thu gọn tại chỗ (§5.8 mục 3)', () => {
+    const longOutput = `${'A'.repeat(260)}PHAN_CUOI_OUTPUT`;
+    render(<ErrorEvidence error={error()} toolCalls={[call('tc-2', { output: longOutput, structuredRef: null })]} verdicts={noVerdicts} note={null} />);
+    expect(screen.queryByText(/PHAN_CUOI_OUTPUT/)).not.toBeInTheDocument();
+    const expandBtn = screen.getByRole('button', { name: 'Xem thêm đầu ra' });
+    expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(expandBtn);
+    expect(screen.getByText(/PHAN_CUOI_OUTPUT/)).toBeInTheDocument();
+    const collapseBtn = screen.getByRole('button', { name: 'Thu gọn đầu ra' });
+    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(collapseBtn);
+    expect(screen.queryByText(/PHAN_CUOI_OUTPUT/)).not.toBeInTheDocument();
+  });
+
+  it('đầu ra lời gọi ngắn (<= 240 ký tự) hiện nguyên, không có nút Xem thêm đầu ra', () => {
+    const shortOutput = 'B'.repeat(240);
+    render(<ErrorEvidence error={error()} toolCalls={[call('tc-2', { output: shortOutput, structuredRef: null })]} verdicts={noVerdicts} note={null} />);
+    expect(screen.getByText(shortOutput)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xem thêm đầu ra' })).not.toBeInTheDocument();
   });
 });

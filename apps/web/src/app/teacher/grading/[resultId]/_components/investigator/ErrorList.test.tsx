@@ -14,6 +14,29 @@ const baseError = {
 };
 
 describe('ErrorList', () => {
+  it('dùng ruleName làm tiêu đề chính và đẩy ruleKey xuống nhãn phụ nhỏ; rơi về ruleKey khi ruleName rỗng', () => {
+    const { rerender } = render(
+      <ErrorList
+        resultId="r1" sessionId="s1" status="flagged_for_review"
+        errors={[baseError]}
+        errorFlags={[]} verdicts={[]} investigationNotes={[]}
+      />,
+    );
+    expect(screen.getByText('Sai biên')).toHaveClass('font-medium');
+    expect(screen.getByText('sai_bien')).toHaveClass('font-mono', 'text-caption', 'text-muted-foreground');
+
+    rerender(
+      <ErrorList
+        resultId="r1" sessionId="s1" status="flagged_for_review"
+        errors={[{ ...baseError, ruleName: '' }]}
+        errorFlags={[]} verdicts={[]} investigationNotes={[]}
+      />,
+    );
+    const keyMatches = screen.getAllByText('sai_bien');
+    expect(keyMatches).toHaveLength(1);
+    expect(keyMatches[0]).toHaveClass('font-medium');
+  });
+
   it('uses the spec §2.2 wording, not "Model + công cụ"', () => {
     render(
       <ErrorList
@@ -34,7 +57,7 @@ describe('ErrorList', () => {
     expect(mutate).toHaveBeenCalledWith({ resultId: 'r1', ruleId: 'rule-1', direction: 'exclude' });
   });
 
-  it('"Sửa luật này" mở Bảng lỗi đúng rubric của bài', () => {
+  it('"Sửa quy tắc này" mở Bảng lỗi đúng rubric của bài', () => {
     render(
       <ErrorList
         resultId="r1"
@@ -47,7 +70,8 @@ describe('ErrorList', () => {
         rulesHref="/teacher/rules?rubric=CTDL"
       />,
     );
-    expect(screen.getByRole('link', { name: 'Sửa luật này' })).toHaveAttribute('href', '/teacher/rules?rubric=CTDL');
+    expect(screen.getByRole('heading', { name: 'Lỗi hệ thống tìm thấy' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sửa quy tắc này' })).toHaveAttribute('href', '/teacher/rules?rubric=CTDL');
   });
 
   it('hides exclude/include actions once the result is finalized (Review Focus #2)', () => {
@@ -76,7 +100,7 @@ describe('ErrorList', () => {
         investigationNotes={[]}
       />,
     );
-    expect(screen.getByText('sai_bien')).toHaveClass('line-through');
+    expect(screen.getByText('Sai biên')).toHaveClass('line-through');
     expect(screen.getByText('0')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bỏ lỗi này cho riêng bài này' })).not.toBeInTheDocument();
   });
@@ -95,9 +119,9 @@ describe('ErrorList', () => {
         />,
       );
 
-    it('"Đồng ý bác bỏ" sends exclude', () => {
+    it('"Đồng ý bỏ lỗi này" sends exclude', () => {
       renderRefuted();
-      fireEvent.click(screen.getByRole('button', { name: 'Đồng ý bác bỏ' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Đồng ý bỏ lỗi này' }));
       expect(mutate).toHaveBeenCalledWith({ resultId: 'r1', ruleId: 'rule-1', direction: 'exclude' });
     });
 
@@ -124,7 +148,7 @@ describe('ErrorList', () => {
           errorFlags={[]} verdicts={[]} investigationNotes={[]}
         />,
       );
-      expect(screen.queryByRole('button', { name: /Đồng ý bác bỏ|Không đồng ý/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Đồng ý bỏ lỗi này|Không đồng ý/ })).not.toBeInTheDocument();
     });
   });
 
@@ -142,7 +166,7 @@ describe('ErrorList', () => {
 
     it('strikes it through, shows "0" and the "Đã bỏ cho bài này" badge - not "−1,5"', () => {
       renderExcluded();
-      expect(screen.getByText('sai_bien')).toHaveClass('line-through');
+      expect(screen.getByText('Sai biên')).toHaveClass('line-through');
       expect(screen.getByText('Đã bỏ cho bài này')).toBeInTheDocument();
       expect(screen.getByText('0')).toBeInTheDocument();
       expect(screen.queryByText(/1,5/)).not.toBeInTheDocument();
@@ -159,7 +183,7 @@ describe('ErrorList', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Giữ lại lỗi này' }));
       expect(mutate).toHaveBeenCalledWith({ resultId: 'r1', ruleId: 'rule-1', direction: 'include' });
       expect(screen.queryByRole('button', { name: /Bỏ lỗi/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Sửa luật này' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Sửa quy tắc này' })).not.toBeInTheDocument();
     });
 
     it('is counted in the header summary', () => {
@@ -238,14 +262,14 @@ describe('ErrorList', () => {
         investigationNotes={[]}
       />,
     );
-    expect(screen.getByText('Chưa xác minh - vẫn bị trừ, nhưng bài không được tự duyệt')).toBeInTheDocument();
+    expect(screen.getByText('Chưa kiểm tra lại được — vẫn bị trừ, nhưng bài không được tự chốt')).toBeInTheDocument();
   });
 
   it('does not say it for an error nobody flagged as unverified', () => {
     render(
       <ErrorList resultId="r1" sessionId="s1" status="flagged_for_review" errors={[baseError]} errorFlags={[]} verdicts={[]} investigationNotes={[]} />,
     );
-    expect(screen.queryByText(/Chưa xác minh/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chưa kiểm tra lại được — vẫn bị trừ/)).not.toBeInTheDocument();
   });
 
   it('shows the investigation note as the evidence line when present', () => {
@@ -256,5 +280,49 @@ describe('ErrorList', () => {
       />,
     );
     expect(screen.getByText(/trượt 3\/5/)).toBeInTheDocument();
+  });
+
+  it('nhắc chạm trần tiêu chí trên thẻ lỗi khi perCriterion[].capped đúng (§5.8 mục 4)', () => {
+    const { rerender } = render(
+      <ErrorList
+        resultId="r1"
+        sessionId="s1"
+        status="flagged_for_review"
+        errors={[baseError]}
+        errorFlags={[]}
+        verdicts={[]}
+        investigationNotes={[]}
+        perCriterion={[{ key: 'tinh_dung', maxHundredths: 400, deductedHundredths: 400, capped: true }]}
+      />,
+    );
+    expect(screen.getByText('Tiêu chí chạm trần')).toBeInTheDocument();
+
+    rerender(
+      <ErrorList
+        resultId="r1"
+        sessionId="s1"
+        status="flagged_for_review"
+        errors={[baseError]}
+        errorFlags={[]}
+        verdicts={[]}
+        investigationNotes={[]}
+        perCriterion={[{ key: 'tinh_dung', maxHundredths: 400, deductedHundredths: 150, capped: false }]}
+      />,
+    );
+    expect(screen.queryByText('Tiêu chí chạm trần')).not.toBeInTheDocument();
+
+    rerender(
+      <ErrorList
+        resultId="r1"
+        sessionId="s1"
+        status="teacher_reviewed"
+        errors={[{ ...baseError, counted: 'excluded' }]}
+        errorFlags={[]}
+        verdicts={[]}
+        investigationNotes={[]}
+        perCriterion={[{ key: 'tinh_dung', maxHundredths: 400, deductedHundredths: 400, capped: true }]}
+      />,
+    );
+    expect(screen.queryByText('Tiêu chí chạm trần')).not.toBeInTheDocument();
   });
 });
