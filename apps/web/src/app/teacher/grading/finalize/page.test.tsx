@@ -75,4 +75,9 @@ describe('/teacher/grading/finalize', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Mất kết nối');
     expect(screen.queryByTestId('finalize-panel')).not.toBeInTheDocument();
   });
+
+  it('does not repeat the publish-milestone description in PageHeader', () => {
+    render(<FinalizePage />);
+    expect(screen.queryByText(/Công bố điểm chính thức của cả phiên/)).not.toBeInTheDocument();
+  });
 });

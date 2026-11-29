@@ -72,10 +72,7 @@ function FinalizeContent() {
         <span aria-hidden="true">›</span>
         <span>{session.name}</span>
       </nav>
-      <PageHeader
-        title="Chốt điểm phiên"
-        description="Công bố điểm chính thức của cả phiên. Chốt không ghi file nào; xuất điểm ra sổ điểm chỉ mở sau khi chốt."
-      />
+      <PageHeader title="Chốt điểm phiên" />
 
       {results.isError ? (
         <Alert variant="destructive">
