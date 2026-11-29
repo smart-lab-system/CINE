@@ -14,9 +14,12 @@ import {
   List,
   Plus,
   Settings2,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useExamSessions, useExamSessionsInRange } from '@/hooks/useExamSession';
 import { useSessionViewMode } from '@/hooks/useSessionViewMode';
+import { NARROW_LIST_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
+import { ExamSessionCards } from './_components/ExamSessionCards';
 import { SessionCalendar } from './_components/session-calendar';
 import { examSessionRowHref } from './_components/session-row-href';
 import { addDays, shortDate, startOfWeek, weekRange } from '@/lib/exam-calendar';
@@ -177,9 +180,13 @@ export default function ExamSessionsListPage() {
   ]);
 
   const total = data?.total ?? 0;
+  const isNarrow = useMediaQuery(NARROW_LIST_QUERY);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const hasActiveFilters =
-    search.trim() !== '' || status !== 'all' || examType !== 'all' || classId !== 'all';
+  const activeExtraFilterCount =
+    (classId !== 'all' ? 1 : 0) + (status !== 'all' ? 1 : 0) + (examType !== 'all' ? 1 : 0);
+  const hasActiveFilters = search.trim() !== '' || activeExtraFilterCount > 0;
 
   function handleSearchChange(value: string) {
     setSearch(value);
@@ -300,61 +307,75 @@ export default function ExamSessionsListPage() {
             </Button>
           </div>
         )}
-        <SemesterFilter
-          value={semesterFilter.semesterName}
-          onChange={handleSemesterChange}
-          semesters={semesterChoices}
-        />
-        {/* Chỉ một lớp thì ô này là nhiễu - cùng luật với Phòng và Loại
-            kỳ thi ở màn Bài thu. Học kỳ thì cố ý KHÔNG theo luật đó. */}
-        {classChoices.length > 1 && (
-          <Select value={classId} onValueChange={handleClassChange}>
-            <SelectTrigger className="sm:w-56" aria-label="Lọc theo lớp">
+        <div className="flex items-center gap-2 sm:contents">
+          <Input
+            value={search}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            placeholder="Tìm theo tên hoặc mã phiên thi..."
+            className="flex-1 sm:max-w-xs"
+            aria-label="Tìm kiếm phiên thi"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((v) => !v)}
+            className="min-h-10 shrink-0 sm:hidden"
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            Bộ lọc{activeExtraFilterCount > 0 ? ` (${activeExtraFilterCount})` : ''}
+          </Button>
+        </div>
+        <div className={cn(filtersOpen ? 'flex flex-col gap-3 sm:contents' : 'hidden sm:contents')}>
+          <SemesterFilter
+            value={semesterFilter.semesterName}
+            onChange={handleSemesterChange}
+            semesters={semesterChoices}
+          />
+          {/* Chỉ một lớp thì ô này là nhiễu - cùng luật với Phòng và Loại
+              kỳ thi ở màn Bài thu. Học kỳ thì cố ý KHÔNG theo luật đó. */}
+          {classChoices.length > 1 && (
+            <Select value={classId} onValueChange={handleClassChange}>
+              <SelectTrigger className="sm:w-56" aria-label="Lọc theo lớp">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tất cả lớp</SelectItem>
+                {classChoices.map((klass) => (
+                  <SelectItem key={klass.id} value={klass.id}>
+                    {klass.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Select value={status} onValueChange={handleStatusChange}>
+            <SelectTrigger className="sm:w-56" aria-label="Lọc theo trạng thái">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Tất cả lớp</SelectItem>
-              {classChoices.map((klass) => (
-                <SelectItem key={klass.id} value={klass.id}>
-                  {klass.name}
+              <SelectItem value="all">Tất cả trạng thái</SelectItem>
+              {STATUS_FILTER_OPTIONS.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {STATUS_FILTER_LABELS[value]}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-        )}
-        <Input
-          value={search}
-          onChange={(e) => handleSearchChange(e.target.value)}
-          placeholder="Tìm theo tên hoặc mã phiên thi..."
-          className="sm:max-w-xs"
-          aria-label="Tìm kiếm phiên thi"
-        />
-        <Select value={status} onValueChange={handleStatusChange}>
-          <SelectTrigger className="sm:w-56" aria-label="Lọc theo trạng thái">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Tất cả trạng thái</SelectItem>
-            {STATUS_FILTER_OPTIONS.map((value) => (
-              <SelectItem key={value} value={value}>
-                {STATUS_FILTER_LABELS[value]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={examType} onValueChange={handleExamTypeChange}>
-          <SelectTrigger className="sm:w-40" aria-label="Lọc theo loại kỳ thi">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Tất cả loại</SelectItem>
-            {EXAM_TYPE_OPTIONS.map((value) => (
-              <SelectItem key={value} value={value}>
-                {EXAM_TYPE_LABELS[value] ?? value}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          <Select value={examType} onValueChange={handleExamTypeChange}>
+            <SelectTrigger className="sm:w-40" aria-label="Lọc theo loại kỳ thi">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Tất cả loại</SelectItem>
+              {EXAM_TYPE_OPTIONS.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {EXAM_TYPE_LABELS[value] ?? value}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       <div data-animate className="flex flex-col gap-4">
@@ -465,104 +486,112 @@ export default function ExamSessionsListPage() {
           </Card>
         ) : (
           <>
-            <Card className="overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="min-w-[22rem]">Tên phiên thi</TableHead>
-                    <TableHead>Mã phiên thi</TableHead>
-                    <TableHead className="whitespace-nowrap">Lớp</TableHead>
-                    <TableHead>Phòng</TableHead>
-                    <TableHead>Loại</TableHead>
-                    <TableHead>Bắt đầu</TableHead>
-                    <TableHead className="whitespace-nowrap text-center">Trạng thái</TableHead>
-                    <TableHead className="text-right">Thao tác</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data?.items.map((session) => {
-                    const displayStatus = getDisplaySessionStatus(
-                      session.status,
-                      session.startTime,
-                      session.endTime,
-                      statusNow,
-                    );
-                    const rowHref = examSessionRowHref(session.id, session.startTime);
-                    const classLabel =
-                      formatSectionAndNominalClass(session.className, session.nominalClassCode) ??
-                      session.className;
-                    return (
-                      <TableRow
-                        key={session.id}
-                        className="h-28 cursor-pointer"
-                        onClick={() => router.push(rowHref)}
-                      >
-                        <TableCell
-                          className="min-w-[22rem] max-w-[36rem] font-medium text-foreground"
-                          title={session.name}
+            {isNarrow ? (
+              <ExamSessionCards
+                sessions={data?.items ?? []}
+                statusNow={statusNow}
+                onCopyCode={(code) => void copySessionCode(code)}
+              />
+            ) : (
+              <Card className="overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="min-w-[22rem]">Tên phiên thi</TableHead>
+                      <TableHead>Mã phiên thi</TableHead>
+                      <TableHead className="whitespace-nowrap">Lớp</TableHead>
+                      <TableHead>Phòng</TableHead>
+                      <TableHead>Loại</TableHead>
+                      <TableHead>Bắt đầu</TableHead>
+                      <TableHead className="whitespace-nowrap text-center">Trạng thái</TableHead>
+                      <TableHead className="text-right">Thao tác</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data?.items.map((session) => {
+                      const displayStatus = getDisplaySessionStatus(
+                        session.status,
+                        session.startTime,
+                        session.endTime,
+                        statusNow,
+                      );
+                      const rowHref = examSessionRowHref(session.id, session.startTime);
+                      const classLabel =
+                        formatSectionAndNominalClass(session.className, session.nominalClassCode) ??
+                        session.className;
+                      return (
+                        <TableRow
+                          key={session.id}
+                          className="h-28 cursor-pointer"
+                          onClick={() => router.push(rowHref)}
                         >
-                          <span className="line-clamp-2 whitespace-normal">{session.name}</span>
-                        </TableCell>
-                        <TableCell>
-                          {/* The code is the one value a teacher reads out
-                              loud; make it monospaced, wide-tracked and
-                              one click from the clipboard. */}
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void copySessionCode(session.code);
-                            }}
-                            className="group inline-flex items-center gap-2 rounded-md border border-border bg-surface-2 px-2.5 py-1 font-mono text-body font-semibold tracking-[0.12em] text-primary transition-colors duration-150 hover:border-accent hover:bg-accent-subtle"
-                            aria-label={`Sao chép mã phiên thi ${session.code}`}
-                            title="Sao chép mã phiên thi để gửi cho sinh viên"
+                          <TableCell
+                            className="min-w-[22rem] max-w-[36rem] font-medium text-foreground"
+                            title={session.name}
                           >
-                            {session.code}
-                            <Copy
-                              className="h-3.5 w-3.5 text-muted-foreground transition-colors group-hover:text-accent-strong"
-                              aria-hidden="true"
-                            />
-                          </button>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-muted-foreground">
-                          {classLabel || String.fromCharCode(8212)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap font-mono">
-                          {session.roomCode || String.fromCharCode(8212)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          {EXAM_TYPE_LABELS[session.examType] ?? session.examType}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-muted-foreground">
-                          {formatDateTime(session.startTime)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-center">
-                          <Badge variant={displayStatus.variant} className={EXAM_SESSION_STATUS_BADGE_CLASS}>
-                            {displayStatus.label}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
-                          <div className="flex flex-nowrap items-center justify-end gap-1">
-                            <Button asChild variant="outline" size="sm">
-                              <Link href={`/teacher/exam-sessions/${session.id}`}>
-                                <Settings2 className="h-4 w-4" aria-hidden="true" />
-                                Thiết lập
-                              </Link>
-                            </Button>
-                            <Button asChild variant="outline" size="sm">
-                              <Link href={`/exam-sessions/${session.id}`}>
-                                <DoorOpen className="h-4 w-4" aria-hidden="true" />
-                                Vận hành
-                              </Link>
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </Card>
+                            <span className="line-clamp-2 whitespace-normal">{session.name}</span>
+                          </TableCell>
+                          <TableCell>
+                            {/* The code is the one value a teacher reads out
+                                loud; make it monospaced, wide-tracked and
+                                one click from the clipboard. */}
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void copySessionCode(session.code);
+                              }}
+                              className="group inline-flex items-center gap-2 rounded-md border border-border bg-surface-2 px-2.5 py-1 font-mono text-body font-semibold tracking-[0.12em] text-primary transition-colors duration-150 hover:border-accent hover:bg-accent-subtle"
+                              aria-label={`Sao chép mã phiên thi ${session.code}`}
+                              title="Sao chép mã phiên thi để gửi cho sinh viên"
+                            >
+                              {session.code}
+                              <Copy
+                                className="h-3.5 w-3.5 text-muted-foreground transition-colors group-hover:text-accent-strong"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-muted-foreground">
+                            {classLabel || String.fromCharCode(8212)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap font-mono">
+                            {session.roomCode || String.fromCharCode(8212)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {EXAM_TYPE_LABELS[session.examType] ?? session.examType}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-muted-foreground">
+                            {formatDateTime(session.startTime)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-center">
+                            <Badge variant={displayStatus.variant} className={EXAM_SESSION_STATUS_BADGE_CLASS}>
+                              {displayStatus.label}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
+                            <div className="flex flex-nowrap items-center justify-end gap-1">
+                              <Button asChild variant="outline" size="sm">
+                                <Link href={`/teacher/exam-sessions/${session.id}`}>
+                                  <Settings2 className="h-4 w-4" aria-hidden="true" />
+                                  Thiết lập
+                                </Link>
+                              </Button>
+                              <Button asChild variant="outline" size="sm">
+                                <Link href={`/exam-sessions/${session.id}`}>
+                                  <DoorOpen className="h-4 w-4" aria-hidden="true" />
+                                  Vận hành
+                                </Link>
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </Card>
+            )}
 
             <div className="flex items-center justify-between gap-4 text-small text-muted-foreground">
               <span>

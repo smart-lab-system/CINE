@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
+import { mockMatchMedia } from '@/test-utils/match-media';
 import ExamSessionsListPage from './page';
 
 const push = vi.fn();
@@ -503,5 +504,31 @@ describe('ExamSessionsListPage - chế độ xem lịch', () => {
     switchToCalendar();
 
     expect(await screen.findByText(/Cách phiên trước 3 phút/)).toBeInTheDocument();
+  });
+
+  it('dưới 820px vẽ danh sách thẻ <ul role="list"> thay cho <table>, còn từ 820px giữ <table>', () => {
+    const mm = mockMatchMedia(true);
+    try {
+      const { container, unmount } = render(<ExamSessionsListPage />);
+      expect(container.querySelector('table')).toBeNull();
+      expect(screen.getByRole('list')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Thiết lập' })).toHaveAttribute('href', '/teacher/exam-sessions/s1');
+      expect(screen.getByRole('link', { name: 'Vận hành' })).toHaveAttribute('href', '/exam-sessions/s1');
+      unmount();
+
+      mm.setMatches(false);
+      const wide = render(<ExamSessionsListPage />);
+      expect(wide.container.querySelector('table')).not.toBeNull();
+    } finally {
+      mm.restore();
+    }
+  });
+
+  it('có nút Bộ lọc có aria-expanded để mở/đóng nhóm bộ lọc phụ trên màn hẹp', () => {
+    render(<ExamSessionsListPage />);
+    const toggle = screen.getByRole('button', { name: /^Bộ lọc/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 });
