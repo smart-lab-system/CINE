@@ -87,7 +87,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
     );
   }
 
-  const header = (status: string, ungradableReason: string | null) => (
+  const header = (status: string, ungradableReason: string | null, showManualScore: boolean) => (
     <DossierHeader
       resultId={resultId}
       sessionId={sessionId}
@@ -97,7 +97,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
       studentName={result.studentName}
       status={status}
       ungradableReason={ungradableReason}
-      onOpenManualScore={() => setOpenManual(true)}
+      onOpenManualScore={showManualScore ? () => setOpenManual(true) : undefined}
     />
   );
   const dialog = (currentScore: number | null, status: string) => (
@@ -118,7 +118,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
     // KHÔNG đọc breakdown.errors trên null, chỉ nói đang chấm.
     return (
       <div className="flex flex-col gap-4">
-        {header(result.status, result.ungradableReason)}
+        {header(result.status, result.ungradableReason, true)}
         <GradingInProgressAlert gradingTriggeredAt={result.gradingTriggeredAt} status={result.status} />
         {dialog(null, result.status)}
       </div>
@@ -135,7 +135,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
       groupByUngradableReason(results.data ?? []).find((g) => g.reason === (d.ungradableReason ?? ''))?.count ?? 1;
     return (
       <div className="flex flex-col gap-4">
-        {header(d.status, d.ungradableReason)}
+        {header(d.status, d.ungradableReason, false)}
         <UngradableView
           sessionId={sessionId}
           resultId={resultId}
@@ -158,7 +158,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
 
   return (
     <div className="flex flex-col gap-4">
-      {header(d.status, d.ungradableReason)}
+      {header(d.status, d.ungradableReason, false)}
       <RulerOriginNote sessionId={sessionId} />
       {handGraded && (
         <Alert variant="info">
@@ -219,6 +219,8 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
             resultId={resultId}
             status={d.status}
             currentScore={d.currentScore}
+            confidence={d.breakdown?.confidence ?? null}
+            paused={agreement.paused}
             onOpenManualScore={() => setOpenManual(true)}
           />
           {d.breakdown && <CriteriaTable perCriterion={d.breakdown.perCriterion} />}

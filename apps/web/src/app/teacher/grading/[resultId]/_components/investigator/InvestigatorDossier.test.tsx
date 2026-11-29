@@ -218,7 +218,7 @@ describe('InvestigatorDossier', () => {
       resultsMock = () => ({ data: [{ ...baseResult, status: 'teacher_reviewed' }], isLoading: false, isError: false });
       detailMock = () => manualDetail as never;
       render(<InvestigatorDossier resultId="r1" sessionId="s1" />);
-      fireEvent.click(screen.getByRole('button', { name: 'Chấm tay bài này' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Chấm tay…' }));
       expect(screen.getByLabelText(/Điểm/i)).toHaveValue('7');
     });
   });
@@ -241,10 +241,28 @@ describe('InvestigatorDossier', () => {
       manualMutate.mockClear();
     };
     const enter = (value: string) => {
-      fireEvent.click(screen.getByRole('button', { name: 'Chấm tay bài này' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Chấm tay…' }));
       fireEvent.change(screen.getByLabelText(/Điểm/i), { target: { value } });
       fireEvent.click(screen.getByRole('button', { name: 'Chấm tay' }));
     };
+
+    it('gộp nút Chấm tay về duy nhất DecisionBlock ở hồ sơ đầy đủ và hiện mức chắc chắn % trong khối quyết định', () => {
+      resultsMock = () => ({ data: [baseResult], isLoading: false, isError: false });
+      detailMock = () => ({
+        data: {
+          pipeline: 'investigator', currentScore: 6, currentScoreSource: 'computation', status: 'flagged_for_review',
+          ungradableClass: null, ungradableReason: null,
+          breakdown: { errors: [], perCriterion: [], caseFlags: [], errorFlags: [], confidence: 0.9, mismatchedRules: [], notConsidered: [], ungradable: null },
+          investigation: null, challengeNotes: [], challengeVerdicts: [], confidenceTerms: [], noErrorAgreement: { n: 0, disagreements: 0, paused: false }, testBundle: null,
+        },
+        isLoading: false,
+      });
+      render(<InvestigatorDossier resultId="r1" sessionId="s1" />);
+      expect(screen.queryByRole('button', { name: 'Chấm tay bài này' })).not.toBeInTheDocument();
+      const aside = screen.getByRole('complementary', { name: 'Quyết định của bạn' });
+      expect(aside).toHaveTextContent(/Mức chắc chắn:\s*90%/);
+      expect(screen.getAllByRole('button', { name: 'Chấm tay…' })).toHaveLength(1);
+    });
 
     it('picks the rubric by id, not by version', () => {
       setup();

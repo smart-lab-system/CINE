@@ -27,8 +27,8 @@ export function DossierHeader({
   ungradableReason: string | null;
   /** Bài nộp gốc được mở qua route tải của chính bài này. */
   resultId: string;
-  /** Bấm "Chấm tay bài này" - hộp thoại thật do `InvestigatorDossier` giữ, để cả trang chỉ có MỘT hộp. */
-  onOpenManualScore: () => void;
+  /** Bấm "Chấm tay bài này" - hộp thoại thật do `InvestigatorDossier` giữ, để cả trang chỉ có MỘT hộp. Bỏ trống khi trang đã có DecisionBlock hoặc UngradableView. */
+  onOpenManualScore?: () => void;
 }) {
   const openSubmission = useOpenSubmission(resultId);
   return (
@@ -68,9 +68,11 @@ export function DossierHeader({
               </p>
             )}
           </div>
-          <Button variant="outline" onClick={onOpenManualScore}>
-            Chấm tay bài này
-          </Button>
+          {onOpenManualScore && (
+            <Button variant="outline" onClick={onOpenManualScore}>
+              Chấm tay bài này
+            </Button>
+          )}
         </div>
       </div>
     </div>

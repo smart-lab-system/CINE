@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useConfirmReviewGroup, useReviewGroups } from '@/hooks/useReviewGroups';
 import { formatVnPoints } from '@/lib/format';
 import type { ConfirmSkipReason } from '@/lib/api/review-groups';
+import { percentOf } from './ConfidenceBreakdown';
 
 /** Trạng thái mà bài đã được giảng viên ghi nhận - không còn quyết định nào để đưa ra. */
 const RECORDED = new Set(['teacher_reviewed', 'finalized', 'exported']);
@@ -26,12 +27,16 @@ export function DecisionBlock({
   resultId,
   status,
   currentScore,
+  confidence,
+  paused = false,
   onOpenManualScore,
 }: {
   sessionId: string;
   resultId: string;
   status: string;
   currentScore: number | null;
+  confidence?: number | null;
+  paused?: boolean;
   onOpenManualScore: () => void;
 }) {
   const groups = useReviewGroups(sessionId);
@@ -47,6 +52,15 @@ export function DecisionBlock({
       className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 lg:sticky lg:top-4"
     >
       <h2 className="section-label">Quyết định của bạn</h2>
+
+      {confidence !== undefined && (
+        <p className="text-caption text-muted-foreground">
+          Mức chắc chắn:{' '}
+          <span className="font-semibold text-foreground tabular-nums">
+            {paused || confidence === null ? 'Chưa đo được' : percentOf(confidence)}
+          </span>
+        </p>
+      )}
 
       {recorded && <p className="text-small">Bạn đã ghi nhận bài này.</p>}
 
