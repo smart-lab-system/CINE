@@ -11,24 +11,26 @@ vi.mock('./BackToListLink', () => ({
   BackToListLink: () => <a href="/teacher/grading">Đổi phiên</a>,
 }));
 
-const session: SessionOverviewItem = {
+const session = {
   id: 's1',
   code: 'GK-N01',
   name: 'Giữa kỳ N01',
   classId: 'c1',
   className: 'CTDL-N01',
   roomName: 'Phòng B1',
+  status: 'completed',
+  examType: 'GK',
   semesterName: 'HK1 2026-2027',
   startTime: '2026-11-20T08:00:00.000Z',
-  endTime: '2026-11-20T10:00:00.000Z',
   rubricId: 'rub-1',
+  rubricVersion: 2,
   rosterKnown: true,
   expectedCount: 40,
   fullySubmittedCount: 38,
   partialCount: 2,
-  missingCount: 0,
-  isMakeup: false,
-};
+  attendedNoSubmissionCount: 0,
+  neverAttendedCount: 0,
+} as SessionOverviewItem;
 
 describe('SessionHeader', () => {
   it('khi sẵn sàng chốt (remaining=0, chưa chốt hết): "Chốt điểm phiên" là nút chính', () => {
