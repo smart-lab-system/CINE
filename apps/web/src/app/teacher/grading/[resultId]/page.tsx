@@ -265,7 +265,13 @@ export default function GradingDetailPage({
         </div>
       </div>
 
-      {readOnly && <GradingInProgressAlert gradingTriggeredAt={result.gradingTriggeredAt} status={result.status} />}
+      {readOnly && (
+        <GradingInProgressAlert
+          gradingTriggeredAt={result.gradingTriggeredAt}
+          status={result.status}
+          sessionId={sessionId || undefined}
+        />
+      )}
 
       {readsCode && (
         <Alert variant="info">
