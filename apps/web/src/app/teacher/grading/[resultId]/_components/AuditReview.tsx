@@ -58,7 +58,7 @@ export function AuditReview({
           className="flex w-fit items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Về màn Điều phối
+          Về phiên chấm
         </Link>
         <Badge variant="info" className="w-fit">
           Kiểm mẫu

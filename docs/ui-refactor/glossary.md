@@ -36,6 +36,7 @@ Trạng thái: các dòng đánh dấu **(đã áp dụng)** đã nằm trong m�
 | Mức kiểm tra bài | Độ phủ điều tra | Mức độ bài được kiểm tra | đã áp dụng |
 | Có đề bài / Chỉ có thang chấm | Mức 2 / Mức 1 | Hai mức dữ liệu đầu vào của lượt chấm | đã áp dụng |
 | chấm bằng cách đọc mã, không chạy thử | chấm bằng đọc mã, không chạy | | đã áp dụng |
+| Về phiên chấm | Về màn Điều phối | Liên kết quay lại phiên chấm từ trang chi tiết bài | đã áp dụng |
 
 ## Thu bài và phiên thi
 

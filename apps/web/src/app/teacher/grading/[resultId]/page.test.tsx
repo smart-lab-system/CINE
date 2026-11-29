@@ -421,4 +421,17 @@ describe('GradingDetailPage', () => {
     expect(screen.queryByText('AI đang chấm bài này; kết quả hiện ở đây khi xong.')).not.toBeInTheDocument();
     expect(screen.getByText('Xử lý nhất quán dữ liệu')).toBeInTheDocument();
   });
+
+  it('liên kết quay lại gọi là "Về phiên chấm" và không dùng "Điều phối"', async () => {
+    await page();
+    expect(screen.getByRole('link', { name: 'Về phiên chấm' })).toHaveAttribute('href', '/teacher/grading?sessionId=e1');
+    expect(screen.queryByText(/Điều phối/)).not.toBeInTheDocument();
+  });
+
+  it('khi không tìm thấy bài → liên kết quay lại gọi là "phiên chấm"', async () => {
+    resultsData = [];
+    await page();
+    expect(screen.getByRole('link', { name: 'phiên chấm' })).toHaveAttribute('href', '/teacher/grading');
+    expect(screen.queryByText(/Điều phối/)).not.toBeInTheDocument();
+  });
 });

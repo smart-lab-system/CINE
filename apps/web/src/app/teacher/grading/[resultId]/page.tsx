@@ -170,7 +170,7 @@ export default function GradingDetailPage({
         <AlertDescription>
           Không tìm thấy bài này. Quay lại{' '}
           <Link href="/teacher/grading" className="font-semibold underline underline-offset-2">
-            màn Điều phối
+            phiên chấm
           </Link>{' '}
           và chọn lại.
         </AlertDescription>
@@ -220,7 +220,7 @@ export default function GradingDetailPage({
             className="flex w-fit items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Về màn Điều phối
+            Về phiên chấm
           </Link>
           <h1 className="text-h1">{result.studentName}</h1>
           <p className="text-caption text-muted-foreground">
