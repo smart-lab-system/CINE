@@ -118,4 +118,10 @@ describe('CriterionCard', () => {
     const { container } = card();
     expect(container.textContent).not.toMatch(/Advocate|Grader|guard|G2|confidence|verdict/i);
   });
+
+  it('trích dẫn dùng ngoặc kép mở/đóng kiểu “…”', () => {
+    const { container } = card();
+    expect(screen.getByText(/“ghi một bản ghi trạng thái trung gian”/)).toBeInTheDocument();
+    expect(container.textContent).not.toContain('\u201e');
+  });
 });

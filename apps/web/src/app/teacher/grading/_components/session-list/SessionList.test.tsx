@@ -88,13 +88,16 @@ describe('SessionList', () => {
 
   it('nothing to grade → says so; loading → no empty message; error → the alert', () => {
     const { unmount } = renderList({ sessions: [] });
-    expect(screen.getByText(/Chưa có phiên thi nào thu được bài/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Chưa có phiên thi nào thu được bài' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mở quản lý bài thu' })).toHaveAttribute('href', '/teacher/submissions');
     unmount();
     const loading = renderList({ sessions: [], loading: true });
     expect(screen.queryByText(/Chưa có phiên thi nào thu được bài/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Mở quản lý bài thu' })).not.toBeInTheDocument();
     loading.unmount();
     renderList({ sessions: [], error: new Error('Mất kết nối') });
     expect(screen.getByRole('alert')).toHaveTextContent('Mất kết nối');
+    expect(screen.queryByRole('link', { name: 'Mở quản lý bài thu' })).not.toBeInTheDocument();
   });
 
   it('filters that match nothing show a way out, not a blank table', () => {

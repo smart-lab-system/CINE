@@ -89,7 +89,7 @@ export function AdvocatePanel({
                 key={index}
                 className="rounded-r-sm border-l-[3px] border-info bg-surface-2 px-2.5 py-1.5 text-caption leading-relaxed"
               >
-                „{quote}”
+                “{quote}”
               </p>
             ))}
           </div>

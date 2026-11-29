@@ -1,13 +1,14 @@
 /**
- * Định dạng thời gian đã chấm từ `gradingTriggeredAt` → "3 phút 12 giây" / "12 giây".
- * Không làm tròn phút: giây luôn hiện để đồng hồ sống mỗi giây có ý nghĩa.
+ * Định dạng thời gian đã chấm từ `gradingTriggeredAt` → "12 giây" / "3 phút 12 giây" / "1 giờ 5 phút".
+ * Dưới 1 giờ giữ giây để đồng hồ sống mỗi giây có ý nghĩa; từ 1 giờ trở lên chỉ hiện giờ và phút.
  */
 export function formatGradingElapsed(ms: number): string {
+  if (!Number.isFinite(ms)) return '0 giây';
   const totalSec = Math.max(0, Math.floor(ms / 1000));
   const hours = Math.floor(totalSec / 3600);
   const minutes = Math.floor((totalSec % 3600) / 60);
   const seconds = totalSec % 60;
-  if (hours > 0) return `${hours} giờ ${minutes} phút ${seconds} giây`;
+  if (hours > 0) return `${hours} giờ ${minutes} phút`;
   if (minutes > 0) return `${minutes} phút ${seconds} giây`;
   return `${seconds} giây`;
 }

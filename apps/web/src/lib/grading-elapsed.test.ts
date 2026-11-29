@@ -11,12 +11,22 @@ describe('formatGradingElapsed', () => {
     expect(formatGradingElapsed(3 * 60_000 + 12_000)).toBe('3 phút 12 giây');
   });
 
-  it('giờ khi quá dài', () => {
-    expect(formatGradingElapsed(3600_000 + 5 * 60_000 + 7_000)).toBe('1 giờ 5 phút 7 giây');
+  it('dưới 1 giờ vẫn hiện giây (ranh giới 59 phút 59 giây)', () => {
+    expect(formatGradingElapsed(59 * 60_000 + 59_000)).toBe('59 phút 59 giây');
+  });
+
+  it('từ 1 giờ trở lên chỉ hiện giờ và phút, không hiện giây', () => {
+    expect(formatGradingElapsed(3600_000)).toBe('1 giờ 0 phút');
+    expect(formatGradingElapsed(3600_000 + 5 * 60_000 + 7_000)).toBe('1 giờ 5 phút');
   });
 
   it('không âm', () => {
     expect(formatGradingElapsed(-500)).toBe('0 giây');
+  });
+
+  it('giá trị không hữu hạn (NaN, Infinity) trả về 0 giây', () => {
+    expect(formatGradingElapsed(Number.NaN)).toBe('0 giây');
+    expect(formatGradingElapsed(Number.POSITIVE_INFINITY)).toBe('0 giây');
   });
 });
 

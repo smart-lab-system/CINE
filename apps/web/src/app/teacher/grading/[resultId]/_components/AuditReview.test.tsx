@@ -197,4 +197,10 @@ describe('AuditReview - after the label is written', () => {
     expect(refreshDossier).toHaveBeenCalledTimes(1);
     expect(onOpenDossier).toHaveBeenCalledTimes(1);
   });
+
+  it('links back with "Về phiên chấm" instead of "Điều phối"', () => {
+    renderIt();
+    expect(screen.getByRole('link', { name: 'Về phiên chấm' })).toHaveAttribute('href', '/teacher/grading?sessionId=s1');
+    expect(screen.queryByText(/Điều phối/)).not.toBeInTheDocument();
+  });
 });
