@@ -1,6 +1,7 @@
 import './globals.css';
 import type { ReactNode } from 'react';
 import { Inter } from 'next/font/google';
+import { ThemeProvider } from '@/components/layout/theme-provider';
 
 export const metadata = {
   title: 'ExamCollect - Thu bài & Chấm điểm thông minh',
@@ -21,8 +22,10 @@ const inter = Inter({
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="vi" className={inter.variable}>
-      <body>{children}</body>
+    <html lang="vi" className={inter.variable} suppressHydrationWarning>
+      <body>
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }
