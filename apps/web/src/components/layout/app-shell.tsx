@@ -7,8 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Toaster } from '@/components/ui/sonner';
 import { Brand } from '@/components/layout/brand';
+import { CommandPalette } from '@/components/layout/command-palette';
 import { LogoutButton } from '@/components/layout/logout-button';
 import { SidebarNav } from '@/components/layout/sidebar-nav';
+import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { UserChip } from '@/components/layout/user-chip';
 import { PageTransition } from '@/components/motion/page-transition';
 import { useCurrentAccount } from '@/hooks/useCurrentAccount';
@@ -172,9 +174,12 @@ export function AppShell({ role, children }: AppShellProps) {
               </Sheet>
             </div>
 
-            <div className="flex-1" />
+            <div className="flex flex-1 items-center justify-end md:justify-start">
+              <CommandPalette role={role} />
+            </div>
 
-            <div className="flex shrink-0 items-center gap-2 md:gap-4">
+            <div className="flex shrink-0 items-center gap-1.5 md:gap-3">
+              <ThemeToggle />
               {account && <UserChip account={account} />}
               <div className="h-6 w-px bg-border" aria-hidden="true" />
               <LogoutButton />
