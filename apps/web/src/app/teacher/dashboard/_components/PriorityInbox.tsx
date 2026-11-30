@@ -1,7 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -10,6 +11,8 @@ import type {
   PriorityFilter,
   PriorityItem,
 } from '../dashboard-triage';
+
+const PAGE_SIZE_OPTIONS = [5, 10, 20] as const;
 
 interface PriorityInboxProps {
   items: PriorityItem[];
@@ -64,6 +67,13 @@ export function PriorityInbox({
   activeFilter,
   onFilterChange,
 }: PriorityInboxProps) {
+  const [pageSize, setPageSize] = useState<number>(5);
+  const itemsSignature = `${activeFilter}:${pageSize}:${items.map((item) => item.id).join(',')}`;
+  const [pageState, setPageState] = useState<{ signature: string; page: number }>({
+    signature: itemsSignature,
+    page: 1,
+  });
+
   const counts: Record<PriorityFilter, number> = {
     all: items.length,
     issues: items.filter((item) => item.category === 'issues').length,
@@ -75,6 +85,14 @@ export function PriorityInbox({
     activeFilter === 'all'
       ? items
       : items.filter((item) => item.category === activeFilter);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const currentPage = pageState.signature === itemsSignature ? pageState.page : 1;
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const visibleItems = filteredItems.slice(startIndex, startIndex + pageSize);
+  const rangeStart = startIndex + 1;
+  const rangeEnd = Math.min(startIndex + pageSize, filteredItems.length);
 
   const empty = EMPTY_COPY[activeFilter];
 
@@ -150,52 +168,125 @@ export function PriorityInbox({
           <p className="max-w-md text-small text-muted-foreground">{empty.description}</p>
         </div>
       ) : (
-        <ul className="divide-y divide-border">
-          {filteredItems.map((item) => {
-            const style = CATEGORY_STYLE[item.category];
-            return (
-              <li
-                key={item.id}
-                className="flex flex-col gap-3 p-4 transition-colors hover:bg-surface-2/50 sm:flex-row sm:items-center sm:justify-between sm:px-5"
-              >
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <span
-                    className={cn('mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full', style.dotClass)}
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-body font-semibold text-foreground">
-                        {item.title}
-                      </span>
-                      <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-caption text-muted-foreground">
-                        {item.session.code}
-                      </span>
-                      <Badge variant={style.badgeVariant}>{item.badgeLabel}</Badge>
-                    </div>
-                    <p className="text-small text-muted-foreground">
-                      {[item.session.className, item.session.roomName, item.subtitle]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                  </div>
-                </div>
-
-                <Button
-                  asChild
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0 self-start sm:self-center"
+        <>
+          <ul className="divide-y divide-border">
+            {visibleItems.map((item) => {
+              const style = CATEGORY_STYLE[item.category];
+              return (
+                <li
+                  key={item.id}
+                  className="flex flex-col gap-3 p-4 transition-colors hover:bg-surface-2/50 sm:flex-row sm:items-center sm:justify-between sm:px-5"
                 >
-                  <Link href={item.href}>
-                    {item.ctaLabel}
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <span
+                      className={cn('mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full', style.dotClass)}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-body font-semibold text-foreground">
+                          {item.title}
+                        </span>
+                        <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-caption text-muted-foreground">
+                          {item.session.code}
+                        </span>
+                        <Badge variant={style.badgeVariant}>{item.badgeLabel}</Badge>
+                      </div>
+                      <p className="text-small text-muted-foreground">
+                        {[item.session.className, item.session.roomName, item.subtitle]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    </div>
+                  </div>
+
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 self-start sm:self-center"
+                  >
+                    <Link href={item.href}>
+                      {item.ctaLabel}
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+
+          <div
+            data-testid="priority-pagination"
+            className="flex flex-col gap-3 border-t border-border bg-surface-2/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+          >
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-muted-foreground">
+              <span className="tabular-nums">
+                Hiển thị {rangeStart}–{rangeEnd} / {filteredItems.length} phiên
+              </span>
+              <label className="inline-flex items-center gap-1.5">
+                <span>Hiển thị</span>
+                <select
+                  aria-label="Số phiên mỗi trang"
+                  value={pageSize}
+                  onChange={(event) => {
+                    const nextSize = Number(event.target.value);
+                    setPageSize(nextSize);
+                    setPageState({
+                      signature: `${activeFilter}:${nextSize}:${items.map((item) => item.id).join(',')}`,
+                      page: 1,
+                    });
+                  }}
+                  className="h-8 rounded-lg border border-border bg-surface px-2 text-small font-medium text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                  {PAGE_SIZE_OPTIONS.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="Trang trước"
+                disabled={safePage <= 1}
+                onClick={() =>
+                  setPageState({
+                    signature: itemsSignature,
+                    page: Math.max(1, safePage - 1),
+                  })
+                }
+              >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Trước</span>
+              </Button>
+              <span className="px-1.5 text-small font-medium text-muted-foreground tabular-nums">
+                Trang {safePage} / {totalPages}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="Trang sau"
+                disabled={safePage >= totalPages}
+                onClick={() =>
+                  setPageState({
+                    signature: itemsSignature,
+                    page: Math.min(totalPages, safePage + 1),
+                  })
+                }
+              >
+                <span>Sau</span>
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        </>
       )}
     </section>
   );

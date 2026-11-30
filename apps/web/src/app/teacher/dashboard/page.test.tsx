@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import type { SessionOverviewItem } from '@/lib/api/submissions';
 import TeacherDashboardPage from './page';
@@ -173,13 +173,14 @@ describe('TeacherDashboardPage', () => {
     expect(screen.getByRole('heading', { name: 'Ca đang thi OOP' })).toBeInTheDocument();
 
     // Click "Sẵn sàng chấm điểm" KPI card -> filters inbox to ready_to_grade
+    const inbox = screen.getByRole('region', { name: 'Việc cần ưu tiên xử lý' });
     fireEvent.click(screen.getByRole('button', { name: /Sẵn sàng chấm điểm/i }));
-    expect(screen.getByText('Ca sẵn sàng chấm CSDL')).toBeInTheDocument();
-    expect(screen.queryByText('Xử lý bài thu')).not.toBeInTheDocument();
+    expect(within(inbox).getByText('Ca sẵn sàng chấm CSDL')).toBeInTheDocument();
+    expect(within(inbox).queryByText('Xử lý bài thu')).not.toBeInTheDocument();
 
     // Click "Cần xử lý sự cố" KPI card -> filters inbox to issues
     fireEvent.click(screen.getByRole('button', { name: /Cần xử lý sự cố/i }));
-    expect(screen.getByText('Xử lý bài thu')).toBeInTheDocument();
+    expect(within(inbox).getByText('Xử lý bài thu')).toBeInTheDocument();
 
     // Click refresh button -> invalidates submissions overview query
     fireEvent.click(screen.getByRole('button', { name: 'Làm mới' }));
@@ -367,5 +368,87 @@ describe('TeacherDashboardPage', () => {
     expect(attentionCard).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('Gắn Rubric')).toBeInTheDocument();
     expect(screen.queryByText('Chấm điểm')).not.toBeInTheDocument();
+  });
+
+  it('paginates PriorityInbox with default 5 items, page navigation, page-size selector, and resets to page 1 on filter change', () => {
+    useCurrentAccountMock.mockReturnValue({
+      name: 'Hoàng Văn E',
+      email: 'e@example.com',
+      role: 'teacher',
+    });
+
+    const baseTime = Date.now() - 2 * 60 * 60 * 1000;
+    const sessions: SessionOverviewItem[] = [
+      makeSession({
+        id: 'p-issue-1',
+        code: 'ISS-01',
+        name: 'Phiên sự cố 1',
+        status: 'completed',
+        attendedNoSubmissionCount: 2,
+        rubricId: 'rub-1',
+        startTime: new Date(baseTime - 1 * 60 * 1000).toISOString(),
+      }),
+      ...Array.from({ length: 6 }, (_, index) =>
+        makeSession({
+          id: `p-ready-${index + 1}`,
+          code: `RDY-0${index + 1}`,
+          name: `Phiên sẵn sàng ${index + 1}`,
+          status: 'completed',
+          rubricId: 'rub-1',
+          startTime: new Date(baseTime - (index + 2) * 60 * 1000).toISOString(),
+        }),
+      ),
+    ];
+
+    useSessionOverviewMock.mockReturnValue({
+      data: sessions,
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      dataUpdatedAt: Date.now(),
+      refetch: refetchMock,
+    });
+
+    render(<TeacherDashboardPage />);
+
+    const inbox = screen.getByRole('region', { name: 'Việc cần ưu tiên xử lý' });
+    const prevButton = within(inbox).getByRole('button', { name: 'Trang trước' });
+    const nextButton = within(inbox).getByRole('button', { name: 'Trang sau' });
+    const pageSizeSelect = within(inbox).getByRole('combobox', {
+      name: 'Số phiên mỗi trang',
+    });
+
+    // Initially renders 5 rows on page 1 of 2
+    expect(within(inbox).getAllByRole('listitem')).toHaveLength(5);
+    expect(within(inbox).getByText('Hiển thị 1–5 / 7 phiên')).toBeInTheDocument();
+    expect(within(inbox).getByText('Trang 1 / 2')).toBeInTheDocument();
+    expect(prevButton).toBeDisabled();
+    expect(nextButton).toBeEnabled();
+
+    // Clicking "Trang sau" renders remaining 2 rows
+    fireEvent.click(nextButton);
+    expect(within(inbox).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(inbox).getByText('Hiển thị 6–7 / 7 phiên')).toBeInTheDocument();
+    expect(within(inbox).getByText('Trang 2 / 2')).toBeInTheDocument();
+    expect(prevButton).toBeEnabled();
+    expect(nextButton).toBeDisabled();
+
+    // Changing page size to 10 resets to page 1 and renders all 7 rows
+    fireEvent.change(pageSizeSelect, { target: { value: '10' } });
+    expect(within(inbox).getAllByRole('listitem')).toHaveLength(7);
+    expect(within(inbox).getByText('Hiển thị 1–7 / 7 phiên')).toBeInTheDocument();
+    expect(within(inbox).getByText('Trang 1 / 1')).toBeInTheDocument();
+    expect(prevButton).toBeDisabled();
+    expect(nextButton).toBeDisabled();
+
+    // Switch back to 5/page, navigate to page 2, then switch filter tab -> resets to page 1
+    fireEvent.change(pageSizeSelect, { target: { value: '5' } });
+    fireEvent.click(nextButton);
+    expect(within(inbox).getByText('Trang 2 / 2')).toBeInTheDocument();
+
+    fireEvent.click(within(inbox).getByRole('tab', { name: /Sẵn sàng chấm/i }));
+    expect(within(inbox).getAllByRole('listitem')).toHaveLength(5);
+    expect(within(inbox).getByText('Hiển thị 1–5 / 6 phiên')).toBeInTheDocument();
+    expect(within(inbox).getByText('Trang 1 / 2')).toBeInTheDocument();
   });
 });
