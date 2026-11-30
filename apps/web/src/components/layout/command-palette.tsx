@@ -15,6 +15,24 @@ interface CommandPaletteProps {
   className?: string;
 }
 
+/** Chuẩn hóa chuỗi tiếng Việt không dấu để bộ lọc cmdk khớp được cả khi gõ không dấu. */
+function normalizeVi(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+}
+
+function vietnameseCommandFilter(value: string, search: string): number {
+  const normalizedSearch = normalizeVi(search).trim();
+  if (!normalizedSearch) return 1;
+  const normalizedValue = normalizeVi(value);
+  if (normalizedValue.includes(normalizedSearch)) return 1;
+  const tokens = normalizedSearch.split(/\s+/);
+  return tokens.every((token) => normalizedValue.includes(token)) ? 0.5 : 0;
+}
+
 /**
  * Thanh tìm kiếm hợp nhất toàn cục (`⌘K` / `Ctrl+K`) trên Topbar của AppShell.
  *
@@ -46,12 +64,9 @@ export function CommandPalette({ role, className }: CommandPaletteProps) {
       className: string | null;
       mssv: string;
       studentName: string;
-      issueCount: number;
     }> = [];
     for (const session of studentSearch.data) {
       const students = session.matchedStudents ?? [];
-      const issueCount =
-        session.attendedNoSubmissionCount + session.invalidFileCount + session.archiveIssueCount;
       for (const st of students) {
         rows.push({
           key: `${session.id}:${st.mssv}`,
@@ -61,7 +76,6 @@ export function CommandPalette({ role, className }: CommandPaletteProps) {
           className: session.className,
           mssv: st.mssv,
           studentName: st.name,
-          issueCount,
         });
       }
     }
@@ -77,7 +91,10 @@ export function CommandPalette({ role, className }: CommandPaletteProps) {
     function handleKeyDown(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        setOpen((prev) => !prev);
+        setOpen((prev) => {
+          if (prev) setQuery('');
+          return !prev;
+        });
       }
     }
     window.addEventListener('keydown', handleKeyDown);
@@ -127,10 +144,16 @@ export function CommandPalette({ role, className }: CommandPaletteProps) {
         <DialogContent className="max-w-xl overflow-hidden p-0 gap-0">
           <DialogTitle className="sr-only">Tìm kiếm nhanh</DialogTitle>
           <DialogDescription className="sr-only">
-            Tra cứu sinh viên theo MSSV hoặc tên, mở nhanh phiên thi và điều hướng giữa các trang.
+            {role === 'teacher'
+              ? 'Tra cứu sinh viên theo MSSV hoặc tên, mở nhanh phiên thi và điều hướng giữa các trang.'
+              : 'Tìm kiếm và điều hướng nhanh giữa các trang quản trị.'}
           </DialogDescription>
 
-          <Command shouldFilter={true} className="flex w-full flex-col bg-surface text-foreground">
+          <Command
+            shouldFilter={true}
+            filter={vietnameseCommandFilter}
+            className="flex w-full flex-col bg-surface text-foreground"
+          >
             <div className="flex items-center gap-2 border-b border-border py-2.5 pl-3.5 pr-11">
               <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <Command.Input

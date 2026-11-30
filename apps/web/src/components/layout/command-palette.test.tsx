@@ -37,7 +37,7 @@ describe('CommandPalette', () => {
     expect(push).toHaveBeenCalledWith('/teacher/exam-sessions/new');
   });
 
-  it('queries student overview when teacher types >= 2 characters and navigates to submission session', async () => {
+  it('matches accented Vietnamese student names when typing without diacritics', async () => {
     useSessionOverviewMock.mockImplementation((student: string, enabled: boolean) => {
       if (!enabled) return { data: undefined, isFetching: false };
       return {
@@ -48,9 +48,6 @@ describe('CommandPalette', () => {
             code: 'CTDL-2026-02',
             name: 'Thực hành CTDL',
             className: 'DHKHMT19B',
-            attendedNoSubmissionCount: 0,
-            invalidFileCount: 0,
-            archiveIssueCount: 0,
             matchedStudents: [{ mssv: '22641021', name: 'Nguyễn Minh Khang' }],
           },
         ],
@@ -63,10 +60,10 @@ describe('CommandPalette', () => {
     );
 
     const input = await screen.findByPlaceholderText(/Nhập MSSV/i);
-    fireEvent.change(input, { target: { value: '22641021' } });
+    fireEvent.change(input, { target: { value: 'nguyen khang' } });
 
     await waitFor(() => {
-      expect(useSessionOverviewMock).toHaveBeenLastCalledWith('22641021', true);
+      expect(useSessionOverviewMock).toHaveBeenLastCalledWith('nguyen khang', true);
     });
 
     const studentItem = await screen.findByText('Nguyễn Minh Khang');
@@ -75,14 +72,61 @@ describe('CommandPalette', () => {
     expect(push).toHaveBeenCalledWith('/teacher/submissions/ses-1');
   });
 
-  it('does not query student overview for admin role', async () => {
+  it('keeps student overview query disabled when query has fewer than 2 non-space characters', async () => {
+    useSessionOverviewMock.mockReturnValue({ data: undefined, isFetching: false });
+    render(<CommandPalette role="teacher" />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Mở tìm kiếm nhanh MSSV, phiên thi và trang' }),
+    );
+    const input = await screen.findByPlaceholderText(/Nhập MSSV/i);
+
+    fireEvent.change(input, { target: { value: 'a' } });
+    expect(useSessionOverviewMock).toHaveBeenLastCalledWith('a', false);
+
+    fireEvent.change(input, { target: { value: '   ' } });
+    expect(useSessionOverviewMock).toHaveBeenLastCalledWith('', false);
+  });
+
+  it('resets query when closed via Ctrl+K toggle or Escape', async () => {
+    useSessionOverviewMock.mockReturnValue({ data: [], isFetching: false });
+    render(<CommandPalette role="teacher" />);
+
+    // Open and type
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const input = await screen.findByPlaceholderText(/Nhập MSSV/i);
+    fireEvent.change(input, { target: { value: '22641021' } });
+    expect(input).toHaveValue('22641021');
+
+    // Close via Ctrl+K toggle -> should reset query
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    await waitFor(() => {
+      expect(screen.queryByPlaceholderText(/Nhập MSSV/i)).not.toBeInTheDocument();
+    });
+
+    // Re-open -> input must be empty
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const reopenedInput = await screen.findByPlaceholderText(/Nhập MSSV/i);
+    expect(reopenedInput).toHaveValue('');
+
+    // Type again and close via Escape
+    fireEvent.change(reopenedInput, { target: { value: 'CTDL' } });
+    fireEvent.keyDown(reopenedInput, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByPlaceholderText(/Nhập MSSV/i)).not.toBeInTheDocument();
+    });
+    expect(useSessionOverviewMock).toHaveBeenLastCalledWith('', false);
+  });
+
+  it('does not query student overview for admin role and filters Vietnamese nav without diacritics', async () => {
     useSessionOverviewMock.mockReturnValue({ data: undefined, isFetching: false });
     render(<CommandPalette role="admin" />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Mở tìm kiếm nhanh trang quản trị' }));
     const input = await screen.findByPlaceholderText(/Nhập tên trang quản trị/i);
-    fireEvent.change(input, { target: { value: 'Giảng viên' } });
+    fireEvent.change(input, { target: { value: 'giang vien' } });
 
-    expect(useSessionOverviewMock).toHaveBeenLastCalledWith('Giảng viên', false);
+    expect(useSessionOverviewMock).toHaveBeenLastCalledWith('giang vien', false);
+    expect(await screen.findByText('Giảng viên')).toBeInTheDocument();
   });
 });
