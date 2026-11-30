@@ -22,7 +22,7 @@ export function ChallengeNotes({ notes }: { notes: ChallengeNote[] }) {
         <section className="flex flex-col gap-2 rounded-md border border-warning bg-warning/5 p-3">
           <h3 className="flex items-center gap-2 section-label text-warning-strong">
             <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-            Góc kiểm phản biện nghi ngờ
+            Hệ thống kiểm tra toàn bài thấy nghi vấn
           </h3>
           <ul className="flex flex-col gap-1.5">
             {suspected.map((n, i) => (
@@ -36,7 +36,7 @@ export function ChallengeNotes({ notes }: { notes: ChallengeNote[] }) {
       {clear.length > 0 && (
         <details className="rounded-md border border-border bg-surface p-3">
           <summary className="cursor-pointer text-small text-muted-foreground">
-            Góc kiểm cấp bài đã kiểm, không thấy vấn đề ({clear.length})
+            Hệ thống kiểm tra toàn bài, không thấy vấn đề ({clear.length})
           </summary>
           <ul className="mt-2 flex flex-col gap-1.5">
             {clear.map((n, i) => (

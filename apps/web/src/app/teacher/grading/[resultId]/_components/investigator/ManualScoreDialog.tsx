@@ -101,7 +101,7 @@ function ManualScoreForm({
         <DialogTitle>Chấm tay bài này</DialogTitle>
       </DialogHeader>
       <p className="text-caption text-muted-foreground">
-        Từ lúc lưu, điểm bài này không đổi theo luật hay giá nữa - kể cả khi bạn sửa Bảng lỗi sau đó.
+        Từ lúc lưu, điểm bài này không đổi theo quy tắc hay giá nữa - kể cả khi bạn sửa Bảng lỗi sau đó.
       </p>
       {published && (
         <Alert variant="warning">

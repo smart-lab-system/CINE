@@ -10,7 +10,7 @@ import { formatVnPoints } from '@/lib/format';
 import type { ResultDetailError, ChallengeVerdict, StructuredRunTests, ToolCallView } from '@/lib/api/grading';
 import { RULES_PATH } from '@/lib/rules-links';
 import { ErrorEvidence } from './ErrorEvidence';
-import { percentOf } from './ConfidenceBreakdown';
+import { percentOf } from './percent';
 
 /** Trạng thái mà một lỗi vẫn sửa được (§4.3 EDITABLE, review/error-exception.service.ts). */
 const EDITABLE = new Set(['auto_approved', 'flagged_for_review', 'teacher_reviewed']);
@@ -25,6 +25,7 @@ export function ErrorList({
   investigationNotes,
   toolCalls = [],
   structuredResults,
+  perCriterion = [],
   rulesHref = RULES_PATH,
 }: {
   resultId: string;
@@ -37,6 +38,7 @@ export function ErrorList({
   /** Đường điều tra; rỗng khi bài không có điều tra (bằng chứng chỉ hiện khi có). */
   toolCalls?: ToolCallView[];
   structuredResults?: Record<string, { kind: string } | StructuredRunTests>;
+  perCriterion?: { key: string; maxHundredths: number; deductedHundredths: number; capped: boolean }[];
   rulesHref?: string;
 }) {
   const setException = useSetErrorException(sessionId);
@@ -47,14 +49,15 @@ export function ErrorList({
   const verdictsByRule = new Map<string, ChallengeVerdict[]>();
   for (const v of verdicts) verdictsByRule.set(v.ruleKey, [...(verdictsByRule.get(v.ruleKey) ?? []), v]);
   const unverifiedByRule = new Set(errorFlags.filter((f) => f.code === 'unverified').map((f) => f.ruleKey));
+  const cappedCriteria = new Set(perCriterion.filter((c) => c.capped).map((c) => c.key));
 
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between">
-        <h2 className="section-label">Lỗi chẩn đoán được</h2>
+        <h2 className="section-label">Lỗi hệ thống tìm thấy</h2>
         <span className="text-caption text-muted-foreground">
           {errors.filter((e) => e.counted === 'counted').length} lỗi đã trừ
-          {errors.some((e) => e.counted === 'refuted') && ` · ${errors.filter((e) => e.counted === 'refuted').length} bị bác bỏ`}
+          {errors.some((e) => e.counted === 'refuted') && ` · ${errors.filter((e) => e.counted === 'refuted').length} đề nghị bỏ`}
           {errors.some((e) => e.counted === 'excluded') && ` · ${errors.filter((e) => e.counted === 'excluded').length} đã bỏ cho bài này`}
           {errors.some((e) => e.counted === 'unpriced') && ` · ${errors.filter((e) => e.counted === 'unpriced').length} chờ giá`}
         </span>
@@ -77,6 +80,7 @@ export function ErrorList({
           const busy = setException.isPending;
           const unverified = unverifiedByRule.has(error.ruleKey);
           const note = investigationNotes.find((n) => n.ruleKey === error.ruleKey)?.note ?? null;
+          const title = error.ruleName?.trim() || error.ruleKey;
 
           return (
             <li
@@ -84,15 +88,19 @@ export function ErrorList({
               className={`flex flex-col gap-1.5 rounded-md border border-border bg-surface p-3 ${notCounted ? 'opacity-70' : ''}`}
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className={`font-medium ${notCounted ? 'line-through' : ''}`}>{error.ruleKey}</span>
-                <span className="text-caption text-muted-foreground">
-                  {error.ruleName} · {error.criterionKey}
-                </span>
+                <span className={`font-medium ${notCounted ? 'line-through' : ''}`}>{title}</span>
+                {title !== error.ruleKey && (
+                  <span className="font-mono text-caption text-muted-foreground">{error.ruleKey}</span>
+                )}
+                <span className="text-caption text-muted-foreground">· {error.criterionKey}</span>
                 <Badge variant={source.variant}>{source.label}</Badge>
                 <span className="text-caption text-muted-foreground">Chắc chắn {percentOf(source.certaintyPercent / 100)}</span>
                 {unpriced && <Badge variant="warning">Chờ giá - chưa trừ</Badge>}
+                {!notCounted && !unpriced && cappedCriteria.has(error.criterionKey) && (
+                  <Badge variant="outline">Tiêu chí chạm trần</Badge>
+                )}
                 {unverified && !notCounted && (
-                  <Badge variant="warning">Chưa xác minh - vẫn bị trừ, nhưng bài không được tự duyệt</Badge>
+                  <Badge variant="warning">Chưa kiểm tra lại được — vẫn bị trừ, nhưng bài không được tự chốt</Badge>
                 )}
                 {excluded && <Badge variant="outline">Đã bỏ cho bài này</Badge>}
                 <span className="ml-auto font-semibold tabular-nums">
@@ -123,7 +131,7 @@ export function ErrorList({
                         disabled={busy}
                         onClick={() => setException.mutate({ resultId, ruleId: error.ruleId, direction: 'exclude' })}
                       >
-                        Đồng ý bác bỏ
+                        Đồng ý bỏ lỗi này
                       </Button>
                       <Button
                         variant="link"
@@ -162,7 +170,7 @@ export function ErrorList({
                   {!notCounted && !unverified && (
                     <>
                       <Link href={rulesHref} className="font-medium text-accent-strong hover:underline">
-                        Sửa luật này
+                        Sửa quy tắc này
                       </Link>
                       <Button
                         variant="link"

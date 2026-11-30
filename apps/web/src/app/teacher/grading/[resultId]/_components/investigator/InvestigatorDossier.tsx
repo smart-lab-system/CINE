@@ -77,9 +77,9 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
     return (
       <Alert variant="destructive">
         <AlertDescription>
-          Không tìm thấy bài này. Quay lại{' '}
+          Không tìm thấy bài này.{' '}
           <Link href={`/teacher/grading?sessionId=${sessionId}`} className="font-semibold underline underline-offset-2">
-            màn Điều phối
+            Về phiên chấm
           </Link>{' '}
           và chọn lại.
         </AlertDescription>
@@ -87,7 +87,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
     );
   }
 
-  const header = (status: string, ungradableReason: string | null) => (
+  const header = (status: string, ungradableReason: string | null, showManualScore: boolean) => (
     <DossierHeader
       resultId={resultId}
       sessionId={sessionId}
@@ -97,7 +97,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
       studentName={result.studentName}
       status={status}
       ungradableReason={ungradableReason}
-      onOpenManualScore={() => setOpenManual(true)}
+      onOpenManualScore={showManualScore ? () => setOpenManual(true) : undefined}
     />
   );
   const dialog = (currentScore: number | null, status: string) => (
@@ -118,8 +118,12 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
     // KHÔNG đọc breakdown.errors trên null, chỉ nói đang chấm.
     return (
       <div className="flex flex-col gap-4">
-        {header(result.status, result.ungradableReason)}
-        <GradingInProgressAlert gradingTriggeredAt={result.gradingTriggeredAt} status={result.status} />
+        {header(result.status, result.ungradableReason, true)}
+        <GradingInProgressAlert
+          gradingTriggeredAt={result.gradingTriggeredAt}
+          status={result.status}
+          sessionId={sessionId || undefined}
+        />
         {dialog(null, result.status)}
       </div>
     );
@@ -135,7 +139,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
       groupByUngradableReason(results.data ?? []).find((g) => g.reason === (d.ungradableReason ?? ''))?.count ?? 1;
     return (
       <div className="flex flex-col gap-4">
-        {header(d.status, d.ungradableReason)}
+        {header(d.status, d.ungradableReason, false)}
         <UngradableView
           sessionId={sessionId}
           resultId={resultId}
@@ -152,12 +156,17 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
 
   // Độ khớp: bài có lỗi thì cộng dồn độ khớp của các lỗi; bài không lỗi thì dùng độ khớp của lớp không lỗi.
   const errors = d.breakdown?.errors ?? [];
+  const ruleNames: Record<string, string> = {};
+  for (const e of errors) {
+    const trimmed = e.ruleName?.trim();
+    if (trimmed && !ruleNames[e.ruleKey]) ruleNames[e.ruleKey] = trimmed;
+  }
   const agreement = errors.length > 0 ? sumAgreement(errors.map((e) => e.agreement)) : d.noErrorAgreement;
   const toolCalls = d.investigation?.investigation.toolCalls ?? [];
 
   return (
     <div className="flex flex-col gap-4">
-      {header(d.status, d.ungradableReason)}
+      {header(d.status, d.ungradableReason, false)}
       <RulerOriginNote sessionId={sessionId} />
       {handGraded && (
         <Alert variant="info">
@@ -174,17 +183,38 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
           rulesHref={rulesHref(rubric?.name)}
         />
       )}
+      {/* Giữ đúng MỘT DecisionBlock trong DOM cho cả 390px và 1280px bằng `contents lg:flex` + `order-1..4`
+          (đánh đổi nhẹ thứ tự Tab của CriteriaTable/CoverageSection trên < lg để không nhân đôi node hay rẽ nhánh JS). */}
       <div className="grid gap-4 lg:grid-cols-[1fr_404px]">
-        <div className="flex flex-col gap-4">
+        <div className="order-1 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-1">
           {d.breakdown && (
             <CertaintyHero
               confidence={d.breakdown.confidence}
               theta={AUTO_THETA_DEFAULT}
               terms={d.confidenceTerms}
               agreement={agreement}
+              ruleNames={ruleNames}
             />
           )}
           <ScoreCard currentScore={d.currentScore} currentScoreSource={d.currentScoreSource} breakdown={d.breakdown} />
+        </div>
+        <div className="contents lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:flex lg:flex-col lg:gap-4 lg:self-start">
+          <DecisionBlock
+            sessionId={sessionId}
+            resultId={resultId}
+            status={d.status}
+            currentScore={d.currentScore}
+            confidence={d.breakdown?.confidence ?? null}
+            paused={agreement.paused}
+            className="order-2 lg:order-none"
+            onOpenManualScore={() => setOpenManual(true)}
+          />
+          <div className="order-4 flex flex-col gap-4 lg:order-none">
+            {d.breakdown && <CriteriaTable perCriterion={d.breakdown.perCriterion} />}
+            {d.investigation && <CoverageSection investigation={d.investigation} />}
+          </div>
+        </div>
+        <div className="order-3 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-2">
           {d.breakdown && (
             <ErrorList
               resultId={resultId}
@@ -196,26 +226,21 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
               investigationNotes={d.investigation?.verdict?.errors ?? []}
               toolCalls={toolCalls}
               structuredResults={d.investigation?.investigation.structuredResults}
+              perCriterion={d.breakdown.perCriterion}
               rulesHref={rulesHref(rubric?.name)}
             />
           )}
           {d.breakdown && (
-            <ConfidenceBreakdown terms={d.confidenceTerms} confidence={d.breakdown.confidence} theta={AUTO_THETA_DEFAULT} />
+            <ConfidenceBreakdown
+              terms={d.confidenceTerms}
+              confidence={d.breakdown.confidence}
+              theta={AUTO_THETA_DEFAULT}
+              ruleNames={ruleNames}
+            />
           )}
           {d.testBundle && <TestBundleMap bundle={d.testBundle} rulesHref={rulesHref(rubric?.name)} />}
           <ChallengeNotes notes={d.challengeNotes} />
           {d.investigation && <InvestigationTrail investigation={d.investigation} citedBy={citedByOf(errors)} />}
-        </div>
-        <div className="flex flex-col gap-4">
-          <DecisionBlock
-            sessionId={sessionId}
-            resultId={resultId}
-            status={d.status}
-            currentScore={d.currentScore}
-            onOpenManualScore={() => setOpenManual(true)}
-          />
-          {d.breakdown && <CriteriaTable perCriterion={d.breakdown.perCriterion} />}
-          {d.investigation && <CoverageSection investigation={d.investigation} />}
         </div>
       </div>
       {dialog(d.currentScore, d.status)}

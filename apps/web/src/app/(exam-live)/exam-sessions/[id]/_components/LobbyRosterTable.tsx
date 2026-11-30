@@ -29,55 +29,23 @@ import {
   ROOM_STATUS_LABEL,
   type LobbyRosterFilter,
   type LobbyRosterRow,
-  type RoomStatus,
 } from '@/lib/lobby-roster';
+import { NARROW_LIST_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import type { DeliverableColumn, DeliverableState } from '@/lib/submission-rows';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
+import {
+  ROOM_BADGE_VARIANT,
+  STATE_PRESENTATION,
+  describeArchiveCheck,
+  formatDeliverableColumnLabel,
+  formatFileExtension,
+  formatFileSize,
+  formatSubmissionTime,
+} from './deliverable-display';
 import { DiscrepancyNotice } from './DiscrepancyNotice';
+import { LobbyRosterCards } from './LobbyRosterCards';
 import { formatAttendanceTime, StudentMarks } from './student-marks';
-
-const STATE_PRESENTATION: Record<
-  DeliverableState,
-  { label: string; text: string; dot: string; symbol: string }
-> = {
-  collected: {
-    label: 'Đã nộp',
-    text: 'text-success-strong',
-    dot: 'bg-success',
-    symbol: '✓',
-  },
-  invalid: {
-    label: 'Không hợp lệ',
-    text: 'text-danger-strong',
-    dot: 'bg-danger',
-    symbol: '✕',
-  },
-  absent: {
-    label: 'Vắng thi',
-    text: 'text-warning-strong',
-    dot: 'bg-warning',
-    symbol: '○',
-  },
-  pending: {
-    label: 'Chưa nộp',
-    text: 'text-muted-foreground',
-    dot: 'bg-border',
-    symbol: '-',
-  },
-};
-
-const ROOM_BADGE_VARIANT: Record<
-  RoomStatus,
-  'success' | 'warning' | 'info' | 'destructive' | 'default'
-> = {
-  not_joined: 'warning',
-  present: 'success',
-  disconnected: 'destructive',
-  absent: 'destructive',
-  makeup: 'info',
-  unknown: 'default',
-};
 
 const STICKY_HEAD_RULE = 'shadow-[inset_0_-1px_0_hsl(var(--border))]';
 
@@ -99,55 +67,6 @@ const FILTERS: { id: LobbyRosterFilter; label: string }[] = [
 
 function viewButtonDomId(mssv: string): string {
   return `lobby-view-${encodeURIComponent(mssv)}`;
-}
-
-function formatTime(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleTimeString('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
-function formatFileExtension(requiredFilename: string): string | null {
-  const dot = requiredFilename.lastIndexOf('.');
-  if (dot === -1 || dot === requiredFilename.length - 1) return null;
-  return requiredFilename.slice(dot + 1).toUpperCase();
-}
-
-function describeArchiveCheck(cell: {
-  archiveCheckStatus?: 'not_applicable' | 'pending' | 'passed' | 'failed' | 'unreadable';
-  archiveMissingEntries?: string[] | null;
-  archiveCheckError?: string | null;
-}): { text: string; tone: string } | null {
-  switch (cell.archiveCheckStatus) {
-    case 'pending':
-      return { text: 'Đang kiểm', tone: 'text-muted-foreground' };
-    case 'passed':
-      return { text: 'Đủ nội dung', tone: 'text-success-strong' };
-    case 'failed':
-      return {
-        text: `Thiếu: ${(cell.archiveMissingEntries ?? []).join(', ')}`,
-        tone: 'text-danger-strong',
-      };
-    case 'unreadable':
-      return { text: `Không mở được: ${cell.archiveCheckError ?? ''}`, tone: 'text-danger-strong' };
-    case 'not_applicable':
-    case undefined:
-      return null;
-  }
-}
-
-function formatFileSize(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const bytes = Number(value);
-  if (!Number.isFinite(bytes) || bytes < 0) return value;
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export interface LobbyRosterTableProps {
@@ -198,6 +117,7 @@ export function LobbyRosterTable({
   removingMssv = null,
   onRemoveManual,
 }: LobbyRosterTableProps) {
+  const isNarrow = useMediaQuery(NARROW_LIST_QUERY);
   const [selectedStudentMssv, setSelectedStudentMssv] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const closingStudentMssvRef = useRef<string | null>(null);
@@ -353,6 +273,22 @@ export function LobbyRosterTable({
             tone="muted"
           />
         </div>
+      ) : isNarrow ? (
+        <div
+          {...SCROLL_CONTAINER}
+          className={cn(SCROLL_CONTAINER.className, 'border-t border-border')}
+        >
+          <LobbyRosterCards
+            rows={visibleRows}
+            deliverables={deliverables}
+            startTime={startTime}
+            showRemoveColumn={showRemoveColumn}
+            removingMssv={removingMssv}
+            onRemoveManual={onRemoveManual}
+            viewButtonDomId={viewButtonDomId}
+            onSelectStudent={setSelectedStudentMssv}
+          />
+        </div>
       ) : (
         <Table container={SCROLL_CONTAINER}>
           <TableHeader className="sticky top-0 z-10 [&_tr]:border-b-0">
@@ -373,9 +309,10 @@ export function LobbyRosterTable({
                 <TableHead
                   key={deliverable.id}
                   scope="col"
+                  title={deliverable.requiredFilename}
                   className={cn('whitespace-nowrap', STICKY_HEAD_RULE)}
                 >
-                  {deliverable.requiredFilename}
+                  {formatDeliverableColumnLabel(deliverable.requiredFilename)}
                 </TableHead>
               ))}
               {deliverables.length > 0 && (
@@ -423,7 +360,7 @@ export function LobbyRosterTable({
                   const cell = row.byDeliverable[deliverable.id];
                   const state: DeliverableState = cell?.state ?? 'pending';
                   const presentation = STATE_PRESENTATION[state];
-                  const time = formatTime(cell?.submittedAt);
+                  const time = formatSubmissionTime(cell?.submittedAt);
                   const archiveCheck = cell ? describeArchiveCheck(cell) : null;
                   return (
                     <TableCell key={deliverable.id} className="whitespace-nowrap">
@@ -542,9 +479,11 @@ export function LobbyRosterTable({
                 const cell = selectedStudent.byDeliverable[deliverable.id];
                 const state: DeliverableState = cell?.state ?? 'pending';
                 const presentation = STATE_PRESENTATION[state];
-                const time = formatTime(cell?.submittedAt);
+                const time = formatSubmissionTime(cell?.submittedAt);
                 const fileSize = formatFileSize(cell?.fileSize);
                 const fileName = cell?.filename || deliverable.requiredFilename;
+                const displayFileName =
+                  cell?.filename || formatDeliverableColumnLabel(deliverable.requiredFilename);
                 const fileFormat = cell?.downloadUrl ? formatFileExtension(fileName) : null;
                 const archiveCheck = cell ? describeArchiveCheck(cell) : null;
 
@@ -554,7 +493,9 @@ export function LobbyRosterTable({
                     className="flex flex-col gap-3 rounded-lg border border-border bg-surface-2/40 p-4 sm:flex-row sm:items-start sm:justify-between"
                   >
                     <div className="space-y-1">
-                      <p className="font-medium text-foreground">{fileName}</p>
+                      <p className="font-medium text-foreground" title={fileName}>
+                        {displayFileName}
+                      </p>
                       <p className={cn('inline-flex items-center gap-2 text-sm', presentation.text)}>
                         <span
                           className={cn('h-2 w-2 shrink-0 rounded-full', presentation.dot)}

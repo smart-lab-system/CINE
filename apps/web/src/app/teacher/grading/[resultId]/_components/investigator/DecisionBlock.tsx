@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useConfirmReviewGroup, useReviewGroups } from '@/hooks/useReviewGroups';
 import { formatVnPoints } from '@/lib/format';
 import type { ConfirmSkipReason } from '@/lib/api/review-groups';
+import { percentOf } from './percent';
 
 /** Trạng thái mà bài đã được giảng viên ghi nhận - không còn quyết định nào để đưa ra. */
 const RECORDED = new Set(['teacher_reviewed', 'finalized', 'exported']);
@@ -26,12 +27,18 @@ export function DecisionBlock({
   resultId,
   status,
   currentScore,
+  confidence,
+  paused = false,
+  className = '',
   onOpenManualScore,
 }: {
   sessionId: string;
   resultId: string;
   status: string;
   currentScore: number | null;
+  confidence?: number | null;
+  paused?: boolean;
+  className?: string;
   onOpenManualScore: () => void;
 }) {
   const groups = useReviewGroups(sessionId);
@@ -44,9 +51,18 @@ export function DecisionBlock({
   return (
     <aside
       aria-label="Quyết định của bạn"
-      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 lg:sticky lg:top-4"
+      className={`flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 ${className}`.trim()}
     >
       <h2 className="section-label">Quyết định của bạn</h2>
+
+      {confidence !== undefined && (
+        <p className="text-caption text-muted-foreground">
+          Mức chắc chắn:{' '}
+          <span className="font-semibold text-foreground tabular-nums">
+            {paused || confidence === null || !Number.isFinite(confidence) ? 'Chưa đo được' : percentOf(confidence)}
+          </span>
+        </p>
+      )}
 
       {recorded && <p className="text-small">Bạn đã ghi nhận bài này.</p>}
 

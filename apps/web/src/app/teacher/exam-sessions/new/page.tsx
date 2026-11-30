@@ -179,7 +179,7 @@ export default function NewExamSessionPage() {
   function onSubmit(values: CreateExamSessionFormValues) {
     const iso = formScheduleToIso(values);
     if (!iso) {
-      toast.error('Không map được ngày thi và tiết - kiểm tra lại.');
+      toast.error('Không xác định được ngày thi và tiết - kiểm tra lại.');
       return;
     }
     createExamSession.mutate(
@@ -369,7 +369,7 @@ export default function NewExamSessionPage() {
                 <Alert variant="warning">
                   <TriangleAlert />
                   <AlertDescription>
-                    Lớp {selectedClass.name} chưa gắn học kỳ catalog - không tạo được phiên
+                    Lớp {selectedClass.name} chưa gắn học kỳ trong danh mục - không tạo được phiên
                     thi. Liên hệ quản trị viên để cập nhật lớp.
                   </AlertDescription>
                 </Alert>
@@ -389,7 +389,7 @@ export default function NewExamSessionPage() {
               <FormField
                 id="exam-session-room"
                 label="Phòng thi"
-                hint="Chọn từ danh mục. Snapshot tên phòng được chụp lúc tạo phiên."
+                hint="Chọn từ danh mục. Tên phòng hiện tại sẽ được lưu cố định khi tạo phiên."
                 error={
                   form.formState.errors.roomId?.message ??
                   form.formState.errors.roomName?.message
@@ -409,7 +409,7 @@ export default function NewExamSessionPage() {
                           ? 'Đang tải phòng…'
                           : roomOptions.length
                             ? 'Chọn phòng'
-                            : 'Chưa có phòng active trong danh mục'
+                            : 'Chưa có phòng đang hoạt động trong danh mục'
                       }
                       searchPlaceholder="Gõ tên hoặc mã phòng…"
                       emptyText="Không tìm thấy phòng."

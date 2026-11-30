@@ -408,4 +408,35 @@ describe('GradingDetailPage', () => {
     expect(screen.queryByRole('button', { name: /Lưu duyệt/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Thang chấm & giải trình')).not.toBeInTheDocument();
   });
+
+  it('bài đang chấm chưa có tiêu chí → khung Thang chấm hiện câu chờ và skeleton thay vì trống', async () => {
+    resultsData = [result({ status: 'ai_grading', criterionResults: [], aiTotalScore: null, confidence: null })];
+    await page();
+
+    expect(screen.getByText('AI đang chấm bài này; kết quả hiện ở đây khi xong.')).toBeInTheDocument();
+    const scrollArea = document.querySelector('[data-criteria-scroll]');
+    expect(scrollArea?.querySelectorAll('[aria-hidden="true"]').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('link', { name: 'Mở phiên để chấm lại' })).toHaveAttribute('href', '/teacher/grading?sessionId=e1');
+  });
+
+  it('bài đang chấm nhưng đã có tiêu chí → vẫn hiện các tiêu chí, không đè skeleton', async () => {
+    resultsData = [result({ status: 'ai_graded' })];
+    await page();
+
+    expect(screen.queryByText('AI đang chấm bài này; kết quả hiện ở đây khi xong.')).not.toBeInTheDocument();
+    expect(screen.getByText('Xử lý nhất quán dữ liệu')).toBeInTheDocument();
+  });
+
+  it('liên kết quay lại gọi là "Về phiên chấm" và không dùng "Điều phối"', async () => {
+    await page();
+    expect(screen.getByRole('link', { name: 'Về phiên chấm' })).toHaveAttribute('href', '/teacher/grading?sessionId=e1');
+    expect(screen.queryByText(/Điều phối/)).not.toBeInTheDocument();
+  });
+
+  it('khi không tìm thấy bài → liên kết quay lại gọi là "phiên chấm"', async () => {
+    resultsData = [];
+    await page();
+    expect(screen.getByRole('link', { name: 'phiên chấm' })).toHaveAttribute('href', '/teacher/grading');
+    expect(screen.queryByText(/Điều phối/)).not.toBeInTheDocument();
+  });
 });

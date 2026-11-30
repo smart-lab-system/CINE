@@ -99,14 +99,14 @@ export function toolCallStatusLabel(status: string): string {
 }
 
 const CASE_FLAG_LABEL: Record<string, string> = {
-  criterion_without_rules: 'Tiêu chí chưa có luật nào',
+  criterion_without_rules: 'Tiêu chí chưa có quy tắc nào',
   criterion_untouched: 'Tiêu chí chưa được kiểm tới',
   nothing_passed: 'Không trường hợp nào đạt - hệ thống không tự cho điểm',
-  low_confidence: 'Độ tin dưới ngưỡng tự quyết',
+  low_confidence: 'Mức chắc chắn dưới ngưỡng tự chốt',
   not_code_pipeline: 'Bài tự luận - luôn do bạn duyệt',
-  challenge_suspected: 'Góc kiểm phản biện nêu nghi vấn',
-  challenge_incomplete: 'Góc kiểm chưa kết luận được - bài chưa được tự quyết',
-  ruler_unverified: 'Đáp án mẫu chưa được kiểm chứng - bài chưa được tự quyết',
+  challenge_suspected: 'Hệ thống kiểm tra toàn bài nêu nghi vấn',
+  challenge_incomplete: 'Hệ thống kiểm tra chưa kết luận được - bài chưa được tự chốt',
+  ruler_unverified: 'Đáp án mẫu chưa được kiểm chứng - bài chưa được tự chốt',
   type_auto_disabled: 'Tự chốt đang tắt cho loại lỗi này',
   no_error_auto_disabled: 'Tự chốt bài không có lỗi đang tắt - bài cần giảng viên duyệt',
 };

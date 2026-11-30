@@ -20,15 +20,25 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { NARROW_LIST_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 import type {
   DeliverableColumn,
   DeliverableState,
   SubmissionRowStudent,
 } from '@/lib/submission-rows';
+import {
+  STATE_PRESENTATION,
+  describeArchiveCheck,
+  formatDeliverableColumnLabel,
+  formatFileExtension,
+  formatFileSize,
+  formatSubmissionTime,
+} from './deliverable-display';
+import { SubmissionStatusCards } from './SubmissionStatusCards';
 
 const DEFAULT_EMPTY_STUDENTS_DESCRIPTION =
-  'Bảng sẽ tự cập nhật ngay khi agent trên máy sinh viên nộp bài - không cần tải lại trang.';
+  'Bảng sẽ tự cập nhật ngay khi sinh viên nộp bài - không cần tải lại trang.';
 
 interface SubmissionStatusTableProps {
   deliverables: DeliverableColumn[];
@@ -61,49 +71,6 @@ function rowDomId(mssv: string): string {
 function viewButtonDomId(mssv: string): string {
   return `submission-view-${encodeURIComponent(mssv)}`;
 }
-
-/**
- * "Chưa nộp" là mặc định khi một sinh viên chưa có ô nào cho deliverable
- * đó - HOẶC khi server gửi về `not_submitted`, dòng được gieo sẵn lúc mở
- * phiên (§7.1.2). Trước 2026-09-11 nó chỉ là sự VẮNG MẶT của một dòng;
- * ghi lại ở đây vì cái bất biến cũ đó đã hết đúng.
- *
- * "Vắng thi" KHÁC "Chưa nộp" và phải đọc ra được là khác: nó nghĩa là một
- * giảng viên đã nhìn khắp phòng rồi kết luận, không phải "chưa thấy file".
- *
- * Mỗi trạng thái có một CHỮ và một HÌNH, không bao giờ chỉ có màu: bảng
- * này được nhìn từ xa qua máy chiếu, nơi khác biệt đỏ/xanh là thứ mất đầu
- * tiên.
- */
-const STATE_PRESENTATION: Record<
-  DeliverableState,
-  { label: string; text: string; dot: string; symbol: string }
-> = {
-  collected: {
-    label: 'Đã nộp',
-    text: 'text-success-strong',
-    dot: 'bg-success',
-    symbol: '✓',
-  },
-  invalid: {
-    label: 'Không hợp lệ',
-    text: 'text-danger-strong',
-    dot: 'bg-danger',
-    symbol: '✕',
-  },
-  absent: {
-    label: 'Vắng thi',
-    text: 'text-warning-strong',
-    dot: 'bg-warning',
-    symbol: '○',
-  },
-  pending: {
-    label: 'Chưa nộp',
-    text: 'text-muted-foreground',
-    dot: 'bg-border',
-    symbol: '-',
-  },
-};
 
 /**
  * The table's own scrollport (see components/ui/table.tsx for why the cap
@@ -145,81 +112,6 @@ const SCROLL_CONTAINER = {
  */
 const STICKY_HEAD_RULE = 'shadow-[inset_0_-1px_0_hsl(var(--border))]';
 
-function formatTime(iso: string | null | undefined): string | null {
-  if (!iso) {
-    return null;
-  }
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-  return date.toLocaleTimeString('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
-// Đuôi file lấy từ tên đã render khi có (SV001.cpp), không thì từ mẫu
-// trên cột ({MSSV}.cpp). Hai cái cùng đuôi; mẫu không token thì trùng hẳn.
-function formatFileExtension(requiredFilename: string): string | null {
-  const dot = requiredFilename.lastIndexOf('.');
-  if (dot === -1 || dot === requiredFilename.length - 1) {
-    return null;
-  }
-  return requiredFilename.slice(dot + 1).toUpperCase();
-}
-
-/**
- * Bảng §7 của spec 2026-09-21-archive-content-validation-design.md. Trả
- * `null` cho `not_applicable`/`undefined` - phần lớn deliverable không khai
- * file bên trong, và im lặng là câu trả lời đúng cho chúng (cùng lý do
- * `archive_check_status` mặc định `not_applicable` ở entity).
- *
- * `pending` PHẢI có chữ, không phải một chuỗi rỗng: một ô trống lúc đang
- * chờ trông giống hệt một bài đã kiểm và đạt - kiểu nói dối im lặng tệ nhất
- * (spec §7).
- */
-function describeArchiveCheck(cell: {
-  archiveCheckStatus?: 'not_applicable' | 'pending' | 'passed' | 'failed' | 'unreadable';
-  archiveMissingEntries?: string[] | null;
-  archiveCheckError?: string | null;
-}): { text: string; tone: string } | null {
-  switch (cell.archiveCheckStatus) {
-    case 'pending':
-      return { text: 'Đang kiểm', tone: 'text-muted-foreground' };
-    case 'passed':
-      return { text: 'Đủ nội dung', tone: 'text-success-strong' };
-    case 'failed':
-      return {
-        text: `Thiếu: ${(cell.archiveMissingEntries ?? []).join(', ')}`,
-        tone: 'text-danger-strong',
-      };
-    case 'unreadable':
-      return { text: `Không mở được: ${cell.archiveCheckError ?? ''}`, tone: 'text-danger-strong' };
-    case 'not_applicable':
-    case undefined:
-      return null;
-  }
-}
-
-function formatFileSize(value: string | null | undefined): string | null {
-  if (!value) {
-    return null;
-  }
-  const bytes = Number(value);
-  if (!Number.isFinite(bytes) || bytes < 0) {
-    return value;
-  }
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 /**
  * Students down, required deliverables across. A real <table> because the
  * data genuinely is a matrix - a screen reader can then announce which
@@ -232,6 +124,7 @@ export function SubmissionStatusTable({
   focusStudentMssv,
   gradingByMssv,
 }: SubmissionStatusTableProps) {
+  const isNarrow = useMediaQuery(NARROW_LIST_QUERY);
   const [selectedStudentMssv, setSelectedStudentMssv] = useState<string | null>(null);
   const selectedStudent = selectedStudentMssv
     ? students.find((student) => student.studentMssv === selectedStudentMssv) ?? null
@@ -317,121 +210,135 @@ export function SubmissionStatusTable({
     // one would become what the sticky header below resolves against, and
     // the header would scroll away. See components/ui/table.tsx.
     <>
-      <Table container={SCROLL_CONTAINER}>
-        <TableHeader className="sticky top-0 z-10 [&_tr]:border-b-0">
-          <TableRow className="hover:bg-transparent">
-            <TableHead scope="col" className={STICKY_HEAD_RULE}>
-              Sinh viên
-            </TableHead>
-            {deliverables.map((deliverable) => (
-              <TableHead
-                key={deliverable.id}
-                scope="col"
-                className={cn('whitespace-nowrap', STICKY_HEAD_RULE)}
-              >
-                {deliverable.requiredFilename}
+      {isNarrow ? (
+        <div {...SCROLL_CONTAINER}>
+          <SubmissionStatusCards
+            deliverables={deliverables}
+            students={students}
+            focusStudentMssv={focusStudentMssv}
+            rowDomId={rowDomId}
+            viewButtonDomId={viewButtonDomId}
+            onSelectStudent={setSelectedStudentMssv}
+          />
+        </div>
+      ) : (
+        <Table container={SCROLL_CONTAINER}>
+          <TableHeader className="sticky top-0 z-10 [&_tr]:border-b-0">
+            <TableRow className="hover:bg-transparent">
+              <TableHead scope="col" className={STICKY_HEAD_RULE}>
+                Sinh viên
               </TableHead>
-            ))}
-            <TableHead scope="col" className={cn('whitespace-nowrap', STICKY_HEAD_RULE)}>
-              Xem bài nộp
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {students.map((student) => {
-            // Tính một lần, dùng lại cho cả aria-current lẫn className - hai
-            // nơi dùng cùng một điều kiện thì chỉ nên có một chỗ định nghĩa
-            // nó là gì.
-            const isFocused = Boolean(
-              focusStudentMssv &&
-                student.studentMssv.toLowerCase() === focusStudentMssv.toLowerCase(),
-            );
-            return (
-              <TableRow
-                key={student.studentMssv}
-                id={rowDomId(student.studentMssv)}
-                aria-current={isFocused ? 'true' : undefined}
-                className={cn(isFocused && 'bg-info-subtle')}
-              >
-                <TableCell>
-                  <span className="font-medium text-foreground">{student.fullName}</span>
-                  <span className="ml-2 font-mono text-caption text-muted-foreground">
-                    {student.studentMssv}
-                  </span>
-                  {/* Kèm TÊN LỚP GỐC, không chỉ chữ "thi bù": biết em thi
-                      bù mà không biết từ lớp nào thì vẫn phải đi tra, và
-                      lớp gốc là thứ quyết định bài của em về tay ai. */}
-                  {student.makeupFromClass && (
-                    <Badge variant="info" className="ml-2">
-                      Thi bù - {student.makeupFromClass}
-                    </Badge>
-                  )}
-                </TableCell>
-                {deliverables.map((deliverable) => {
-                  const cell = student.byDeliverable[deliverable.id];
-                  const state: DeliverableState = cell?.state ?? 'pending';
-                  const presentation = STATE_PRESENTATION[state];
-                  const time = formatTime(cell?.submittedAt);
-                  const archiveCheck = cell ? describeArchiveCheck(cell) : null;
-                  return (
-                    <TableCell key={deliverable.id} className="whitespace-nowrap">
-                      <span
-                        className={cn(
-                          'inline-flex items-center gap-2 font-medium',
-                          presentation.text,
-                        )}
-                      >
+              {deliverables.map((deliverable) => (
+                <TableHead
+                  key={deliverable.id}
+                  scope="col"
+                  title={deliverable.requiredFilename}
+                  className={cn('whitespace-nowrap', STICKY_HEAD_RULE)}
+                >
+                  {formatDeliverableColumnLabel(deliverable.requiredFilename)}
+                </TableHead>
+              ))}
+              <TableHead scope="col" className={cn('whitespace-nowrap', STICKY_HEAD_RULE)}>
+                Xem bài nộp
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {students.map((student) => {
+              // Tính một lần, dùng lại cho cả aria-current lẫn className - hai
+              // nơi dùng cùng một điều kiện thì chỉ nên có một chỗ định nghĩa
+              // nó là gì.
+              const isFocused = Boolean(
+                focusStudentMssv &&
+                  student.studentMssv.toLowerCase() === focusStudentMssv.toLowerCase(),
+              );
+              return (
+                <TableRow
+                  key={student.studentMssv}
+                  id={rowDomId(student.studentMssv)}
+                  aria-current={isFocused ? 'true' : undefined}
+                  className={cn(isFocused && 'bg-info-subtle')}
+                >
+                  <TableCell>
+                    <span className="font-medium text-foreground">{student.fullName}</span>
+                    <span className="ml-2 font-mono text-caption text-muted-foreground">
+                      {student.studentMssv}
+                    </span>
+                    {/* Kèm TÊN LỚP GỐC, không chỉ chữ "thi bù": biết em thi
+                        bù mà không biết từ lớp nào thì vẫn phải đi tra, và
+                        lớp gốc là thứ quyết định bài của em về tay ai. */}
+                    {student.makeupFromClass && (
+                      <Badge variant="info" className="ml-2">
+                        Thi bù - {student.makeupFromClass}
+                      </Badge>
+                    )}
+                  </TableCell>
+                  {deliverables.map((deliverable) => {
+                    const cell = student.byDeliverable[deliverable.id];
+                    const state: DeliverableState = cell?.state ?? 'pending';
+                    const presentation = STATE_PRESENTATION[state];
+                    const time = formatSubmissionTime(cell?.submittedAt);
+                    const archiveCheck = cell ? describeArchiveCheck(cell) : null;
+                    return (
+                      <TableCell key={deliverable.id} className="whitespace-nowrap">
                         <span
-                          className={cn('h-2 w-2 shrink-0 rounded-full', presentation.dot)}
-                          aria-hidden="true"
-                        />
-                        <span aria-hidden="true">{presentation.symbol}</span>
-                        {presentation.label}
-                      </span>
-                      {time && (
-                        <span className="ml-2 tabular-nums text-caption text-muted-foreground">
-                          {time}
+                          className={cn(
+                            'inline-flex items-center gap-2 font-medium',
+                            presentation.text,
+                          )}
+                        >
+                          <span
+                            className={cn('h-2 w-2 shrink-0 rounded-full', presentation.dot)}
+                            aria-hidden="true"
+                          />
+                          <span aria-hidden="true">{presentation.symbol}</span>
+                          {presentation.label}
                         </span>
-                      )}
-                      {cell?.filename && cell.filename !== deliverable.requiredFilename && (
-                        <p className="mt-1 font-mono text-caption text-muted-foreground">
-                          {cell.filename}
-                        </p>
-                      )}
-                      {/* Ngay trong ô, không giấu sau "Xem bài nộp" - spec
-                          §9.2: con số giảng viên cần là "thiếu cái gì", và
-                          giấu nó sau một cú bấm làm chậm đúng việc họ đang
-                          làm. `whitespace-normal` cục bộ vì "Thiếu: ..." có
-                          thể dài hơn một dòng, khác với dòng trạng thái phía
-                          trên vốn luôn ngắn. */}
-                      {archiveCheck && (
-                        <p className={cn('mt-1 whitespace-normal text-caption', archiveCheck.tone)}>
-                          {archiveCheck.text}
-                        </p>
-                      )}
-                    </TableCell>
-                  );
-                })}
-                <TableCell className="whitespace-nowrap">
-                  <Button
-                    id={viewButtonDomId(student.studentMssv)}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setSelectedStudentMssv(student.studentMssv)}
-                    disabled={!deliverables.some((deliverable) => {
-                      const cell = student.byDeliverable[deliverable.id];
-                      return Boolean(cell?.downloadUrl);
-                    })}
-                  >
-                    Xem bài nộp
-                  </Button>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+                        {time && (
+                          <span className="ml-2 tabular-nums text-caption text-muted-foreground">
+                            {time}
+                          </span>
+                        )}
+                        {cell?.filename && cell.filename !== deliverable.requiredFilename && (
+                          <p className="mt-1 font-mono text-caption text-muted-foreground">
+                            {cell.filename}
+                          </p>
+                        )}
+                        {/* Ngay trong ô, không giấu sau "Xem bài nộp" - spec
+                            §9.2: con số giảng viên cần là "thiếu cái gì", và
+                            giấu nó sau một cú bấm làm chậm đúng việc họ đang
+                            làm. `whitespace-normal` cục bộ vì "Thiếu: ..." có
+                            thể dài hơn một dòng, khác với dòng trạng thái phía
+                            trên vốn luôn ngắn. */}
+                        {archiveCheck && (
+                          <p className={cn('mt-1 whitespace-normal text-caption', archiveCheck.tone)}>
+                            {archiveCheck.text}
+                          </p>
+                        )}
+                      </TableCell>
+                    );
+                  })}
+                  <TableCell className="whitespace-nowrap">
+                    <Button
+                      id={viewButtonDomId(student.studentMssv)}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedStudentMssv(student.studentMssv)}
+                      disabled={!deliverables.some((deliverable) => {
+                        const cell = student.byDeliverable[deliverable.id];
+                        return Boolean(cell?.downloadUrl);
+                      })}
+                    >
+                      Xem bài nộp
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      )}
 
       <Dialog
         open={selectedStudent !== null}
@@ -477,12 +384,14 @@ export function SubmissionStatusTable({
                 const cell = selectedStudent.byDeliverable[deliverable.id];
                 const state: DeliverableState = cell?.state ?? 'pending';
                 const presentation = STATE_PRESENTATION[state];
-                const time = formatTime(cell?.submittedAt);
+                const time = formatSubmissionTime(cell?.submittedAt);
                 const fileSize = formatFileSize(cell?.fileSize);
                 // Only shown once a file actually exists to describe - a
                 // format label on a deliverable nobody submitted yet would
                 // read as "there's a DOCX here" when there is nothing.
                 const fileName = cell?.filename || deliverable.requiredFilename;
+                const displayFileName =
+                  cell?.filename || formatDeliverableColumnLabel(deliverable.requiredFilename);
                 const fileFormat = cell?.downloadUrl ? formatFileExtension(fileName) : null;
                 const archiveCheck = cell ? describeArchiveCheck(cell) : null;
 
@@ -492,7 +401,9 @@ export function SubmissionStatusTable({
                     className="flex flex-col gap-3 rounded-lg border border-border bg-surface-2/40 p-4 sm:flex-row sm:items-start sm:justify-between"
                   >
                     <div className="space-y-1">
-                      <p className="font-medium text-foreground">{fileName}</p>
+                      <p className="font-medium text-foreground" title={fileName}>
+                        {displayFileName}
+                      </p>
                       <p className={cn('inline-flex items-center gap-2 text-sm', presentation.text)}>
                         <span
                           className={cn('h-2 w-2 shrink-0 rounded-full', presentation.dot)}

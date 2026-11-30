@@ -169,7 +169,7 @@ function CreateBody({
             kind === 'qa' ? 'border-primary bg-primary-subtle' : 'border-border hover:bg-surface-2',
           )}
         >
-          <b className="text-small font-semibold">QA - tiêu chí phẳng</b>
+          <b className="text-small font-semibold">Theo tiêu chí chung</b>
           <span className="text-caption text-muted-foreground">
             Dùng chung nhiều câu; trừ điểm theo bảng lỗi.
           </span>
@@ -187,9 +187,9 @@ function CreateBody({
             kind === 'qs' ? 'border-primary bg-primary-subtle' : 'border-border hover:bg-surface-2',
           )}
         >
-          <b className="text-small font-semibold">QS - theo câu (DSA)</b>
+          <b className="text-small font-semibold">Theo câu hỏi (nhiều cách giải)</b>
           <span className="text-caption text-muted-foreground">
-            Nhiều cách giải; điểm = cách giải cao nhất.
+            Nhiều cách giải; điểm tối đa tính theo cách giải cao nhất.
           </span>
         </button>
       </div>
@@ -200,14 +200,14 @@ function CreateBody({
             'copy',
             'Một rubric đã có (khuyên dùng)',
             kind === 'qs'
-              ? 'Sao chép cách giải và bước checklist.'
+              ? 'Sao chép cách giải và các bước chấm.'
               : 'Sao chép tiêu chí, điểm tối đa, lỗi và điểm trừ.',
           )}
           {option(
             'blank',
             'Tạo trống',
             kind === 'qs'
-              ? 'Tự nhập cách giải và bước checklist.'
+              ? 'Tự nhập cách giải và các bước chấm.'
               : 'Tự nhập tiêu chí và điểm tối đa; thêm lỗi sau.',
           )}
         </div>
@@ -239,7 +239,7 @@ function CreateBody({
             onChange={(e) => setSource(e.target.value)}
             className="h-10 w-full rounded-md border border-input bg-surface px-3 text-body"
           >
-            <option value="">Chọn rubric QS…</option>
+            <option value="">Chọn rubric theo câu hỏi…</option>
             {qsSources.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name} (v{r.version})
@@ -253,14 +253,14 @@ function CreateBody({
         mode === 'copy' && !srcQs ? (
           <>
             <p className="text-small text-muted-foreground">
-              Chọn rubric QS để sao chép cách giải/bước, hoặc chọn Tạo trống.
+              Chọn rubric theo câu hỏi để sao chép cách giải/bước, hoặc chọn Tạo trống.
             </p>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={onClose}>
                 Huỷ
               </Button>
               <Button type="button" disabled>
-                Tạo rubric QS
+                Tạo rubric theo câu hỏi
               </Button>
             </DialogFooter>
           </>

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
+import { mockMatchMedia } from '@/test-utils/match-media';
 import { SubmissionStatusTable } from './SubmissionStatusTable';
 import type { DeliverableColumn, SubmissionRowStudent } from '@/lib/submission-rows';
 import { scrollportsAbove } from '@/test-utils/scrollports';
@@ -138,8 +139,9 @@ describe('SubmissionStatusTable - empty-students copy', () => {
     render(<SubmissionStatusTable deliverables={deliverables} students={[]} />);
 
     expect(
-      screen.getByText(/Bảng sẽ tự cập nhật ngay khi agent trên máy sinh viên nộp bài/),
+      screen.getByText(/Bảng sẽ tự cập nhật ngay khi sinh viên nộp bài/),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/agent/i)).not.toBeInTheDocument();
   });
 
   it('shows the caller-supplied copy instead, when given one', () => {
@@ -155,7 +157,7 @@ describe('SubmissionStatusTable - empty-students copy', () => {
       screen.getByText('Chưa có sinh viên nào nộp bài trong phiên này.'),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(/Bảng sẽ tự cập nhật ngay khi agent trên máy sinh viên nộp bài/),
+      screen.queryByText(/Bảng sẽ tự cập nhật ngay khi sinh viên nộp bài/),
     ).not.toBeInTheDocument();
   });
 });
@@ -571,5 +573,73 @@ describe('SubmissionStatusTable - vùng cuộn', () => {
 
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.getByText('Chưa có bài nộp nào')).toBeInTheDocument();
+  });
+});
+
+describe('SubmissionStatusTable - thẻ dưới 820px và tiêu đề cột sạch', () => {
+  const patternedDeliverables: DeliverableColumn[] = [
+    { id: 'd1', requiredFilename: '{MSSV}_*.ZIP' },
+    { id: 'd2', requiredFilename: '{MSSV}_ERD.PNG' },
+  ];
+  const sampleStudent: SubmissionRowStudent = {
+    studentMssv: 'SV01',
+    fullName: 'Nguyễn Văn A',
+    makeupFromClass: 'D21CQCN02',
+    byDeliverable: {
+      d1: {
+        state: 'collected',
+        downloadUrl: 'https://storage.example/sv01.zip',
+        filename: 'SV01_bai.zip',
+      },
+      d2: { state: 'pending' },
+    },
+  };
+
+  it('hiển thị nhãn cột sạch thay cho mẫu thô {MSSV}_*.ZIP và {MSSV}_ERD.PNG trên desktop', () => {
+    render(
+      <SubmissionStatusTable
+        deliverables={patternedDeliverables}
+        students={[sampleStudent]}
+      />,
+    );
+
+    expect(screen.getByRole('columnheader', { name: 'File nộp (ZIP)' })).toHaveAttribute(
+      'title',
+      '{MSSV}_*.ZIP',
+    );
+    expect(screen.getByRole('columnheader', { name: 'ERD (PNG)' })).toHaveAttribute(
+      'title',
+      '{MSSV}_ERD.PNG',
+    );
+  });
+
+  it('dưới 820px vẽ danh sách thẻ <ul role="list">, giữ focusStudentMssv và mở được dialog bài nộp', async () => {
+    const mm = mockMatchMedia(true);
+    try {
+      const { container } = render(
+        <SubmissionStatusTable
+          deliverables={patternedDeliverables}
+          students={[sampleStudent]}
+          focusStudentMssv="SV01"
+        />,
+      );
+
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Xem bài nộp' })).toHaveFocus();
+      });
+
+      expect(container.querySelector('table')).toBeNull();
+      expect(screen.getByRole('list')).toBeInTheDocument();
+      expect(screen.getByRole('listitem')).toHaveAttribute('aria-current', 'true');
+      expect(screen.getByText('File nộp (ZIP)')).toBeInTheDocument();
+      expect(screen.getByText('ERD (PNG)')).toBeInTheDocument();
+      expect(screen.getByText('Thi bù - D21CQCN02')).toBeInTheDocument();
+    } finally {
+      mm.restore();
+    }
   });
 });

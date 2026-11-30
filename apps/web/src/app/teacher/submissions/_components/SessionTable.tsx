@@ -3,34 +3,14 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { Archive, ArchiveRestore, CircleCheck, ClipboardCheck, Eye, RotateCcw } from 'lucide-react';
-import type { SessionOverviewItem } from '@/lib/api/submissions';
-import {
-  PHASE_LABELS, getAttentionReasons, getSessionPhase,
-  type AttentionReason, type SessionGroup,
-} from '@/lib/submission-attention';
-import { EXAM_SESSION_STATUS_BADGE_CLASS, EXAM_TYPE_LABELS } from '@/lib/exam-session-display';
+import type { SessionGroup } from '@/lib/submission-attention';
+import { EXAM_TYPE_LABELS } from '@/lib/exam-session-display';
+import { NARROW_LIST_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-
-// 'neutral' cố ý dùng màu chữ phụ, không phải một sắc cảnh báo nhạt hơn:
-// dòng 'thi bù ở phiên khác' trả lời một câu hỏi chứ không giao việc, và tô
-// nó cùng họ màu với ba mức kia là dạy giảng viên bỏ qua cả ba.
-type ReasonTone = AttentionReason['tone'];
-const TONE_DOT: Record<ReasonTone, string> = {
-  danger: 'bg-danger', warning: 'bg-warning', caution: 'bg-warning/60',
-  neutral: 'bg-muted-foreground/50',
-};
-const TONE_TEXT: Record<ReasonTone, string> = {
-  danger: 'text-danger-strong', warning: 'text-warning-strong', caution: 'text-warning-strong/80',
-  neutral: 'text-muted-foreground',
-};
-
-function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('vi-VN', {
-    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
-  });
-}
+import { SessionStatusCell, formatShortDateTime } from './SessionStatusCell';
+import { SubmissionSessionCards } from './SubmissionSessionCards';
 
 /** Icon một mình không phải nhãn đọc được - mỗi nút có aria-label VÀ tooltip. */
 function IconAction({
@@ -43,10 +23,10 @@ function IconAction({
 }) {
   const body = (
     <span
-      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border
+      className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border
                  text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
     >
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      <Icon className="h-4 w-4" aria-hidden="true" />
     </span>
   );
   return (
@@ -63,51 +43,6 @@ function IconAction({
   );
 }
 
-/**
- * Cột Tình trạng không bao giờ để trống: ô trống trông giống "chưa tính xong"
- * hơn là tin tốt. Phiên chưa kết thúc hiện tên pha thay vì kết luận - spec §4.2.
- */
-function StatusCell({ item, now }: { item: SessionOverviewItem; now: number }) {
-  if (item.attentionClosedAt !== null) {
-    return <span className="text-caption text-muted-foreground">Đã khép</span>;
-  }
-  const phase = getSessionPhase(item, now);
-  if (phase !== 'ended') {
-    return (
-      <span className={cn('inline-flex items-center text-muted-foreground', EXAM_SESSION_STATUS_BADGE_CLASS)}>
-        {PHASE_LABELS[phase]}
-      </span>
-    );
-  }
-  const reasons = getAttentionReasons(item, now);
-  if (reasons.length === 0) {
-    return (
-      <span className="inline-flex items-center gap-1.5 font-medium text-success-strong">
-        <span className="h-2 w-2 shrink-0 rounded-full bg-success" aria-hidden="true" />
-        ✓ Đủ
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      {reasons.map((reason, index) => (
-        <span
-          key={reason.kind}
-          className={cn('inline-flex items-center gap-1.5 font-medium', TONE_TEXT[reason.tone])}
-        >
-          {index === 0 && (
-            <span
-              className={cn('h-2 w-2 shrink-0 rounded-full', TONE_DOT[reason.tone])}
-              aria-hidden="true"
-            />
-          )}
-          {reason.label}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 interface SessionTableProps {
   groups: SessionGroup[];
   now: number;
@@ -116,11 +51,23 @@ interface SessionTableProps {
 }
 
 /**
- * MỘT <table> cho cả trang - tiêu đề nhóm là <tr> gộp cột BÊN TRONG bảng đó.
- * Nếu tách mỗi nhóm thành một <table> riêng thì cột lệch nhau giữa các nhóm và
- * toàn bộ lợi thế quét mắt biến mất, tức là mất luôn lý do chọn bảng. Spec §5.2.
+ * MỘT <table> cho cả trang ở viewport >= 820px - tiêu đề nhóm là <tr> gộp cột BÊN TRONG bảng đó.
+ * Dưới 820px chuyển sang `SubmissionSessionCards` để không cắt mất cột Tình trạng và Thao tác.
  */
 export function SessionTable({ groups, now, onArchive, onCloseAttention }: SessionTableProps) {
+  const isNarrow = useMediaQuery(NARROW_LIST_QUERY);
+
+  if (isNarrow) {
+    return (
+      <SubmissionSessionCards
+        groups={groups}
+        now={now}
+        onArchive={onArchive}
+        onCloseAttention={onCloseAttention}
+      />
+    );
+  }
+
   return (
     <TooltipProvider delayDuration={200}>
       <div className="overflow-x-auto rounded-xl border border-border bg-surface">
@@ -159,12 +106,12 @@ export function SessionTable({ groups, now, onArchive, onCloseAttention }: Sessi
                       {EXAM_TYPE_LABELS[item.examType] ?? item.examType}
                     </TableCell>
                     <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
-                      {formatDateTime(item.startTime)}
+                      {formatShortDateTime(item.startTime)}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
                       {item.roomName}
                     </TableCell>
-                    <TableCell><StatusCell item={item} now={now} /></TableCell>
+                    <TableCell><SessionStatusCell item={item} now={now} /></TableCell>
                     <TableCell className="whitespace-nowrap text-right">
                       <span className="inline-flex gap-1">
                         <IconAction

@@ -44,6 +44,21 @@ describe('ConfidenceBreakdown', () => {
     expect(screen.getByText('giới hạn khác kéo xuống 50%')).toBeInTheDocument();
   });
 
+  it('dùng ruleName làm tiêu đề cột Lỗi khi có ruleNames, đẩy ruleKey xuống nhãn phụ nhỏ', () => {
+    render(
+      <ConfidenceBreakdown
+        terms={HS2410018}
+        confidence={250 / 350}
+        theta={0.85}
+        ruleNames={{ sai_ca_bien: 'Sai ca biên' }}
+      />,
+    );
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(within(rows[0]).getByText('Sai ca biên')).toHaveClass('font-medium');
+    expect(within(rows[0]).getByText('sai_ca_bien')).toHaveClass('font-mono', 'text-caption', 'text-muted-foreground');
+    expect(within(rows[1]).getAllByText('ro_ri_bo_nho')).toHaveLength(1);
+  });
+
   it('không có lỗi có điểm → nói rõ mức chắc chắn không lấy từ lỗi nào, không có bảng', () => {
     render(<ConfidenceBreakdown terms={[]} confidence={1} theta={0.85} />);
     expect(screen.getByText(/mức chắc chắn không lấy từ lỗi nào/)).toBeInTheDocument();

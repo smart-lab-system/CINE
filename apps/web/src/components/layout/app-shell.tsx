@@ -7,8 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Toaster } from '@/components/ui/sonner';
 import { Brand } from '@/components/layout/brand';
+import { CommandPalette } from '@/components/layout/command-palette';
 import { LogoutButton } from '@/components/layout/logout-button';
 import { SidebarNav } from '@/components/layout/sidebar-nav';
+import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { UserChip } from '@/components/layout/user-chip';
 import { PageTransition } from '@/components/motion/page-transition';
 import { useCurrentAccount } from '@/hooks/useCurrentAccount';
@@ -105,17 +107,18 @@ export function AppShell({ role, children }: AppShellProps) {
           )}
         >
           <div
+            data-testid="sidebar-brand-header"
             className={cn(
-              'flex py-4',
-              navCollapsed ? 'flex-col items-center gap-2 px-2' : 'items-center gap-1 px-3',
+              'flex h-16 shrink-0 items-center border-b border-border',
+              navCollapsed ? 'justify-center px-2' : 'justify-between gap-1 px-3',
             )}
           >
-            <Brand
-              href={homeHref}
-              compact={navCollapsed}
-              iconOnly={navCollapsed}
-              className={navCollapsed ? undefined : 'min-w-0 flex-1'}
-            />
+            {!navCollapsed && (
+              <Brand
+                href={homeHref}
+                className="min-w-0 flex-1 py-1.5"
+              />
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -125,7 +128,7 @@ export function AppShell({ role, children }: AppShellProps) {
               aria-controls="app-sidebar-nav"
               aria-label={navCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
               title={navCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
-              className="shrink-0"
+              className="h-9 w-9 shrink-0 rounded-lg text-muted-foreground hover:text-foreground"
             >
               {navCollapsed ? (
                 <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
@@ -134,17 +137,19 @@ export function AppShell({ role, children }: AppShellProps) {
               )}
             </Button>
           </div>
-          <div className={cn('border-t border-border', navCollapsed ? 'mx-2' : 'mx-3')} />
           <div id="app-sidebar-nav" className="flex-1 overflow-y-auto py-2">
             <SidebarNav items={nav} label={navLabel} collapsed={navCollapsed} />
           </div>
         </aside>
 
         <div className="flex min-h-screen min-w-0 flex-1 flex-col">
-          {/* Fixed 64px height so the topbar never reflows when the user
-              chip loads in (the account is read from a cookie in an
-              effect, so it arrives one tick after first paint). */}
-          <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface/85 px-4 backdrop-blur-md md:px-8">
+          {/* Fixed 64px height matching the sidebar brand header so both
+              bottom borders form one continuous flush horizontal line, and
+              the topbar never reflows when the user chip loads in. */}
+          <header
+            data-testid="app-topbar"
+            className="sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface/85 px-4 backdrop-blur-md md:gap-4 md:px-8"
+          >
             <div className="flex items-center gap-2 md:hidden">
               <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
                 <SheetTrigger asChild>
@@ -158,11 +163,10 @@ export function AppShell({ role, children }: AppShellProps) {
                   </Button>
                 </SheetTrigger>
                 <SheetContent side="left" className="w-72 p-0">
-                  <SheetHeader className="px-3 py-4">
+                  <SheetHeader className="flex h-16 shrink-0 flex-row items-center space-y-0 border-b border-border px-3">
                     <SheetTitle className="sr-only">Điều hướng</SheetTitle>
-                    <Brand href={homeHref} compact />
+                    <Brand href={homeHref} compact className="py-1.5" />
                   </SheetHeader>
-                  <div className="border-t border-border" />
                   <SidebarNav
                     items={nav}
                     label={navLabel}
@@ -172,11 +176,14 @@ export function AppShell({ role, children }: AppShellProps) {
               </Sheet>
             </div>
 
-            <div className="flex-1" />
+            <div className="flex min-w-0 flex-1 items-center justify-end md:justify-start">
+              <CommandPalette role={role} />
+            </div>
 
-            <div className="flex shrink-0 items-center gap-2 md:gap-4">
+            <div className="flex shrink-0 items-center gap-2 md:gap-3">
+              <ThemeToggle />
               {account && <UserChip account={account} />}
-              <div className="h-6 w-px bg-border" aria-hidden="true" />
+              <div className="h-6 w-px shrink-0 bg-border" aria-hidden="true" />
               <LogoutButton />
             </div>
           </header>

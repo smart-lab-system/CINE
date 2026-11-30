@@ -161,8 +161,8 @@ export function RequiredFilenamesInput() {
 
       <p className="text-small text-muted-foreground">
         Mỗi phiên chỉ một gói <code className="font-mono">.zip</code> hoặc{' '}
-        <code className="font-mono">.rar</code>. Lúc thu bài, agent tự đóng thư mục làm bài vào
-        gói này (bỏ <code className="font-mono">node_modules</code>,{' '}
+        <code className="font-mono">.rar</code>. Lúc thu bài, phần mềm thi tự đóng thư mục làm bài
+        vào gói này (bỏ <code className="font-mono">node_modules</code>,{' '}
         <code className="font-mono">target</code>, …). Chỉ dùng chữ, số,{' '}
         <code className="rounded bg-surface px-1 py-0.5 font-mono text-caption">_</code>{' '}
         <code className="rounded bg-surface px-1 py-0.5 font-mono text-caption">-</code>{' '}
@@ -175,7 +175,7 @@ export function RequiredFilenamesInput() {
         muốn đổi mẫu - máy chủ tự điền.{' '}
         <code className="font-mono">{'{HOTEN}'}</code> từ danh sách lớp (bỏ dấu tiếng Việt).{' '}
         <code className="font-mono">{'{SOMAY}'}</code> từ Vị trí máy trong danh sách máy tính; nếu
-        trống thì dùng mã phòng + hostname.
+        trống thì dùng mã phòng + tên máy.
       </p>
 
       <div className="flex flex-col gap-2">
@@ -289,8 +289,8 @@ export function RequiredFilenamesInput() {
           <Alert variant="warning" className="py-2">
             <TriangleAlert className="h-4 w-4" aria-hidden="true" />
             <AlertDescription className="text-caption">
-              Agent tự đóng gói bài nộp .rar lúc thu bài - máy thi PHẢI có WinRAR (Rar.exe). Cân
-              nhắc đổi sang <code className="font-mono">.zip</code> (không cần WinRAR), hoặc xác
+              Phần mềm thi tự đóng gói bài nộp .rar lúc thu bài - máy thi PHẢI có WinRAR (Rar.exe).
+              Cân nhắc đổi sang <code className="font-mono">.zip</code> (không cần WinRAR), hoặc xác
               nhận phòng máy đã cài WinRAR trước khi thi.
             </AlertDescription>
           </Alert>

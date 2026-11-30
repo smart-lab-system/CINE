@@ -223,7 +223,7 @@ describe('reasonOf', () => {
       ],
     });
     expect(reasonOf(flagged({ triage: t }))).toBe(
-      'Tiêu chí chưa có luật nào · 2 luật chưa có giá · 1 lỗi chưa kiểm được · 1 lỗi bị bác bỏ',
+      'Tiêu chí chưa có quy tắc nào · 2 luật chưa có giá · 1 lỗi chưa kiểm được · 1 lỗi bị bác bỏ',
     );
   });
   it('singular and plural stay natural for unpriced rules', () => {
