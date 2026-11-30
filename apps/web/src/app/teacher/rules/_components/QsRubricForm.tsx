@@ -119,7 +119,7 @@ export function QsRubricForm({
     );
     save.mutate(payload, {
       onSuccess: (saved) => {
-        toast.success(editing ? 'Đã lưu phiên bản QS mới.' : 'Đã tạo rubric QS.');
+        toast.success(editing ? 'Đã lưu phiên bản rubric mới.' : 'Đã tạo rubric theo câu hỏi.');
         onSaved(saved);
         onClose();
       },
@@ -130,15 +130,15 @@ export function QsRubricForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{editing ? 'Sửa rubric QS' : 'Tạo rubric QS'}</DialogTitle>
+        <DialogTitle>{editing ? 'Sửa rubric theo câu hỏi' : 'Tạo rubric theo câu hỏi'}</DialogTitle>
       </DialogHeader>
 
       <Alert>
         <AlertDescription>
-          QS: chấm theo một cách giải; quy đổi{' '}
-          <code className="text-xs">earned / M × điểm câu</code> với M = tổng mark
-          cách giải cao nhất ({formatVnPoints(displayMax)}). Trần UI:{' '}
-          {parseCap(totalPoints) ?? '-'} điểm. Không cộng dồn mọi cách giải.
+          Chấm theo một cách giải; quy đổi{' '}
+          <code className="text-xs">điểm đạt / M × điểm câu</code> với M là tổng điểm của
+          cách giải cao nhất ({formatVnPoints(displayMax)}). Điểm tối đa hiển thị:{' '}
+          {parseCap(totalPoints) ?? '-'} điểm. Không cộng dồn các cách giải.
         </AlertDescription>
       </Alert>
 
@@ -174,7 +174,7 @@ export function QsRubricForm({
         </p>
       )}
 
-      <FormField id="qs-total" label="Tổng điểm (trần UI)" error={errors.totalPoints}>
+      <FormField id="qs-total" label="Tổng điểm tối đa" error={errors.totalPoints}>
         <Input
           id="qs-total"
           value={totalPoints}
@@ -358,7 +358,7 @@ export function QsRubricForm({
           Huỷ
         </Button>
         <Button type="button" onClick={submit} disabled={!canSave}>
-          {busy ? 'Đang lưu…' : editing ? 'Lưu phiên bản QS' : 'Tạo rubric QS'}
+          {busy ? 'Đang lưu…' : editing ? 'Lưu phiên bản mới' : 'Tạo rubric theo câu hỏi'}
         </Button>
       </DialogFooter>
     </>

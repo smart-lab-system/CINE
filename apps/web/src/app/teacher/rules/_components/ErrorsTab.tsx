@@ -115,8 +115,8 @@ export function ErrorsTab({
         <div className="mt-2 flex flex-col gap-4">
           <Alert>
             <AlertDescription>
-              Rubric QS chấm theo checklist <b>cách giải → bước</b> (AI chọn một cách giải). Tạm
-              thời <b>không gắn lỗi</b> vào từng bước - chỉ xem cấu trúc bên dưới.
+              Rubric theo câu hỏi chấm theo từng <b>cách giải → bước</b> (AI chọn cách giải phù
+              hợp nhất). Tạm thời <b>không gắn lỗi</b> vào từng bước - chỉ xem cấu trúc bên dưới.
             </AlertDescription>
           </Alert>
           <QsStructurePanels approaches={overview.approaches!} />

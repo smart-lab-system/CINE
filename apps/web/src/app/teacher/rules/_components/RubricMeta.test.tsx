@@ -5,15 +5,30 @@ import { RubricMeta } from './RubricMeta';
 import { overview, session } from './fixtures';
 
 describe('RubricMeta', () => {
-  it('điểm tổng, số tiêu chí và nút sửa tiêu chí - không có chữ "phiên bản"', () => {
+  it('điểm tổng, số tiêu chí và nút sửa tiêu chí - không có chữ "phiên bản" hay QS/QA', () => {
     const onEdit = vi.fn();
     render(<RubricMeta overview={overview()} onEdit={onEdit} />);
     expect(screen.getByText(/10,0/)).toBeInTheDocument();
     expect(screen.getByText(/3 tiêu chí/)).toBeInTheDocument();
-    expect(screen.getByText('QA')).toBeInTheDocument();
+    expect(screen.getByText('Theo tiêu chí')).toBeInTheDocument();
+    expect(screen.queryByText(/\b(QS|QA)\b/)).not.toBeInTheDocument();
     expect(screen.queryByText(/phiên bản/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Sửa tiêu chí & điểm tối đa/ }));
     expect(onEdit).toHaveBeenCalled();
+  });
+
+  it('rubric theo câu hỏi hiển thị nhãn Theo câu hỏi thay cho QS', () => {
+    render(
+      <RubricMeta
+        overview={overview({
+          kind: 'qs',
+          approaches: [{ key: 'a', name: 'Cách 1', maxPoints: 10, steps: [] }],
+        })}
+        onEdit={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Theo câu hỏi')).toBeInTheDocument();
+    expect(screen.queryByText(/\bQS\b/)).not.toBeInTheDocument();
   });
 
   it('chưa gắn phiên nào thì nói vậy', () => {

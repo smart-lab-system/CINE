@@ -18,10 +18,10 @@ export function RubricMeta({ overview, onEdit }: { overview: RubricOverview; onE
   return (
     <div className="mt-3.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 px-0.5 text-small text-muted-foreground">
       <span className="inline-flex flex-wrap items-center gap-1.5">
-        {qs ? <Badge variant="primary">QS</Badge> : <Badge>QA</Badge>}
+        {qs ? <Badge variant="primary">Theo câu hỏi</Badge> : <Badge>Theo tiêu chí</Badge>}
         <span>
           <b className="text-foreground">{formatVnPoints(overview.totalPoints)}</b>
-          {qs ? ' điểm (max cách giải)' : ' điểm'}
+          {qs ? ' điểm (tối đa theo cách giải)' : ' điểm'}
           {qs
             ? ` · ${approachCount} cách giải · ${stepCount} bước`
             : ` · ${stepCount} tiêu chí`}

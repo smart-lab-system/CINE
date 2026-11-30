@@ -122,10 +122,10 @@ export function RubricPicker({
 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-      <div ref={wrapRef} className="relative" onKeyDown={onKeyDown}>
-        <div className="flex items-center gap-3 rounded-lg border border-primary bg-surface py-2 pl-4 pr-2 shadow-sm ring-2 ring-primary-subtle">
+      <div ref={wrapRef} className="relative w-full max-w-full sm:w-auto" onKeyDown={onKeyDown}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-primary bg-surface px-3 py-2 shadow-sm ring-2 ring-primary-subtle sm:pl-4 sm:pr-2">
           <span className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Rubric đang mở</span>
-          <b className="max-w-[330px] truncate text-h3 text-primary" title={current.rubricName}>
+          <b className="min-w-0 max-w-full truncate text-h3 text-primary sm:max-w-[330px]" title={current.rubricName}>
             {current.rubricName}
           </b>
           <RubricStatus overview={current} />
@@ -160,13 +160,13 @@ export function RubricPicker({
                 className="h-10 w-full rounded-md border border-input bg-surface px-3 text-body focus:border-primary focus:outline-none"
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-1.5 text-small text-muted-foreground">
+                <label className="flex min-w-0 flex-1 items-center gap-1.5 text-small text-muted-foreground sm:flex-initial">
                   Học kỳ
                   <select
                     aria-label="Lọc theo học kỳ"
                     value={sem ?? ''}
                     onChange={(e) => onSem(e.target.value === '' ? null : e.target.value)}
-                    className="h-8 min-w-[190px] rounded-md border border-input bg-surface px-1.5 text-small"
+                    className="h-8 min-w-0 flex-1 rounded-md border border-input bg-surface px-1.5 text-small sm:min-w-[190px] sm:flex-initial"
                   >
                     {choices.map((c) => (
                       <option key={c.value ?? 'all'} value={c.value ?? ''}>
@@ -249,7 +249,7 @@ export function RubricPicker({
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t border-border px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2">
               <Button type="button" size="sm" variant="ghost" className="text-primary hover:text-primary" onClick={onNew}>
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 Rubric mới
@@ -257,7 +257,7 @@ export function RubricPicker({
               <span aria-live="polite" className="text-small text-muted-foreground">
                 {list.length} / {base.length} rubric
               </span>
-              <span className="text-small text-muted-foreground">↑ ↓ chọn · Enter mở · Esc đóng</span>
+              <span className="hidden text-small text-muted-foreground sm:inline">↑ ↓ chọn · Enter mở · Esc đóng</span>
             </div>
           </div>
         )}
