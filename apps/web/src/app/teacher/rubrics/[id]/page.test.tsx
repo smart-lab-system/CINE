@@ -115,6 +115,7 @@ describe('/teacher/rubrics/[id]', () => {
     expect(screen.getByRole('region', { name: /Cách giải 1/ })).toBeInTheDocument();
     expect(screen.getByText('Vòng lồng')).toBeInTheDocument();
     expect(screen.queryByText(/\bQS\b/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/checklist/i)).not.toBeInTheDocument();
   });
 
   it('rubric không phải loại theo câu hỏi vẫn có h1 là tên rubric', () => {

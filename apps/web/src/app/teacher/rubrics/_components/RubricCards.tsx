@@ -29,10 +29,10 @@ export function RubricCards({ rows }: RubricCardsProps) {
                 {row.approachCount} cách giải
               </Badge>
             </div>
-            <p className="text-small text-muted-foreground">{row.courseLabel}</p>
+            <p className="min-w-0 break-words text-small text-muted-foreground">{row.courseLabel}</p>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 text-caption text-muted-foreground">
-              <span>{row.createdByName}</span>
-              <span className="tabular-nums">{row.createdTermLabel}</span>
+              <span className="min-w-0 break-words">{row.createdByName}</span>
+              <span className="shrink-0 tabular-nums">{row.createdTermLabel}</span>
             </div>
           </Link>
         </li>

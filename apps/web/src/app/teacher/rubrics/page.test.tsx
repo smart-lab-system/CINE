@@ -89,6 +89,7 @@ describe('/teacher/rubrics - Rubric theo câu hỏi', () => {
     expect(screen.getByText('HK1 (2026-2027)')).toBeInTheDocument();
     expect(screen.queryByText('Học kỳ 1 năm học 2026 - 2027')).not.toBeInTheDocument();
     expect(screen.queryByText(/\bQS\b/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/checklist/i)).not.toBeInTheDocument();
   });
 
   it('dưới 820px chuyển sang danh sách thẻ <ul role="list"> thay cho bảng', () => {
