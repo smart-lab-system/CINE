@@ -67,7 +67,7 @@ export function SetupStepper({
   const hasHorizontalOverflow = scrollHints.left || scrollHints.right;
 
   function scrollStepsBy(delta: number) {
-    scrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+    scrollRef.current?.scrollBy?.({ left: delta, behavior: 'smooth' });
   }
 
   return (
@@ -84,7 +84,7 @@ export function SetupStepper({
               aria-label="Cuộn sang bước trước"
               disabled={!scrollHints.left}
               onClick={() => scrollStepsBy(-180)}
-              className="grid h-7 w-7 place-items-center rounded border border-border bg-surface text-foreground transition-colors hover:bg-surface-2 disabled:opacity-40"
+              className="grid h-8 w-8 place-items-center rounded border border-border bg-surface text-foreground transition-colors hover:bg-surface-2 disabled:opacity-40"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -93,7 +93,7 @@ export function SetupStepper({
               aria-label="Cuộn sang bước sau"
               disabled={!scrollHints.right}
               onClick={() => scrollStepsBy(180)}
-              className="grid h-7 w-7 place-items-center rounded border border-border bg-surface text-foreground transition-colors hover:bg-surface-2 disabled:opacity-40"
+              className="grid h-8 w-8 place-items-center rounded border border-border bg-surface text-foreground transition-colors hover:bg-surface-2 disabled:opacity-40"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
