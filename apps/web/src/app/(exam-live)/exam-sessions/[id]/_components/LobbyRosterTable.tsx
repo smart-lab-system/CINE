@@ -29,13 +29,13 @@ import {
   ROOM_STATUS_LABEL,
   type LobbyRosterFilter,
   type LobbyRosterRow,
-  type RoomStatus,
 } from '@/lib/lobby-roster';
 import { NARROW_LIST_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import type { DeliverableColumn, DeliverableState } from '@/lib/submission-rows';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import {
+  ROOM_BADGE_VARIANT,
   STATE_PRESENTATION,
   describeArchiveCheck,
   formatDeliverableColumnLabel,
@@ -46,18 +46,6 @@ import {
 import { DiscrepancyNotice } from './DiscrepancyNotice';
 import { LobbyRosterCards } from './LobbyRosterCards';
 import { formatAttendanceTime, StudentMarks } from './student-marks';
-
-const ROOM_BADGE_VARIANT: Record<
-  RoomStatus,
-  'success' | 'warning' | 'info' | 'destructive' | 'default'
-> = {
-  not_joined: 'warning',
-  present: 'success',
-  disconnected: 'destructive',
-  absent: 'destructive',
-  makeup: 'info',
-  unknown: 'default',
-};
 
 const STICKY_HEAD_RULE = 'shadow-[inset_0_-1px_0_hsl(var(--border))]';
 

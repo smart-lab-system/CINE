@@ -14,4 +14,12 @@ describe('formatDeliverableColumnLabel', () => {
     expect(formatDeliverableColumnLabel('bai.zip')).toBe('bai.zip');
     expect(formatDeliverableColumnLabel('BaiTap')).toBe('BaiTap');
   });
+
+  it('xử lý chuỗi rỗng và đuôi file chứa wildcard hoặc placeholder', () => {
+    expect(formatDeliverableColumnLabel('')).toBe('File nộp');
+    expect(formatDeliverableColumnLabel('   ')).toBe('File nộp');
+    expect(formatDeliverableColumnLabel('{MSSV}.*')).toBe('File nộp');
+    expect(formatDeliverableColumnLabel('{MSSV}_ERD.*')).toBe('ERD');
+    expect(formatDeliverableColumnLabel('{MSSV}.{EXT}')).toBe('File nộp');
+  });
 });

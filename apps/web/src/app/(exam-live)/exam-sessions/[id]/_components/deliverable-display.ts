@@ -1,4 +1,17 @@
+import type { RoomStatus } from '@/lib/lobby-roster';
 import type { DeliverableState } from '@/lib/submission-rows';
+
+export const ROOM_BADGE_VARIANT: Record<
+  RoomStatus,
+  'success' | 'warning' | 'info' | 'destructive' | 'default'
+> = {
+  not_joined: 'warning',
+  present: 'success',
+  disconnected: 'destructive',
+  absent: 'destructive',
+  makeup: 'info',
+  unknown: 'default',
+};
 
 /**
  * Mỗi trạng thái có một CHỮ và một HÌNH, không bao giờ chỉ có màu: bảng
@@ -114,7 +127,8 @@ export function formatDeliverableColumnLabel(requiredFilename: string): string {
     return trimmed;
   }
 
-  const ext = formatFileExtension(trimmed);
+  const rawExt = formatFileExtension(trimmed);
+  const ext = rawExt && !/\{[^}]+\}|\*/.test(rawExt) ? rawExt : null;
   const dot = trimmed.lastIndexOf('.');
   const rawStem = dot > 0 ? trimmed.slice(0, dot) : trimmed;
   const cleanStem = rawStem

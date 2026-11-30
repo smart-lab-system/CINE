@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import type { ComponentProps } from 'react';
 import { mockMatchMedia } from '@/test-utils/match-media';
@@ -224,7 +224,7 @@ describe('LobbyRosterTable - thẻ dưới 820px và tiêu đề cột sạch', 
     );
   });
 
-  it('dưới 820px chuyển sang danh sách thẻ <ul role="list">, mở được dialog bài nộp và gỡ SV thêm tay', () => {
+  it('dưới 820px chuyển sang danh sách thẻ <ul role="list">, mở được dialog bài nộp và gỡ SV thêm tay', async () => {
     const mm = mockMatchMedia(true);
     const onRemoveManual = vi.fn();
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -268,12 +268,60 @@ describe('LobbyRosterTable - thẻ dưới 820px và tiêu đề cột sạch', 
       expect(screen.getByText('File nộp (ZIP)')).toBeInTheDocument();
       expect(screen.getByText('Thêm tay')).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Xem bài nộp' }));
+      const viewButton = screen.getByRole('button', { name: 'Xem bài nộp' });
+      fireEvent.click(viewButton);
       expect(screen.getByRole('dialog')).toBeInTheDocument();
       fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(viewButton).toHaveFocus();
+      });
 
       fireEvent.click(screen.getByRole('button', { name: 'Gỡ SV01 khỏi danh sách dự thi' }));
       expect(onRemoveManual).toHaveBeenCalledWith('SV01');
+    } finally {
+      confirmSpy.mockRestore();
+      mm.restore();
+    }
+  });
+
+  it('dưới 820px không gọi onRemoveManual khi hủy xác nhận và ẩn nút Xem bài nộp khi không có file yêu cầu', () => {
+    const mm = mockMatchMedia(true);
+    const onRemoveManual = vi.fn();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      render(
+        <LobbyRosterTable
+          rows={[
+            row({
+              studentMssv: 'SV02',
+              fullName: 'Trần Thị B',
+              roomStatus: 'present',
+              rosterSource: 'manual',
+            }),
+          ]}
+          deliverables={[]}
+          startTime={START_TIME}
+          filter="all"
+          onFilterChange={() => {}}
+          canConfirm
+          confirming={false}
+          confirmError={null}
+          onConfirm={() => {}}
+          confirmedAt={null}
+          confirmedCount={null}
+          noClass={false}
+          discrepancy={null}
+          canRemoveManual
+          onRemoveManual={onRemoveManual}
+        />,
+      );
+
+      expect(screen.getByRole('list')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Xem bài nộp' })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Gỡ SV02 khỏi danh sách dự thi' }));
+      expect(onRemoveManual).not.toHaveBeenCalled();
     } finally {
       confirmSpy.mockRestore();
       mm.restore();

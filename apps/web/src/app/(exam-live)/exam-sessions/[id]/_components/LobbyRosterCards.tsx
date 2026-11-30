@@ -6,29 +6,17 @@ import { Button } from '@/components/ui/button';
 import {
   ROOM_STATUS_LABEL,
   type LobbyRosterRow,
-  type RoomStatus,
 } from '@/lib/lobby-roster';
 import type { DeliverableColumn, DeliverableState } from '@/lib/submission-rows';
 import { cn } from '@/lib/utils';
 import {
+  ROOM_BADGE_VARIANT,
   STATE_PRESENTATION,
   describeArchiveCheck,
   formatDeliverableColumnLabel,
   formatSubmissionTime,
 } from './deliverable-display';
 import { StudentMarks } from './student-marks';
-
-const ROOM_BADGE_VARIANT: Record<
-  RoomStatus,
-  'success' | 'warning' | 'info' | 'destructive' | 'default'
-> = {
-  not_joined: 'warning',
-  present: 'success',
-  disconnected: 'destructive',
-  absent: 'destructive',
-  makeup: 'info',
-  unknown: 'default',
-};
 
 interface LobbyRosterCardsProps {
   rows: LobbyRosterRow[];
@@ -83,18 +71,20 @@ export function LobbyRosterCards({
                 {row.attendanceStudent && (
                   <StudentMarks student={row.attendanceStudent} startTime={startTime} />
                 )}
-                <div className="flex flex-wrap gap-1.5">
-                  {row.makeupFromClass && (
-                    <Badge variant="info" className="w-fit">
-                      Lớp gốc: {row.makeupFromClass}
-                    </Badge>
-                  )}
-                  {row.rosterSource === 'manual' && (
-                    <Badge variant="outline" className="w-fit">
-                      Thêm tay
-                    </Badge>
-                  )}
-                </div>
+                {(row.makeupFromClass || row.rosterSource === 'manual') && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {row.makeupFromClass && (
+                      <Badge variant="info" className="w-fit">
+                        Lớp gốc: {row.makeupFromClass}
+                      </Badge>
+                    )}
+                    {row.rosterSource === 'manual' && (
+                      <Badge variant="outline" className="w-fit">
+                        Thêm tay
+                      </Badge>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
