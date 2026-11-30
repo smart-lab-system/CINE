@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, LifeBuoy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,13 +20,29 @@ const SUPPORT_GUIDE_STEPS = [
 
 export function ForgotPasswordDialog() {
   const [copied, setCopied] = useState(false);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current !== null) {
+        clearTimeout(resetTimerRef.current);
+      }
+    };
+  }, []);
 
   async function copyGuidance() {
+    if (!navigator.clipboard?.writeText) return;
     const text = 'Yêu cầu đặt lại mật khẩu tài khoản ExamCollect (Giảng viên / Quản trị viên).';
     try {
-      await navigator.clipboard?.writeText(text);
+      await navigator.clipboard.writeText(text);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (resetTimerRef.current !== null) {
+        clearTimeout(resetTimerRef.current);
+      }
+      resetTimerRef.current = setTimeout(() => {
+        setCopied(false);
+        resetTimerRef.current = null;
+      }, 2000);
     } catch {
       // Trình duyệt chặn clipboard trong bối cảnh không bảo mật: bỏ qua êm ái.
     }

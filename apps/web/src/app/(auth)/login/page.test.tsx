@@ -154,10 +154,35 @@ describe('LoginPage usability enhancements', () => {
     expect(window.localStorage.getItem('examcollect.remembered-email')).toBeNull();
   });
 
-  it('shows a Caps Lock warning when CapsLock modifier is active on password input', () => {
+  it('removes remembered email from localStorage when unchecking remember before submit', async () => {
+    window.localStorage.setItem('examcollect.remembered-email', 'saved@example.com');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ account: { id: '1', role: 'teacher' } }),
+        { status: 200 },
+      ),
+    );
+
+    render(<LoginPage />);
+    expect(screen.getByRole('button', { name: 'Xóa email đã lưu' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Ghi nhớ email trên máy này'));
+    submit();
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/teacher/dashboard'));
+    expect(window.localStorage.getItem('examcollect.remembered-email')).toBeNull();
+  });
+
+  it('shows a Caps Lock warning when CapsLock modifier is active and clears it on blur', () => {
     render(<LoginPage />);
     const input = passwordInput();
 
+    expect(screen.queryByText('Đang bật Caps Lock')).not.toBeInTheDocument();
+
+    fireEvent.keyUp(input, { key: 'A', modifierCapsLock: true });
+    expect(screen.getByText('Đang bật Caps Lock')).toBeInTheDocument();
+
+    fireEvent.blur(input);
     expect(screen.queryByText('Đang bật Caps Lock')).not.toBeInTheDocument();
 
     fireEvent.keyUp(input, { key: 'A', modifierCapsLock: true });

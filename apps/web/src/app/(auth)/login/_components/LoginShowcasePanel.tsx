@@ -62,7 +62,7 @@ export function LoginShowcasePanel() {
 
         <div
           aria-hidden="true"
-          className="max-w-lg rounded-2xl border border-primary-foreground/15 bg-black/20 p-5 shadow-lg backdrop-blur-md"
+          className="max-w-lg rounded-2xl border border-primary-foreground/15 bg-primary-foreground/10 p-5 shadow-lg backdrop-blur-md"
         >
           <div className="flex items-center justify-between border-b border-primary-foreground/15 pb-3">
             <div className="flex items-center gap-2">

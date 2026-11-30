@@ -31,6 +31,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [rememberEmail, setRememberEmail] = useState(true);
+  const [hasSavedEmail, setHasSavedEmail] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -38,7 +39,7 @@ export default function LoginPage() {
   // from - the accounts are handed out by the khoa admin, so people are
   // transcribing a string they did not choose.
   const [showPassword, setShowPassword] = useState(false);
-  const scope = useRef<HTMLDivElement>(null);
+  const scope = useRef<HTMLElement>(null);
 
   // Khôi phục email đã nhớ sau khi mount để không gây hydration mismatch.
   useEffect(() => {
@@ -47,6 +48,7 @@ export default function LoginPage() {
       if (saved) {
         setEmail(saved);
         setRememberEmail(true);
+        setHasSavedEmail(true);
       }
     } catch {
       // Safari private mode / storage bị chặn: bỏ qua êm ái.
@@ -88,6 +90,7 @@ export default function LoginPage() {
 
   function clearSavedEmail() {
     setEmail('');
+    setHasSavedEmail(false);
     try {
       window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
     } catch {
@@ -121,8 +124,10 @@ export default function LoginPage() {
     try {
       if (rememberEmail && submittedEmail) {
         window.localStorage.setItem(REMEMBERED_EMAIL_KEY, submittedEmail);
+        setHasSavedEmail(true);
       } else {
         window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+        setHasSavedEmail(false);
       }
     } catch {
       // Không chặn luồng đăng nhập nếu storage không khả dụng.
@@ -139,7 +144,10 @@ export default function LoginPage() {
   return (
     <main className="grid min-h-screen w-full bg-background lg:grid-cols-12">
       {/* Cột trái: Form đăng nhập tập trung */}
-      <section className="relative flex flex-col justify-between overflow-hidden px-4 py-6 sm:px-8 sm:py-8 lg:col-span-6 xl:col-span-5">
+      <section
+        ref={scope}
+        className="relative flex flex-col justify-between overflow-hidden px-4 py-6 sm:px-8 sm:py-8 lg:col-span-6 xl:col-span-5"
+      >
         <div
           aria-hidden="true"
           className="grid-rule pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_bottom,black,transparent_75%)] opacity-55"
@@ -163,7 +171,7 @@ export default function LoginPage() {
         </div>
 
         {/* Khối form căn giữa */}
-        <div ref={scope} className="relative z-10 mx-auto my-8 flex w-full max-w-md flex-col gap-6">
+        <div className="relative z-10 mx-auto my-8 flex w-full max-w-md flex-col gap-6">
           <Card data-login-card className="w-full border-border bg-surface shadow-lg">
             <CardHeader className="space-y-2 pb-4">
               <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-primary-subtle px-2.5 py-0.5 text-caption font-semibold text-primary">
@@ -182,7 +190,7 @@ export default function LoginPage() {
                 <div data-login-row className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="sr-only">Địa chỉ email đăng nhập</span>
-                    {email && (
+                    {hasSavedEmail && (
                       <button
                         type="button"
                         onClick={clearSavedEmail}
@@ -228,6 +236,7 @@ export default function LoginPage() {
                         placeholder="Nhập mật khẩu được cấp"
                         onKeyUp={handlePasswordKey}
                         onKeyDown={handlePasswordKey}
+                        onBlur={() => setCapsLockOn(false)}
                         className="pl-9 pr-10"
                         required
                       />
