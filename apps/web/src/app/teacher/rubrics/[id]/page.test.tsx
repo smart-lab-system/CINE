@@ -114,6 +114,7 @@ describe('/teacher/rubrics/[id]', () => {
     ).toHaveAttribute('href', '/teacher/exam-bank/e1');
     expect(screen.getByRole('region', { name: /Cách giải 1/ })).toBeInTheDocument();
     expect(screen.getByText('Vòng lồng')).toBeInTheDocument();
+    expect(screen.queryByText(/\bQS\b/)).not.toBeInTheDocument();
   });
 
   it('rubric không phải loại theo câu hỏi vẫn có h1 là tên rubric', () => {

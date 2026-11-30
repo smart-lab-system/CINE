@@ -31,7 +31,9 @@ import { useCurrentAccount } from '@/hooks/useCurrentAccount';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useRubrics } from '@/hooks/useGrading';
 import { useAcademicYears, useSemesters } from '@/hooks/useMasterData';
+import { NARROW_LIST_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { useTeachingClasses } from '@/hooks/useTeaching';
+import { RubricCards } from './_components/RubricCards';
 import {
   buildQsRubricRows,
   courseIdsForTerm,
@@ -40,6 +42,7 @@ import {
 
 export default function QsRubricsPage() {
   const router = useRouter();
+  const isNarrow = useMediaQuery(NARROW_LIST_QUERY);
   const rubrics = useRubrics();
   const teaching = useTeachingClasses();
   const account = useCurrentAccount();
@@ -151,7 +154,7 @@ export default function QsRubricsPage() {
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Rubric theo câu hỏi"
-        description="Rubric QS theo câu - checklist nhiều cách giải. Lọc theo môn, năm học và học kỳ (theo lớp bạn đang dạy)."
+        description="Rubric theo câu hỏi với nhiều cách giải. Lọc theo môn, năm học và học kỳ (theo lớp bạn đang dạy)."
       />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -237,8 +240,8 @@ export default function QsRubricsPage() {
           ) : rows.length === 0 ? (
             <EmptyState
               icon={ListChecks}
-              title="Chưa có rubric QS"
-              description="Tạo rubric theo câu hỏi từ Kho đề hoặc khi soạn checklist theo câu."
+              title="Chưa có rubric theo câu hỏi"
+              description="Tạo rubric theo câu hỏi từ Kho đề hoặc khi soạn thang điểm theo từng bước giải."
               tone="muted"
             />
           ) : visible.length === 0 ? (
@@ -253,6 +256,8 @@ export default function QsRubricsPage() {
                 </Button>
               }
             />
+          ) : isNarrow ? (
+            <RubricCards rows={visible} />
           ) : (
             <div className="overflow-x-auto">
               <Table>

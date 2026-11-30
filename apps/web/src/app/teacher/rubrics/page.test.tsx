@@ -75,10 +75,11 @@ vi.mock('@/hooks/useCurrentAccount', () => ({
   useCurrentAccount: () => ({ name: 'GV Demo', email: 'gv@example.com', role: 'teacher' }),
 }));
 
+import { mockMatchMedia } from '@/test-utils/match-media';
 import QsRubricsPage from './page';
 
 describe('/teacher/rubrics - Rubric theo câu hỏi', () => {
-  it('hiện danh sách QS với môn, số cách giải, người tạo', () => {
+  it('hiện danh sách rubric theo câu hỏi với môn, số cách giải, người tạo và không lộ chữ QS', () => {
     render(<QsRubricsPage />);
     expect(screen.getByRole('heading', { name: 'Rubric theo câu hỏi' })).toBeInTheDocument();
     expect(screen.getByText('01_largest_product')).toBeInTheDocument();
@@ -87,5 +88,22 @@ describe('/teacher/rubrics - Rubric theo câu hỏi', () => {
     expect(screen.getByText('GV Demo')).toBeInTheDocument();
     expect(screen.getByText('HK1 (2026-2027)')).toBeInTheDocument();
     expect(screen.queryByText('Học kỳ 1 năm học 2026 - 2027')).not.toBeInTheDocument();
+    expect(screen.queryByText(/\bQS\b/)).not.toBeInTheDocument();
+  });
+
+  it('dưới 820px chuyển sang danh sách thẻ <ul role="list"> thay cho bảng', () => {
+    const mm = mockMatchMedia(true);
+    try {
+      const { container } = render(<QsRubricsPage />);
+      expect(container.querySelector('table')).toBeNull();
+      expect(screen.getByRole('list')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /01_largest_product/ })).toHaveAttribute(
+        'href',
+        '/teacher/rubrics/r1',
+      );
+      expect(screen.getByText('2 cách giải')).toBeInTheDocument();
+    } finally {
+      mm.restore();
+    }
   });
 });
