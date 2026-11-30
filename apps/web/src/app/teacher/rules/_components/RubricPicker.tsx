@@ -160,7 +160,7 @@ export function RubricPicker({
                 className="h-10 w-full rounded-md border border-input bg-surface px-3 text-body focus:border-primary focus:outline-none"
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex min-w-0 flex-1 items-center gap-1.5 text-small text-muted-foreground sm:flex-initial">
+                <label className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap text-small text-muted-foreground sm:flex-initial">
                   Học kỳ
                   <select
                     aria-label="Lọc theo học kỳ"
