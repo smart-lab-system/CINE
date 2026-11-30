@@ -254,8 +254,9 @@ export class PlaygroundService {
   }
 
   /**
-   * Tạo run từ bài nộp gắn grading_result (zip hoặc file lẻ trên object storage).
-   * Quyền: teacher sở hữu phiên (cùng logic findResultForOwner).
+   * Tạo run từ bài nộp gắn grading_result: luôn tải zip (hoặc file lẻ) rồi extract
+   * vào workspace. Không dùng cây Code Browser - phiên thu một gói zip.
+   * Quyền: teacher sở hữu phiên. Stack do mã môn / ngôn ngữ / cây file.
    */
   async createFromGradingResult(
     accountId: string,
@@ -265,7 +266,6 @@ export class PlaygroundService {
       `SELECT s.storage_key,
               s.student_mssv,
               s.student_name_input,
-              rd.deliverable_type,
               rd.language AS deliverable_language,
               rd.required_filename,
               c.code AS course_code,
@@ -283,13 +283,25 @@ export class PlaygroundService {
     if (row.teacher_id !== accountId) {
       throw new ForbiddenException('Bạn không sở hữu phiên thi của bài này.');
     }
-    if (row.deliverable_type !== 'code_project') {
-      throw new BadRequestException('Chỉ chạy thử được bài code_project.');
-    }
     if (!row.storage_key) {
       throw new BadRequestException('Bài này chưa có file trên kho lưu trữ.');
     }
 
+    return this.materializeFromArchiveObject(accountId, row);
+  }
+
+  /** Tải zip/file gốc từ storage_key rồi bung vào workspace. */
+  private async materializeFromArchiveObject(
+    accountId: string,
+    row: {
+      storage_key: string;
+      student_mssv: string;
+      student_name_input: string | null;
+      deliverable_language: string | null;
+      required_filename: string | null;
+      course_code: string | null;
+    },
+  ): Promise<PlaygroundRunView> {
     let buffer: Buffer;
     try {
       buffer = await this.storage.getObject(row.storage_key);
@@ -371,6 +383,14 @@ export class PlaygroundService {
       return this.toView(runRow);
     }
 
+    return this.finishMaterialize(runRow, workDir, paths);
+  }
+
+  private async finishMaterialize(
+    runRow: PlaygroundRunEntity,
+    workDir: string,
+    paths: string[],
+  ): Promise<PlaygroundRunView> {
     const normalized = stripSingleRootDir(paths);
     if (normalized.stripped && normalized.paths !== paths) {
       await remapWorkDirStripRoot(workDir, normalized.rootPrefix!);
@@ -382,7 +402,6 @@ export class PlaygroundService {
       await this.runs.save(runRow);
       return this.toView(runRow);
     }
-
     return this.applyScan(runRow, workDir, [...new Set(finalPaths)]);
   }
 

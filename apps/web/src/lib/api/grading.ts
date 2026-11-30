@@ -221,7 +221,14 @@ export interface GradingResult {
   /** Loại yêu cầu nộp của bài. Server LUÔN trả nó; tuỳ chọn chỉ để không phá fixture cũ. */
   deliverableType?: 'document' | 'code_project' | 'image' | null;
   /** Ngôn ngữ đã khai. `code_project` + `pipeline: 'one_shot'` = chấm bằng đọc mã, không chạy. */
-  deliverableLanguage?: 'python' | 'cpp' | 'java' | 'node' | null;
+  deliverableLanguage?:
+    | 'python'
+    | 'cpp'
+    | 'java'
+    | 'node'
+    | 'javascript'
+    | 'typescript'
+    | null;
   /** Tóm tắt bảng lỗi (G1 §2). `null`/thiếu = không có bảng lỗi để tóm tắt - KHÔNG phải "không lỗi nào". */
   triage?: ResultTriage | null;
 }

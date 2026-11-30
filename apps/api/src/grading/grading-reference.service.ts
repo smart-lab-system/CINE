@@ -331,6 +331,39 @@ export class GradingReferenceService {
   }
 
   /**
+   * Object dùng để so JPlag vs đáp án mẫu: ưu tiên `model_answer_source_key`
+   * (file .cpp/.py), thiếu thì fallback gói `model_answer_storage_key` (.zip /
+   * file mã). PDF thuần không dùng được cho JPlag.
+   */
+  async getAnswerCompareObject(
+    sessionId: string,
+  ): Promise<{ key: string; filename: string; bytes: Buffer } | null> {
+    const ref = await this.references.findOne({ where: { examSessionId: sessionId } });
+    if (!ref) return null;
+
+    if (ref.modelAnswerSourceKey) {
+      const bytes = await this.storage.getObject(ref.modelAnswerSourceKey);
+      return {
+        key: ref.modelAnswerSourceKey,
+        filename: ref.modelAnswerSourceKey.split('/').pop() ?? 'model',
+        bytes,
+      };
+    }
+
+    if (!ref.modelAnswerStorageKey) return null;
+
+    const filename =
+      ref.modelAnswerFilename?.trim() ||
+      ref.modelAnswerStorageKey.split('/').pop() ||
+      'model';
+    const kind = ref.modelAnswerPackageKind ?? packageKindFromFilename(filename);
+    if (kind === 'file' && isPdfFilename(filename)) return null;
+
+    const bytes = await this.storage.getObject(ref.modelAnswerStorageKey);
+    return { key: ref.modelAnswerStorageKey, filename, bytes };
+  }
+
+  /**
    * Phiên đã có đáp án mẫu chưa, và ai đưa nó (G2b-R Task 3). Chỉ để lượt sinh thước biết nó có được ghi đè không: đáp án
    * của giảng viên thì không (spec §3 luật 6). Đáp án có mà không rõ nguồn (dòng cũ trước khi có cột nguồn gốc) được coi
    * là của giảng viên — thà chặn nhầm một lượt sinh còn hơn ghi đè một đáp án người đã viết.

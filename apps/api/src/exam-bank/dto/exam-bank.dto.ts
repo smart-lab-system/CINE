@@ -44,7 +44,7 @@ export class CreateCourseExamDto {
   @IsIn([...COURSE_EXAM_TYPES])
   examType!: (typeof COURSE_EXAM_TYPES)[number];
 
-  /** Playground language / project stack — bắt buộc. */
+  /** Ngôn ngữ / stack đề (playground + javascript/typescript) - bắt buộc. */
   @IsIn([...COURSE_EXAM_LANGUAGES])
   language!: (typeof COURSE_EXAM_LANGUAGES)[number];
 

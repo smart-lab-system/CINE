@@ -100,14 +100,24 @@ describe('RequiredFilenamesInput - deliverableType/language', () => {
     expect(screen.queryByLabelText(/loại mã nguồn/i)).not.toBeInTheDocument();
   });
 
-  it('có Python, C++, C, Java, Jupyter và JSON', () => {
+  it('có Python, C++, C, Java, JavaScript, TypeScript, Jupyter và JSON', () => {
     render(<Harness />);
     fireEvent.change(screen.getByLabelText(/loại bài nộp/i), {
       target: { value: 'code_project' },
     });
     const options = screen.getByLabelText(/loại mã nguồn/i).querySelectorAll('option');
     const values = Array.from(options).map((o) => (o as HTMLOptionElement).value);
-    expect(values).toEqual(['', 'python', 'cpp', 'c', 'java', 'ipynb', 'json']);
+    expect(values).toEqual([
+      '',
+      'python',
+      'cpp',
+      'c',
+      'java',
+      'javascript',
+      'typescript',
+      'ipynb',
+      'json',
+    ]);
   });
 
   it('chọn loại mã nguồn không đổi đuôi gói .zip', () => {

@@ -247,9 +247,7 @@ export default function GradingDetailPage({
               size="sm"
             />
           )}
-          {result.deliverableType === 'code_project' ? (
-            <PlaygroundFromSubmissionButton resultId={result.id} sessionId={sessionId || undefined} />
-          ) : null}
+          <PlaygroundFromSubmissionButton resultId={result.id} sessionId={sessionId || undefined} />
           <Button asChild variant="outline" size="sm">
             <Link
               href={

@@ -245,7 +245,7 @@ describe('replaceRequiredDeliverablesSchema - deliverableType/language', () => {
     expect(r.success).toBe(true);
   });
 
-  it('TỪ CHỐI ngôn ngữ ngoài python/cpp/java - node không có trong form', () => {
+  it('TỪ CHỐI ngôn ngữ ngoài form - node không có trong form (dùng javascript)', () => {
     const r = replaceRequiredDeliverablesSchema.safeParse(
       baseValues([{ value: 'bai1.zip', deliverableType: 'code_project', language: 'node' }]),
     );
@@ -259,6 +259,23 @@ describe('replaceRequiredDeliverablesSchema - deliverableType/language', () => {
       ]),
     );
     expect(r.success).toBe(true);
+  });
+
+  it('nhận javascript / typescript trên gói zip', () => {
+    expect(
+      replaceRequiredDeliverablesSchema.safeParse(
+        baseValues([
+          { value: 'BaiThi.zip', deliverableType: 'code_project', language: 'javascript' },
+        ]),
+      ).success,
+    ).toBe(true);
+    expect(
+      replaceRequiredDeliverablesSchema.safeParse(
+        baseValues([
+          { value: 'BaiThi.zip', deliverableType: 'code_project', language: 'typescript' },
+        ]),
+      ).success,
+    ).toBe(true);
   });
 });
 

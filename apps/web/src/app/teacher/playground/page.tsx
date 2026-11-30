@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   createPlaygroundRun,
+  createPlaygroundRunFromGradingResult,
   createSampleExpressRun,
   createSampleSpringBootRun,
   createSampleStaticRun,
@@ -59,6 +60,7 @@ function TeacherPlaygroundPageInner() {
   const runIdParam = searchParams.get('runId');
   const resultIdParam = searchParams.get('resultId');
   const sessionIdParam = searchParams.get('sessionId');
+  const fromGrading = searchParams.get('fromGrading') === '1';
 
   const [language, setLanguage] = useState<PlaygroundLanguage>('static');
   const [source, setSource] = useState('');
@@ -66,6 +68,7 @@ function TeacherPlaygroundPageInner() {
   const [run, setRun] = useState<PlaygroundRun | null>(null);
   const [entryChoice, setEntryChoice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadedRunId, setLoadedRunId] = useState<string | null>(null);
 
@@ -82,27 +85,85 @@ function TeacherPlaygroundPageInner() {
         : `/teacher/grading/${resultIdParam}`
       : null;
 
+  const applyAndMaybeExecute = async (existing: PlaygroundRun) => {
+    setLanguage(existing.language);
+    setSource(SAMPLES[existing.language] ?? '');
+    setFiles(null);
+    setLoadedRunId(existing.id);
+
+    if (existing.status === 'created') {
+      setPhase('Đang xếp hàng chạy (Docker / npm build)…');
+      const started = await executePlaygroundRun(existing.id);
+      setRun(started);
+      setPhase(null);
+      return;
+    }
+    if (existing.status === 'needs_entry') {
+      const entry = existing.candidates?.[0] ?? '';
+      setEntryChoice(entry);
+      if (entry) {
+        setPhase('Đang xếp hàng chạy (Docker / npm build)…');
+        const started = await executePlaygroundRun(existing.id, entry);
+        setRun(started);
+        setPhase(null);
+        return;
+      }
+    }
+    setRun(existing);
+    setPhase(null);
+  };
+
+  // Từ bài chấm: mở tab trước, rồi mới tạo run + execute trên trang này.
+  // Không dùng state "đã boot" trước await - React Strict Mode unmount sẽ huỷ
+  // request rồi chặn lần mount sau → treo mãi ở phase nạp zip.
+  useEffect(() => {
+    if (!fromGrading || !resultIdParam || runIdParam) return;
+    let cancelled = false;
+    const boot = async () => {
+      setBusy(true);
+      setError(null);
+      setPhase('Đang tải zip bài nộp và giải nén vào workspace…');
+      try {
+        const created = await createPlaygroundRunFromGradingResult(resultIdParam);
+        if (cancelled) return;
+        await applyAndMaybeExecute(created);
+        if (cancelled) return;
+        const qs = new URLSearchParams({ runId: created.id, resultId: resultIdParam });
+        if (sessionIdParam) qs.set('sessionId', sessionIdParam);
+        window.history.replaceState(null, '', `/teacher/playground?${qs.toString()}`);
+      } catch (e) {
+        if (!cancelled) {
+          setError(e instanceof Error ? e.message : String(e));
+          setPhase(null);
+        }
+      } finally {
+        if (!cancelled) setBusy(false);
+      }
+    };
+    void boot();
+    return () => {
+      cancelled = true;
+    };
+  }, [fromGrading, resultIdParam, runIdParam, sessionIdParam]);
+
   useEffect(() => {
     if (!runIdParam || loadedRunId === runIdParam) return;
     let cancelled = false;
     const load = async () => {
       setBusy(true);
       setError(null);
+      setPhase('Đang tải lượt chạy…');
       try {
         const existing = await getPlaygroundRun(runIdParam);
         if (cancelled) return;
-        setLanguage(existing.language);
-        setSource(SAMPLES[existing.language] ?? '');
-        setFiles(null);
-        setRun(existing);
-        setLoadedRunId(runIdParam);
-        if (existing.status === 'needs_entry') {
-          setEntryChoice(existing.candidates?.[0] ?? '');
-        }
+        await applyAndMaybeExecute(existing);
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
       } finally {
-        if (!cancelled) setBusy(false);
+        if (!cancelled) {
+          setBusy(false);
+          setPhase(null);
+        }
       }
     };
     void load();
@@ -121,7 +182,10 @@ function TeacherPlaygroundPageInner() {
 
   useEffect(() => {
     if (!run) return;
-    if (isDone(run.status) || run.status === 'needs_entry' || run.status === 'created') return;
+    if (isDone(run.status) || run.status === 'needs_entry' || run.status === 'created') {
+      if (isDone(run.status)) setPhase(null);
+      return;
+    }
 
     const previewLive =
       run.status === 'running' &&
@@ -130,6 +194,17 @@ function TeacherPlaygroundPageInner() {
         run.language === 'vite-react' ||
         run.language === 'express') &&
       !!run.previewUrl;
+
+    if (!previewLive) {
+      setPhase(
+        run.language === 'vite-react' || run.language === 'spring-boot' || run.language === 'express'
+          ? 'Đang docker build (npm/Maven) - container chỉ hiện sau khi build xong…'
+          : 'Đang chạy…',
+      );
+    } else {
+      setPhase(null);
+    }
+
     // Đang chờ build: poll nhanh. Đã có preview: poll chậm để nhận hết hạn / dừng.
     const intervalMs = previewLive ? 10_000 : 800;
 
@@ -405,12 +480,16 @@ function TeacherPlaygroundPageInner() {
             </div>
           ) : null}
 
+          {phase ? <p className="text-sm text-muted-foreground">{phase}</p> : null}
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
           {run ? (
             <p className="text-xs text-muted-foreground">
               status={run.status}
               {run.entryPath ? ` · entry=${run.entryPath}` : ''}
               {run.expiresAt ? ` · hết hạn ${run.expiresAt}` : ''}
+              {run.status === 'queued' || (run.status === 'running' && !run.previewUrl)
+                ? ' · Vite/Spring: docker build trước, container chỉ xuất hiện sau khi build xong'
+                : ''}
             </p>
           ) : null}
         </section>

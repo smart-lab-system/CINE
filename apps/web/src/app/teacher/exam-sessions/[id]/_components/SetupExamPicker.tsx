@@ -26,6 +26,7 @@ import {
   fetchCourseExamDocx,
   type CourseExamSummary,
 } from '@/lib/api/exam-bank';
+import { applyExamLanguageFromBank } from '@/lib/api/exam-session';
 import {
   BankPickerFiltersBar,
   EMPTY_BANK_FILTERS,
@@ -87,6 +88,8 @@ export function SetupExamPicker({
         type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       });
       await upload.mutateAsync(file);
+      // DOCX chỉ là tài liệu - chép language đề kho sang exam_problem (JPlag).
+      await applyExamLanguageFromBank(sessionId, exam.language);
       toast.success(`Đã gắn đề "${exam.title}" vào phiên.`);
       closeAll();
     } catch (error) {

@@ -12,7 +12,7 @@ import {
   type Session,
 } from '@/lib/auth-cookies';
 
-const PUBLIC_PATHS = ['/login'];
+const PUBLIC_PATHS = ['/login', '/pg'];
 
 const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 

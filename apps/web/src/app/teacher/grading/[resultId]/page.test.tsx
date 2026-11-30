@@ -7,6 +7,11 @@ import type { GradingResult, Rubric, SubmissionText } from '@/lib/api/grading';
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams('sessionId=e1'),
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
+vi.mock('../_components/PlaygroundFromSubmissionButton', () => ({
+  PlaygroundFromSubmissionButton: () => <button type="button">Chạy thử</button>,
 }));
 
 const submitMock = vi.fn();

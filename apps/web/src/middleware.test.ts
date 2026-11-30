@@ -10,6 +10,12 @@ describe('isProtectedPath', () => {
   it('does not protect the login route', () => {
     expect(isProtectedPath('/login')).toBe(false);
   });
+
+  it('does not protect playground preview /pg', () => {
+    expect(isProtectedPath('/pg')).toBe(false);
+    expect(isProtectedPath('/pg/22691861-nguyen-gia-bao-19')).toBe(false);
+    expect(isProtectedPath('/pg/22691861-nguyen-gia-bao-19/assets/x.js')).toBe(false);
+  });
 });
 
 function makeRequest(pathname: string, accessToken?: string, refreshToken?: string) {
