@@ -109,7 +109,7 @@ export default function QsRubricDetailPage() {
         </Button>
         <PageHeader
           title={rubric.name}
-          description="Chi tiết rubric theo câu hỏi - thông tin và checklist cách giải."
+          description="Chi tiết rubric theo câu hỏi — thông tin chung và cấu trúc cách giải."
         />
       </div>
 
@@ -154,13 +154,14 @@ export default function QsRubricDetailPage() {
         </dl>
       </section>
 
-      <section aria-label="Cấu trúc QS" className="flex flex-col gap-3">
+      <section aria-label="Cấu trúc cách giải" className="flex flex-col gap-3">
         <h2 className="text-small font-semibold text-foreground">
-          Cấu trúc QS ({approachCount} cách giải)
+          Cấu trúc cách giải ({approachCount} cách giải)
         </h2>
         <Alert>
           <AlertDescription>
-            Rubric QS chấm theo checklist <b>cách giải → bước</b> (AI chọn một cách giải).
+            Rubric theo câu hỏi chấm theo từng <b>cách giải → bước</b> (AI chọn cách giải phù hợp
+            nhất với bài làm).
           </AlertDescription>
         </Alert>
         <QsStructurePanels approaches={approaches} />
