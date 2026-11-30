@@ -81,4 +81,26 @@ describe('SubmissionSessionCards', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ lưu trữ' }));
     expect(onArchive).toHaveBeenCalledWith('abc', false);
   });
+
+  it('hiển thị nhãn Không gắn lớp và đếm số phiên cần chú ý khi có lỗi thu bài', () => {
+    render(
+      <SubmissionSessionCards
+        groups={groupByClass([
+          make({
+            id: 'unassigned',
+            classId: '',
+            className: null,
+            fullySubmittedCount: 20,
+            attendedNoSubmissionCount: 2,
+          }),
+        ], NOW)}
+        now={NOW}
+        onArchive={onArchive}
+        onCloseAttention={onClose}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Không gắn lớp' })).toBeInTheDocument();
+    expect(screen.getByText(/1 cần chú ý/)).toBeInTheDocument();
+  });
 });

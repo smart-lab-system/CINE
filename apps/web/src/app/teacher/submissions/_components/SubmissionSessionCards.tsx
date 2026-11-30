@@ -15,7 +15,7 @@ interface SubmissionSessionCardsProps {
 }
 
 const ACTION_CLASS =
-  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-small font-medium text-foreground transition-colors hover:bg-surface-2';
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-small font-medium text-foreground transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 
 /**
  * Danh sách thẻ bài thu nhóm theo lớp cho viewport hẹp (< 820px), giữ đủ

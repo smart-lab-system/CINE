@@ -13,7 +13,7 @@ import type { ExamSessionListItem } from '@/lib/api/exam-session';
 import { examSessionRowHref } from './session-row-href';
 import { formatSectionAndNominalClass } from '../[id]/_components/section-class-label';
 
-function formatDateTime(iso: string): string {
+export function formatSessionDateTime(iso: string): string {
   return new Date(iso).toLocaleString('vi-VN', {
     day: '2-digit',
     month: '2-digit',
@@ -83,7 +83,7 @@ export function ExamSessionCards({ sessions, statusNow, onCopyCode }: ExamSessio
                 />
               </button>
               <span>{EXAM_TYPE_LABELS[session.examType] ?? session.examType}</span>
-              <span className="tabular-nums">{formatDateTime(session.startTime)}</span>
+              <span className="tabular-nums">{formatSessionDateTime(session.startTime)}</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">

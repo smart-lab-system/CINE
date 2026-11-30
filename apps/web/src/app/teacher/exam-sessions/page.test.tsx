@@ -524,11 +524,18 @@ describe('ExamSessionsListPage - chế độ xem lịch', () => {
     }
   });
 
-  it('có nút Bộ lọc có aria-expanded để mở/đóng nhóm bộ lọc phụ trên màn hẹp', () => {
+  it('có nút Bộ lọc có aria-expanded, aria-controls và hiển thị số bộ lọc phụ đang bật', () => {
     render(<ExamSessionsListPage />);
     const toggle = screen.getByRole('button', { name: /^Bộ lọc/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAttribute('aria-controls', 'exam-sessions-extra-filters');
+    expect(toggle).toHaveTextContent('Bộ lọc');
+
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Lọc theo trạng thái' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Đang thi' }));
+    expect(toggle).toHaveTextContent('Bộ lọc (1)');
   });
 });

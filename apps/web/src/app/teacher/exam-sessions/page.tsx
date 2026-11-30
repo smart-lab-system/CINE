@@ -19,7 +19,7 @@ import {
 import { useExamSessions, useExamSessionsInRange } from '@/hooks/useExamSession';
 import { useSessionViewMode } from '@/hooks/useSessionViewMode';
 import { NARROW_LIST_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
-import { ExamSessionCards } from './_components/ExamSessionCards';
+import { ExamSessionCards, formatSessionDateTime } from './_components/ExamSessionCards';
 import { SessionCalendar } from './_components/session-calendar';
 import { examSessionRowHref } from './_components/session-row-href';
 import { addDays, shortDate, startOfWeek, weekRange } from '@/lib/exam-calendar';
@@ -85,16 +85,6 @@ async function copySessionCode(code: string) {
 }
 
 const PAGE_SIZE = 20;
-
-function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 /**
  * Lọc theo học kỳ, mặc định là kỳ hợp lý nhất hôm nay (tính từ ngày, xem
@@ -312,13 +302,14 @@ export default function ExamSessionsListPage() {
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
             placeholder="Tìm theo tên hoặc mã phiên thi..."
-            className="flex-1 sm:max-w-xs"
+            className="flex-1 sm:order-3 sm:max-w-xs"
             aria-label="Tìm kiếm phiên thi"
           />
           <Button
             type="button"
             variant="outline"
             aria-expanded={filtersOpen}
+            aria-controls="exam-sessions-extra-filters"
             onClick={() => setFiltersOpen((v) => !v)}
             className="min-h-10 shrink-0 sm:hidden"
           >
@@ -326,17 +317,22 @@ export default function ExamSessionsListPage() {
             Bộ lọc{activeExtraFilterCount > 0 ? ` (${activeExtraFilterCount})` : ''}
           </Button>
         </div>
-        <div className={cn(filtersOpen ? 'flex flex-col gap-3 sm:contents' : 'hidden sm:contents')}>
-          <SemesterFilter
-            value={semesterFilter.semesterName}
-            onChange={handleSemesterChange}
-            semesters={semesterChoices}
-          />
+        <div
+          id="exam-sessions-extra-filters"
+          className={cn(filtersOpen ? 'flex flex-col gap-3 sm:contents' : 'hidden sm:contents')}
+        >
+          <div className="sm:order-1">
+            <SemesterFilter
+              value={semesterFilter.semesterName}
+              onChange={handleSemesterChange}
+              semesters={semesterChoices}
+            />
+          </div>
           {/* Chỉ một lớp thì ô này là nhiễu - cùng luật với Phòng và Loại
               kỳ thi ở màn Bài thu. Học kỳ thì cố ý KHÔNG theo luật đó. */}
           {classChoices.length > 1 && (
             <Select value={classId} onValueChange={handleClassChange}>
-              <SelectTrigger className="sm:w-56" aria-label="Lọc theo lớp">
+              <SelectTrigger className="sm:order-2 sm:w-56" aria-label="Lọc theo lớp">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -350,7 +346,7 @@ export default function ExamSessionsListPage() {
             </Select>
           )}
           <Select value={status} onValueChange={handleStatusChange}>
-            <SelectTrigger className="sm:w-56" aria-label="Lọc theo trạng thái">
+            <SelectTrigger className="sm:order-4 sm:w-56" aria-label="Lọc theo trạng thái">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -363,7 +359,7 @@ export default function ExamSessionsListPage() {
             </SelectContent>
           </Select>
           <Select value={examType} onValueChange={handleExamTypeChange}>
-            <SelectTrigger className="sm:w-40" aria-label="Lọc theo loại kỳ thi">
+            <SelectTrigger className="sm:order-5 sm:w-40" aria-label="Lọc theo loại kỳ thi">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -562,7 +558,7 @@ export default function ExamSessionsListPage() {
                             {EXAM_TYPE_LABELS[session.examType] ?? session.examType}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-muted-foreground">
-                            {formatDateTime(session.startTime)}
+                            {formatSessionDateTime(session.startTime)}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-center">
                             <Badge variant={displayStatus.variant} className={EXAM_SESSION_STATUS_BADGE_CLASS}>
