@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { mockMatchMedia } from '@/test-utils/match-media';
 import type { SessionOverviewItem } from '@/lib/api/submissions';
 import { groupByClass } from '@/lib/submission-attention';
 import { SessionTable } from './SessionTable';
@@ -134,5 +135,18 @@ describe('SessionTable - thao tác', () => {
     renderTable([make({ id: 'abc', archivedAt: '2026-09-01T00:00:00.000Z' })]);
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ lưu trữ' }));
     expect(onArchive).toHaveBeenCalledWith('abc', false);
+  });
+
+  it('dưới 820px chuyển sang danh sách thẻ <ul role="list"> và bỏ <table>', () => {
+    const mm = mockMatchMedia(true);
+    try {
+      const { container } = renderTable([make({ id: 'abc' })]);
+      expect(container.querySelector('table')).toBeNull();
+      expect(screen.getByRole('list')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Xem chi tiết phiên' })).toHaveAttribute('href', '/teacher/submissions/abc');
+      expect(screen.getByRole('button', { name: 'Khép phiên' })).toBeInTheDocument();
+    } finally {
+      mm.restore();
+    }
   });
 });
