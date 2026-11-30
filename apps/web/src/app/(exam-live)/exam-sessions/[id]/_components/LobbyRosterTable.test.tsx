@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import type { ComponentProps } from 'react';
+import { mockMatchMedia } from '@/test-utils/match-media';
 import type { AttendanceStudent } from '@/lib/api/attendance';
 import type { LobbyRosterRow } from '@/lib/lobby-roster';
 import { LobbyRosterTable } from './LobbyRosterTable';
@@ -198,5 +199,84 @@ describe('LobbyRosterTable - search', () => {
     expect(screen.getByText('Nguyễn Văn A')).toBeInTheDocument();
     expect(screen.queryByText('Trần Thị B')).not.toBeInTheDocument();
     expect(screen.queryByText('Nguyễn C')).not.toBeInTheDocument();
+  });
+});
+
+describe('LobbyRosterTable - thẻ dưới 820px và tiêu đề cột sạch', () => {
+  it('hiển thị nhãn sạch thay cho mẫu thô {MSSV}_*.ZIP trên tiêu đề cột desktop', () => {
+    renderTable(
+      [row({ studentMssv: 'SV01', fullName: 'Nguyễn Văn A', roomStatus: 'present' })],
+      {
+        deliverables: [
+          { id: 'd1', requiredFilename: '{MSSV}_*.ZIP' },
+          { id: 'd2', requiredFilename: '{MSSV}_ERD.PNG' },
+        ],
+      },
+    );
+
+    expect(screen.getByRole('columnheader', { name: 'File nộp (ZIP)' })).toHaveAttribute(
+      'title',
+      '{MSSV}_*.ZIP',
+    );
+    expect(screen.getByRole('columnheader', { name: 'ERD (PNG)' })).toHaveAttribute(
+      'title',
+      '{MSSV}_ERD.PNG',
+    );
+  });
+
+  it('dưới 820px chuyển sang danh sách thẻ <ul role="list">, mở được dialog bài nộp và gỡ SV thêm tay', () => {
+    const mm = mockMatchMedia(true);
+    const onRemoveManual = vi.fn();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      const { container } = render(
+        <LobbyRosterTable
+          rows={[
+            row({
+              studentMssv: 'SV01',
+              fullName: 'Nguyễn Văn A',
+              roomStatus: 'present',
+              rosterSource: 'manual',
+              byDeliverable: {
+                d1: {
+                  state: 'collected',
+                  downloadUrl: 'https://storage.example/sv01.zip',
+                  filename: 'SV01_bai.zip',
+                },
+              },
+            }),
+          ]}
+          deliverables={[{ id: 'd1', requiredFilename: '{MSSV}_*.ZIP' }]}
+          startTime={START_TIME}
+          filter="all"
+          onFilterChange={() => {}}
+          canConfirm
+          confirming={false}
+          confirmError={null}
+          onConfirm={() => {}}
+          confirmedAt={null}
+          confirmedCount={null}
+          noClass={false}
+          discrepancy={null}
+          canRemoveManual
+          onRemoveManual={onRemoveManual}
+        />,
+      );
+
+      expect(container.querySelector('table')).toBeNull();
+      expect(screen.getByRole('list')).toBeInTheDocument();
+      expect(screen.getByText('File nộp (ZIP)')).toBeInTheDocument();
+      expect(screen.getByText('Thêm tay')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Xem bài nộp' }));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Gỡ SV01 khỏi danh sách dự thi' }));
+      expect(onRemoveManual).toHaveBeenCalledWith('SV01');
+    } finally {
+      confirmSpy.mockRestore();
+      mm.restore();
+    }
   });
 });
