@@ -1,0 +1,302 @@
+import { describe, expect, it } from 'vitest';
+import type { SessionOverviewItem } from '@/lib/api/submissions';
+import {
+  buildPriorityItems,
+  computeDashboardMetrics,
+  computeSemesterHealth,
+  selectLiveBannerSessions,
+  selectRecentSessions,
+} from './dashboard-triage';
+
+function makeSession(overrides: Partial<SessionOverviewItem> = {}): SessionOverviewItem {
+  return {
+    id: 'ses-1',
+    name: 'Thực hành Cấu trúc dữ liệu',
+    code: 'CTDL-01',
+    courseName: 'Cấu trúc dữ liệu và Giải thuật',
+    classId: 'cls-1',
+    className: 'DHKHMT19A',
+    roomName: 'H3.01',
+    examType: 'GK',
+    startTime: '2026-11-30T09:00:00.000Z',
+    endTime: '2026-11-30T11:00:00.000Z',
+    status: 'completed',
+    rubricId: 'rub-1',
+    rubricVersion: 1,
+    requiredDeliverableCount: 1,
+    expectedCount: 40,
+    rosterKnown: true,
+    fullySubmittedCount: 40,
+    partialCount: 0,
+    attendedNoSubmissionCount: 0,
+    neverAttendedCount: 0,
+    satElsewhereCount: 0,
+    matchedStudents: null,
+    invalidFileCount: 0,
+    archiveIssueCount: 0,
+    semesterName: 'HK1 2026-2027',
+    archivedAt: null,
+    attentionClosedAt: null,
+    ...overrides,
+  };
+}
+
+describe('selectLiveBannerSessions', () => {
+  const now = Date.parse('2026-11-30T09:00:00.000Z');
+
+  it('returns empty array when no sessions are collecting, active, or starting within 60 minutes', () => {
+    const sessions = [
+      makeSession({ id: 'c1', status: 'completed' }),
+      makeSession({
+        id: 's-far',
+        status: 'scheduled',
+        startTime: '2026-11-30T10:05:00.000Z', // 65m away
+      }),
+      makeSession({
+        id: 's-past',
+        status: 'scheduled',
+        startTime: '2026-11-30T08:50:00.000Z', // already past
+      }),
+    ];
+
+    expect(selectLiveBannerSessions(sessions, now)).toEqual([]);
+  });
+
+  it('orders collecting > active > starting_soon and applies stage tie-breakers', () => {
+    const sessions = [
+      makeSession({
+        id: 'soon-later',
+        code: 'SOON-2',
+        status: 'scheduled',
+        startTime: '2026-11-30T09:45:00.000Z',
+      }),
+      makeSession({
+        id: 'soon-earlier',
+        code: 'SOON-1',
+        status: 'scheduled',
+        startTime: '2026-11-30T09:15:00.000Z',
+      }),
+      makeSession({
+        id: 'active-later',
+        code: 'ACT-2',
+        status: 'active',
+        startTime: '2026-11-30T08:30:00.000Z',
+      }),
+      makeSession({
+        id: 'active-earlier',
+        code: 'ACT-1',
+        status: 'active',
+        startTime: '2026-11-30T08:00:00.000Z',
+      }),
+      makeSession({
+        id: 'col-low-late',
+        code: 'COL-3',
+        status: 'collecting',
+        attendedNoSubmissionCount: 1,
+        endTime: '2026-11-30T09:20:00.000Z',
+      }),
+      makeSession({
+        id: 'col-low-early',
+        code: 'COL-2',
+        status: 'collecting',
+        invalidFileCount: 1,
+        endTime: '2026-11-30T09:05:00.000Z',
+      }),
+      makeSession({
+        id: 'col-high',
+        code: 'COL-1',
+        status: 'collecting',
+        attendedNoSubmissionCount: 2,
+        invalidFileCount: 1,
+        archiveIssueCount: 1,
+        endTime: '2026-11-30T09:30:00.000Z',
+      }),
+    ];
+
+    const result = selectLiveBannerSessions(sessions, now);
+    expect(result.map((item) => item.session.id)).toEqual([
+      'col-high',
+      'col-low-early',
+      'col-low-late',
+      'active-earlier',
+      'active-later',
+      'soon-earlier',
+      'soon-later',
+    ]);
+    expect(result[0].stage).toBe('collecting');
+    expect(result[0].totalIssues).toBe(4);
+    expect(result[5].stage).toBe('starting_soon');
+    expect(result[5].minutesUntilStart).toBe(15);
+  });
+});
+
+describe('buildPriorityItems', () => {
+  it('classifies issues, missing rubric, and ready to grade with exact routes and ignores closed/archived issues', () => {
+    const sessions = [
+      makeSession({
+        id: 's-issue',
+        code: 'ISS-1',
+        status: 'collecting',
+        attendedNoSubmissionCount: 2,
+        archiveIssueCount: 1,
+        rubricId: 'rub-1',
+      }),
+      makeSession({
+        id: 's-closed',
+        code: 'CLS-1',
+        status: 'completed',
+        invalidFileCount: 2,
+        attentionClosedAt: '2026-11-30T12:00:00.000Z',
+        rubricId: 'rub-2',
+      }),
+      makeSession({
+        id: 's-no-rubric',
+        code: 'NR-1',
+        status: 'scheduled',
+        rubricId: null,
+      }),
+      makeSession({
+        id: 's-ready',
+        code: 'RDY-1',
+        status: 'completed',
+        rubricId: 'rub-3',
+      }),
+    ];
+
+    const items = buildPriorityItems(sessions);
+
+    expect(items.find((i) => i.id === 'issues:s-issue')).toMatchObject({
+      category: 'issues',
+      href: '/teacher/submissions/s-issue',
+      issueCount: 3,
+    });
+    expect(items.find((i) => i.id === 'issues:s-closed')).toBeUndefined();
+    expect(items.find((i) => i.id === 'missing_rubric:s-no-rubric')).toMatchObject({
+      category: 'missing_rubric',
+      href: '/teacher/exam-sessions/s-no-rubric',
+    });
+    expect(items.find((i) => i.id === 'ready_to_grade:s-ready')).toMatchObject({
+      category: 'ready_to_grade',
+      href: '/teacher/grading?sessionId=s-ready',
+    });
+  });
+});
+
+describe('computeDashboardMetrics & computeSemesterHealth', () => {
+  it('computes completeness rate only across opened sessions and summarizes semester health', () => {
+    const sessions = [
+      makeSession({
+        id: 's1',
+        status: 'completed',
+        fullySubmittedCount: 36,
+        expectedCount: 40,
+        rubricId: 'rub-1',
+      }),
+      makeSession({
+        id: 's2',
+        status: 'active',
+        fullySubmittedCount: 14,
+        expectedCount: 20,
+        rubricId: null,
+        invalidFileCount: 1,
+      }),
+      makeSession({
+        id: 's3',
+        status: 'scheduled',
+        fullySubmittedCount: 0,
+        expectedCount: 50,
+        rubricId: 'rub-2',
+      }),
+      makeSession({
+        id: 's4',
+        status: 'draft',
+        fullySubmittedCount: 0,
+        expectedCount: 0,
+        rubricId: null,
+      }),
+    ];
+
+    const metrics = computeDashboardMetrics(sessions);
+    expect(metrics.totalSessions).toBe(4);
+    expect(metrics.scheduledCount).toBe(1);
+    expect(metrics.issueSessionCount).toBe(1);
+    expect(metrics.missingRubricCount).toBe(1);
+    expect(metrics.attentionCount).toBe(2);
+    expect(metrics.fullySubmittedTotal).toBe(50);
+    expect(metrics.expectedTotal).toBe(60);
+    expect(metrics.completenessRate).toBe(83);
+    expect(metrics.readyToGradeCount).toBe(1);
+
+    const health = computeSemesterHealth(sessions);
+    expect(health.total).toBe(4);
+    expect(health.segments.map((s) => [s.key, s.count, s.percentage])).toEqual([
+      ['live', 1, 25],
+      ['scheduled', 1, 25],
+      ['completed', 1, 25],
+      ['other', 1, 25],
+    ]);
+  });
+
+  it('excludes archivedAt sessions from computeDashboardMetrics, computeSemesterHealth, and selectRecentSessions', () => {
+    const sessions = [
+      makeSession({
+        id: 'active-1',
+        code: 'ACT-1',
+        status: 'completed',
+        fullySubmittedCount: 30,
+        expectedCount: 40,
+        startTime: '2026-11-29T09:00:00.000Z',
+        archivedAt: null,
+      }),
+      makeSession({
+        id: 'active-2',
+        code: 'ACT-2',
+        status: 'scheduled',
+        fullySubmittedCount: 0,
+        expectedCount: 50,
+        startTime: '2026-11-30T09:00:00.000Z',
+        archivedAt: null,
+      }),
+      makeSession({
+        id: 'archived-1',
+        code: 'ARC-1',
+        status: 'completed',
+        fullySubmittedCount: 40,
+        expectedCount: 40,
+        invalidFileCount: 3,
+        rubricId: null,
+        startTime: '2026-12-01T09:00:00.000Z',
+        archivedAt: '2026-11-30T15:00:00.000Z',
+      }),
+      makeSession({
+        id: 'archived-2',
+        code: 'ARC-2',
+        status: 'scheduled',
+        startTime: '2026-12-02T09:00:00.000Z',
+        archivedAt: '2026-11-30T16:00:00.000Z',
+      }),
+    ];
+
+    const metrics = computeDashboardMetrics(sessions);
+    expect(metrics.totalSessions).toBe(2);
+    expect(metrics.scheduledCount).toBe(1);
+    expect(metrics.issueSessionCount).toBe(0);
+    expect(metrics.missingRubricCount).toBe(0);
+    expect(metrics.fullySubmittedTotal).toBe(30);
+    expect(metrics.expectedTotal).toBe(40);
+    expect(metrics.completenessRate).toBe(75);
+    expect(metrics.readyToGradeCount).toBe(1);
+
+    const health = computeSemesterHealth(sessions);
+    expect(health.total).toBe(2);
+    expect(health.segments.map((s) => [s.key, s.count, s.percentage])).toEqual([
+      ['live', 0, 0],
+      ['scheduled', 1, 50],
+      ['completed', 1, 50],
+      ['other', 0, 0],
+    ]);
+
+    const recent = selectRecentSessions(sessions, 3);
+    expect(recent.map((s) => s.id)).toEqual(['active-2', 'active-1']);
+  });
+});
