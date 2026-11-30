@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import LoginPage from './page';
 
 const push = vi.fn();
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
+}));
+
+vi.mock('next-themes', () => ({
+  useTheme: () => ({ resolvedTheme: 'light', setTheme: vi.fn() }),
 }));
 
 // Exact strings, not /mật khẩu/i: the show/hide toggle is labelled
@@ -25,6 +29,8 @@ function submit() {
 }
 
 afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
   vi.restoreAllMocks();
   push.mockReset();
 });
@@ -120,5 +126,78 @@ describe('LoginPage password visibility', () => {
     // the explicit type="button" that stops the reveal from logging in.
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe('LoginPage usability enhancements', () => {
+  it('remembers only the email on successful login and restores it on revisit', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ account: { id: '1', role: 'teacher' } }),
+        { status: 200 },
+      ),
+    );
+
+    render(<LoginPage />);
+    submit();
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/teacher/dashboard'));
+    expect(window.localStorage.getItem('examcollect.remembered-email')).toBe('someone@example.com');
+    expect(JSON.stringify(window.localStorage)).not.toContain('correct-horse-battery');
+
+    cleanup();
+    render(<LoginPage />);
+    expect(screen.getByLabelText('Email')).toHaveValue('someone@example.com');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa email đã lưu' }));
+    expect(screen.getByLabelText('Email')).toHaveValue('');
+    expect(window.localStorage.getItem('examcollect.remembered-email')).toBeNull();
+  });
+
+  it('removes remembered email from localStorage when unchecking remember before submit', async () => {
+    window.localStorage.setItem('examcollect.remembered-email', 'saved@example.com');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ account: { id: '1', role: 'teacher' } }),
+        { status: 200 },
+      ),
+    );
+
+    render(<LoginPage />);
+    expect(screen.getByRole('button', { name: 'Xóa email đã lưu' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Ghi nhớ email trên máy này'));
+    submit();
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/teacher/dashboard'));
+    expect(window.localStorage.getItem('examcollect.remembered-email')).toBeNull();
+  });
+
+  it('shows a Caps Lock warning when CapsLock modifier is active and clears it on blur', () => {
+    render(<LoginPage />);
+    const input = passwordInput();
+
+    expect(screen.queryByText('Đang bật Caps Lock')).not.toBeInTheDocument();
+
+    fireEvent.keyUp(input, { key: 'A', modifierCapsLock: true });
+    expect(screen.getByText('Đang bật Caps Lock')).toBeInTheDocument();
+
+    fireEvent.blur(input);
+    expect(screen.queryByText('Đang bật Caps Lock')).not.toBeInTheDocument();
+
+    fireEvent.keyUp(input, { key: 'A', modifierCapsLock: true });
+    expect(screen.getByText('Đang bật Caps Lock')).toBeInTheDocument();
+
+    fireEvent.keyUp(input, { key: 'a', modifierCapsLock: false });
+    expect(screen.queryByText('Đang bật Caps Lock')).not.toBeInTheDocument();
+  });
+
+  it('opens the forgot-password help dialog without submitting the login form', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    render(<LoginPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quên mật khẩu?' }));
+    expect(await screen.findByText('Hỗ trợ cấp lại mật khẩu')).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
