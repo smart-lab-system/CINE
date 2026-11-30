@@ -61,23 +61,35 @@ const STAGE_META: Record<
 };
 
 export function LiveActivityBanner({ liveSessions }: LiveActivityBannerProps) {
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const sessionSignature = liveSessions.map((item) => item.session.id).join('|');
+  const [selection, setSelection] = useState<{ signature: string; index: number }>({
+    signature: sessionSignature,
+    index: 0,
+  });
+  const [copiedState, setCopiedState] = useState<{
+    signature: string;
+    code: string | null;
+  }>({
+    signature: sessionSignature,
+    code: null,
+  });
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
       }
     };
-  }, []);
+  }, [sessionSignature]);
 
   if (liveSessions.length === 0) {
     return null;
   }
 
-  const safeIndex = Math.min(selectedIndex, liveSessions.length - 1);
+  const effectiveIndex = selection.signature === sessionSignature ? selection.index : 0;
+  const safeIndex = Math.min(Math.max(effectiveIndex, 0), liveSessions.length - 1);
   const active = liveSessions[safeIndex];
   const { session, stage, totalIssues, minutesUntilStart } = active;
   const meta = STAGE_META[stage];
@@ -98,12 +110,16 @@ export function LiveActivityBanner({ liveSessions }: LiveActivityBannerProps) {
     }
     try {
       await navigator.clipboard.writeText(session.code);
-      setCopiedCode(session.code);
+      setCopiedState({ signature: sessionSignature, code: session.code });
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
       copyTimerRef.current = setTimeout(() => {
-        setCopiedCode(null);
+        setCopiedState((prev) =>
+          prev.signature === sessionSignature
+            ? { signature: sessionSignature, code: null }
+            : prev,
+        );
       }, 2000);
     } catch {
       // Clipboard write may be blocked in restricted browser contexts.
@@ -111,16 +127,17 @@ export function LiveActivityBanner({ liveSessions }: LiveActivityBannerProps) {
   };
 
   const handlePrev = () => {
-    setSelectedIndex((prev) =>
-      prev <= 0 ? liveSessions.length - 1 : Math.min(prev, liveSessions.length - 1) - 1,
-    );
+    const nextIndex = safeIndex <= 0 ? liveSessions.length - 1 : safeIndex - 1;
+    setSelection({ signature: sessionSignature, index: nextIndex });
   };
 
   const handleNext = () => {
-    setSelectedIndex((prev) => (prev + 1) % liveSessions.length);
+    const nextIndex = (safeIndex + 1) % liveSessions.length;
+    setSelection({ signature: sessionSignature, index: nextIndex });
   };
 
-  const isCopied = copiedCode === session.code;
+  const isCopied =
+    copiedState.signature === sessionSignature && copiedState.code === session.code;
 
   return (
     <section
@@ -286,7 +303,9 @@ export function LiveActivityBanner({ liveSessions }: LiveActivityBannerProps) {
                     type="button"
                     role="tab"
                     aria-selected={isSelected}
-                    onClick={() => setSelectedIndex(idx)}
+                    onClick={() =>
+                      setSelection({ signature: sessionSignature, index: idx })
+                    }
                     className={cn(
                       'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-caption font-medium transition-colors',
                       isSelected

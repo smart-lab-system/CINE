@@ -20,6 +20,12 @@ export function DashboardKpiGrid({
   activeFilter,
   onSelectFilter,
 }: DashboardKpiGridProps) {
+  const attentionTargetFilter: PriorityFilter =
+    metrics.issueSessionCount === 0 && metrics.missingRubricCount > 0
+      ? 'missing_rubric'
+      : 'issues';
+  const isAttentionActive = activeFilter === attentionTargetFilter;
+
   return (
     <section aria-label="Chỉ số tổng quan học kỳ">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -28,7 +34,7 @@ export function DashboardKpiGrid({
           onClick={() => onSelectFilter('all')}
           aria-pressed={activeFilter === 'all'}
           className={cn(
-            'card-elevated flex flex-col gap-3 p-4 text-left focus-visible:outline-none',
+            'card-elevated flex flex-col gap-3 p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70',
             activeFilter === 'all' &&
               'border-primary/50 bg-primary-subtle/35 ring-2 ring-primary/15',
           )}
@@ -54,11 +60,11 @@ export function DashboardKpiGrid({
 
         <button
           type="button"
-          onClick={() => onSelectFilter('issues')}
-          aria-pressed={activeFilter === 'issues'}
+          onClick={() => onSelectFilter(attentionTargetFilter)}
+          aria-pressed={isAttentionActive}
           className={cn(
-            'card-elevated flex flex-col gap-3 p-4 text-left focus-visible:outline-none',
-            activeFilter === 'issues' &&
+            'card-elevated flex flex-col gap-3 p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70',
+            isAttentionActive &&
               'border-danger/50 bg-danger-subtle/35 ring-2 ring-danger/15',
           )}
         >
@@ -116,7 +122,7 @@ export function DashboardKpiGrid({
           onClick={() => onSelectFilter('ready_to_grade')}
           aria-pressed={activeFilter === 'ready_to_grade'}
           className={cn(
-            'card-elevated flex flex-col gap-3 p-4 text-left focus-visible:outline-none',
+            'card-elevated flex flex-col gap-3 p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70',
             activeFilter === 'ready_to_grade' &&
               'border-success/50 bg-success-subtle/35 ring-2 ring-success/15',
           )}

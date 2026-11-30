@@ -253,8 +253,9 @@ export function buildPriorityItems(sessions: SessionOverviewItem[]): PriorityIte
 export function computeDashboardMetrics(
   sessions: SessionOverviewItem[],
 ): DashboardMetrics {
-  const priorityItems = buildPriorityItems(sessions);
-  const scheduledCount = sessions.filter((s) => s.status === 'scheduled').length;
+  const activeSessions = sessions.filter((s) => !s.archivedAt);
+  const priorityItems = buildPriorityItems(activeSessions);
+  const scheduledCount = activeSessions.filter((s) => s.status === 'scheduled').length;
   const issueSessionCount = priorityItems.filter((i) => i.category === 'issues').length;
   const missingRubricCount = priorityItems.filter(
     (i) => i.category === 'missing_rubric',
@@ -266,7 +267,7 @@ export function computeDashboardMetrics(
   let fullySubmittedTotal = 0;
   let expectedTotal = 0;
 
-  for (const session of sessions) {
+  for (const session of activeSessions) {
     if (!OPENED_STATUSES.has(session.status)) continue;
     fullySubmittedTotal += session.fullySubmittedCount;
     expectedTotal += session.expectedCount;
@@ -276,7 +277,7 @@ export function computeDashboardMetrics(
     expectedTotal > 0 ? Math.round((fullySubmittedTotal / expectedTotal) * 100) : null;
 
   return {
-    totalSessions: sessions.length,
+    totalSessions: activeSessions.length,
     scheduledCount,
     attentionCount: issueSessionCount + missingRubricCount,
     issueSessionCount,
@@ -291,13 +292,14 @@ export function computeDashboardMetrics(
 export function computeSemesterHealth(
   sessions: SessionOverviewItem[],
 ): SemesterHealthSummary {
-  const total = sessions.length;
+  const activeSessions = sessions.filter((s) => !s.archivedAt);
+  const total = activeSessions.length;
   let live = 0;
   let scheduled = 0;
   let completed = 0;
   let other = 0;
 
-  for (const session of sessions) {
+  for (const session of activeSessions) {
     if (session.status === 'active' || session.status === 'collecting') {
       live += 1;
     } else if (session.status === 'scheduled') {
@@ -354,7 +356,8 @@ export function selectRecentSessions(
   sessions: SessionOverviewItem[],
   limit = 3,
 ): SessionOverviewItem[] {
-  return [...sessions]
+  return sessions
+    .filter((s) => !s.archivedAt)
     .sort(
       (a, b) =>
         parseTimestamp(b.startTime) - parseTimestamp(a.startTime) ||

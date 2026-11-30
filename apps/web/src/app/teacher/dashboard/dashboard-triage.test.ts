@@ -5,6 +5,7 @@ import {
   computeDashboardMetrics,
   computeSemesterHealth,
   selectLiveBannerSessions,
+  selectRecentSessions,
 } from './dashboard-triage';
 
 function makeSession(overrides: Partial<SessionOverviewItem> = {}): SessionOverviewItem {
@@ -234,5 +235,68 @@ describe('computeDashboardMetrics & computeSemesterHealth', () => {
       ['completed', 1, 25],
       ['other', 1, 25],
     ]);
+  });
+
+  it('excludes archivedAt sessions from computeDashboardMetrics, computeSemesterHealth, and selectRecentSessions', () => {
+    const sessions = [
+      makeSession({
+        id: 'active-1',
+        code: 'ACT-1',
+        status: 'completed',
+        fullySubmittedCount: 30,
+        expectedCount: 40,
+        startTime: '2026-11-29T09:00:00.000Z',
+        archivedAt: null,
+      }),
+      makeSession({
+        id: 'active-2',
+        code: 'ACT-2',
+        status: 'scheduled',
+        fullySubmittedCount: 0,
+        expectedCount: 50,
+        startTime: '2026-11-30T09:00:00.000Z',
+        archivedAt: null,
+      }),
+      makeSession({
+        id: 'archived-1',
+        code: 'ARC-1',
+        status: 'completed',
+        fullySubmittedCount: 40,
+        expectedCount: 40,
+        invalidFileCount: 3,
+        rubricId: null,
+        startTime: '2026-12-01T09:00:00.000Z',
+        archivedAt: '2026-11-30T15:00:00.000Z',
+      }),
+      makeSession({
+        id: 'archived-2',
+        code: 'ARC-2',
+        status: 'scheduled',
+        startTime: '2026-12-02T09:00:00.000Z',
+        archivedAt: '2026-11-30T16:00:00.000Z',
+      }),
+    ];
+
+    const metrics = computeDashboardMetrics(sessions);
+    expect(metrics.totalSessions).toBe(2);
+    expect(metrics.scheduledCount).toBe(1);
+    expect(metrics.issueSessionCount).toBe(0);
+    expect(metrics.missingRubricCount).toBe(0);
+    expect(metrics.fullySubmittedTotal).toBe(30);
+    expect(metrics.expectedTotal).toBe(40);
+    expect(metrics.completenessRate).toBe(75);
+    expect(metrics.readyToGradeCount).toBe(1);
+
+    const health = computeSemesterHealth(sessions);
+    expect(health.total).toBe(2);
+    expect(health.segments.map((s) => [s.key, s.count, s.percentage])).toEqual([
+      ['live', 0, 0],
+      ['scheduled', 1, 50],
+      ['completed', 1, 50],
+      ['other', 0, 0],
+    ]);
+
+    const recent = selectRecentSessions(sessions, 3);
+    expect(recent.map((s) => s.id)).toEqual(['active-2', 'active-1']);
   });
 });

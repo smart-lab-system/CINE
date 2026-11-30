@@ -213,4 +213,146 @@ describe('TeacherDashboardPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
     expect(refetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('resets LiveActivityBanner to the highest-priority session when liveSessions shrinks or swaps IDs and cycles Next/Prev cleanly', () => {
+    useCurrentAccountMock.mockReturnValue({
+      name: 'Lê Văn C',
+      email: 'c@example.com',
+      role: 'teacher',
+    });
+
+    const initialSessions = [
+      makeSession({
+        id: 's-1',
+        code: 'LIVE-1',
+        name: 'Ca thu bài 1',
+        status: 'collecting',
+        attendedNoSubmissionCount: 3,
+      }),
+      makeSession({
+        id: 's-2',
+        code: 'LIVE-2',
+        name: 'Ca đang thi 2',
+        status: 'active',
+        startTime: new Date(Date.now() - 40 * 60 * 1000).toISOString(),
+      }),
+      makeSession({
+        id: 's-3',
+        code: 'LIVE-3',
+        name: 'Ca đang thi 3',
+        status: 'active',
+        startTime: new Date(Date.now() - 20 * 60 * 1000).toISOString(),
+      }),
+    ];
+
+    useSessionOverviewMock.mockReturnValue({
+      data: initialSessions,
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      dataUpdatedAt: Date.now(),
+      refetch: refetchMock,
+    });
+
+    const { rerender } = render(<TeacherDashboardPage />);
+    expect(screen.getByRole('heading', { name: 'Ca thu bài 1' })).toBeInTheDocument();
+
+    // Advance to index 2 (Ca đang thi 3)
+    fireEvent.click(screen.getByRole('button', { name: 'Phiên trực tiếp tiếp theo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Phiên trực tiếp tiếp theo' }));
+    expect(screen.getByRole('heading', { name: 'Ca đang thi 3' })).toBeInTheDocument();
+
+    // Shrink liveSessions from 3 -> 2: should reset cleanly to highest-priority (index 0)
+    useSessionOverviewMock.mockReturnValue({
+      data: [initialSessions[0], initialSessions[1]],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      dataUpdatedAt: Date.now(),
+      refetch: refetchMock,
+    });
+    rerender(<TeacherDashboardPage />);
+    expect(screen.getByRole('heading', { name: 'Ca thu bài 1' })).toBeInTheDocument();
+
+    // Next/Prev cycle cleanly on the shrunken list
+    fireEvent.click(screen.getByRole('button', { name: 'Phiên trực tiếp tiếp theo' }));
+    expect(screen.getByRole('heading', { name: 'Ca đang thi 2' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Phiên trực tiếp trước' }));
+    expect(screen.getByRole('heading', { name: 'Ca thu bài 1' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Phiên trực tiếp trước' }));
+    expect(screen.getByRole('heading', { name: 'Ca đang thi 2' })).toBeInTheDocument();
+
+    // Swap IDs (same length 2, new session IDs) while index 1 is selected: should reset to index 0
+    useSessionOverviewMock.mockReturnValue({
+      data: [
+        makeSession({
+          id: 's-new-1',
+          code: 'NEW-1',
+          name: 'Ca thu bài mới nhất',
+          status: 'collecting',
+          attendedNoSubmissionCount: 1,
+        }),
+        makeSession({
+          id: 's-new-2',
+          code: 'NEW-2',
+          name: 'Ca đang thi mới',
+          status: 'active',
+        }),
+      ],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      dataUpdatedAt: Date.now(),
+      refetch: refetchMock,
+    });
+    rerender(<TeacherDashboardPage />);
+    expect(
+      screen.getByRole('heading', { name: 'Ca thu bài mới nhất' }),
+    ).toBeInTheDocument();
+  });
+
+  it('falls back KPI Card 2 to missing_rubric when issueSessionCount is 0 and missingRubricCount > 0', () => {
+    useCurrentAccountMock.mockReturnValue({
+      name: 'Phạm Thị D',
+      email: 'd@example.com',
+      role: 'teacher',
+    });
+
+    useSessionOverviewMock.mockReturnValue({
+      data: [
+        makeSession({
+          id: 's-no-rubric',
+          code: 'NR-301',
+          name: 'Ca thiếu Rubric',
+          status: 'scheduled',
+          startTime: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+          endTime: new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString(),
+          rubricId: null,
+        }),
+        makeSession({
+          id: 's-ready',
+          code: 'RDY-302',
+          name: 'Ca đã sẵn sàng',
+          status: 'completed',
+          rubricId: 'rub-1',
+        }),
+      ],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      dataUpdatedAt: Date.now(),
+      refetch: refetchMock,
+    });
+
+    render(<TeacherDashboardPage />);
+
+    const attentionCard = screen.getByRole('button', { name: /Cần xử lý sự cố/i });
+    expect(attentionCard).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(attentionCard);
+
+    expect(attentionCard).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Gắn Rubric')).toBeInTheDocument();
+    expect(screen.queryByText('Chấm điểm')).not.toBeInTheDocument();
+  });
 });
