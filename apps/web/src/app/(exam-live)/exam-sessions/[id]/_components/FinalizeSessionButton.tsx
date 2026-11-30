@@ -68,7 +68,7 @@ export function FinalizeSessionButton({
           <DialogHeader>
             <DialogTitle>Chốt bài ngay?</DialogTitle>
             <DialogDescription>
-              Phiên thi sẽ chuyển sang trạng thái đã kết thúc và toàn bộ agent đang kết nối
+              Phiên thi sẽ chuyển sang trạng thái đã kết thúc và toàn bộ máy sinh viên đang kết nối
               sẽ lập tức nộp bài. Thao tác này không thể hoàn tác.
             </DialogDescription>
           </DialogHeader>
