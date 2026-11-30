@@ -52,10 +52,11 @@ describe('RequiredFilenamesInput - một gói + WinRAR', () => {
     expect(screen.queryByText(/winrar/i)).not.toBeInTheDocument();
   });
 
-  it('tên file .rar thì hiện cảnh báo WinRAR', () => {
+  it('tên file .rar thì hiện cảnh báo WinRAR và không lộ từ kỹ thuật agent', () => {
     render(<Harness />);
     typeFilename('BaiThi_{MSSV}.rar');
     expect(screen.getByText(/winrar/i)).toBeInTheDocument();
+    expect(screen.queryByText(/agent/i)).not.toBeInTheDocument();
   });
 
   it('không phân biệt hoa/thường đuôi .RAR', () => {
