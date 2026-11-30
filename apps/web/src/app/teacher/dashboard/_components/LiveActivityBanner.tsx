@@ -85,7 +85,42 @@ export function LiveActivityBanner({ liveSessions }: LiveActivityBannerProps) {
   }, [sessionSignature]);
 
   if (liveSessions.length === 0) {
-    return null;
+    return (
+      <section
+        aria-label="Hoạt động phiên thi trực tiếp"
+        className="overflow-hidden rounded-xl border border-border bg-card shadow-sm"
+      >
+        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div className="min-w-0 space-y-1.5">
+            <Badge variant="default">
+              <span
+                className="h-2 w-2 rounded-full bg-muted-foreground/60"
+                aria-hidden="true"
+              />
+              Không có hoạt động trực tiếp
+            </Badge>
+            <div className="space-y-0.5">
+              <h2 className="text-h3 text-foreground">Hiện tại không có hoạt động nào</h2>
+              <p className="text-small text-muted-foreground">
+                Chưa có phiên thi nào đang thu bài, đang diễn ra hoặc sắp mở trong 60 phút tới.
+              </p>
+            </div>
+          </div>
+
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="shrink-0 self-start sm:self-center"
+          >
+            <Link href="/teacher/exam-sessions">
+              Quản lý kỳ thi
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </Button>
+        </div>
+      </section>
+    );
   }
 
   const effectiveIndex = selection.signature === sessionSignature ? selection.index : 0;

@@ -197,9 +197,7 @@ export function buildPriorityItems(sessions: SessionOverviewItem[]): PriorityIte
         href: `/teacher/submissions/${session.id}`,
         issueCount: totalIssues,
       });
-    }
-
-    if (!session.rubricId && RUBRIC_REQUIRED_STATUSES.has(session.status)) {
+    } else if (!session.rubricId && RUBRIC_REQUIRED_STATUSES.has(session.status)) {
       items.push({
         id: `missing_rubric:${session.id}`,
         session,
@@ -211,9 +209,7 @@ export function buildPriorityItems(sessions: SessionOverviewItem[]): PriorityIte
         href: `/teacher/exam-sessions/${session.id}`,
         issueCount: 0,
       });
-    }
-
-    if (session.status === 'completed' && Boolean(session.rubricId)) {
+    } else if (session.status === 'completed' && Boolean(session.rubricId)) {
       const submittedSummary =
         session.expectedCount > 0
           ? `${session.fullySubmittedCount}/${session.expectedCount} bài nộp đủ`

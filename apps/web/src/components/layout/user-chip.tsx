@@ -36,13 +36,15 @@ export function UserChip({ account }: { account: CurrentAccount }) {
       </span>
 
       <div
-        className="hidden flex-col items-end gap-1 leading-none sm:flex"
+        className="hidden flex-col items-end justify-center gap-0.5 sm:flex"
         aria-hidden="true"
       >
-        <span className="max-w-[14rem] truncate text-body font-semibold text-foreground">
+        <span className="max-w-[14rem] truncate text-small font-semibold leading-tight text-foreground">
           {name}
         </span>
-        <Badge variant={role.variant}>{role.label}</Badge>
+        <Badge variant={role.variant} className="px-2 py-0.5 leading-none">
+          {role.label}
+        </Badge>
       </div>
 
       <span
