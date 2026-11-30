@@ -65,7 +65,7 @@ afterEach(() => {
 });
 
 describe('TeacherDashboardPage', () => {
-  it('hides LiveActivityBanner when there are 0 live sessions and renders single-row filter tabs', () => {
+  it('renders idle LiveActivityBanner when there are 0 live sessions and renders single-row filter tabs', () => {
     useCurrentAccountMock.mockReturnValue({
       name: 'Nguyễn Văn A',
       email: 'a@example.com',
@@ -92,8 +92,21 @@ describe('TeacherDashboardPage', () => {
 
     expect(screen.getByText('Xin chào, Nguyễn Văn A')).toBeInTheDocument();
     expect(
-      screen.queryByRole('region', { name: 'Hoạt động phiên thi trực tiếp' }),
-    ).not.toBeInTheDocument();
+      screen.getByRole('region', { name: 'Hoạt động phiên thi trực tiếp' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Không có hoạt động trực tiếp')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Hiện tại không có hoạt động nào' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Chưa có phiên thi nào đang thu bài, đang diễn ra hoặc sắp mở trong 60 phút tới.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Quản lý kỳ thi' })).toHaveAttribute(
+      'href',
+      '/teacher/exam-sessions',
+    );
 
     const filterBar = screen.getByTestId('priority-filter-bar');
     expect(filterBar).toHaveClass('flex-nowrap', 'whitespace-nowrap', 'overflow-x-auto');

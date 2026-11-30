@@ -180,6 +180,54 @@ describe('buildPriorityItems', () => {
       href: '/teacher/grading?sessionId=s-ready',
     });
   });
+
+  it('keeps priority buckets mutually exclusive so a completed session with rubric and unresolved issues appears only under issues', () => {
+    const activeSessions = [
+      makeSession({
+        id: 's-completed-with-issue',
+        code: 'CMP-ISS-1',
+        status: 'completed',
+        rubricId: 'rub-1',
+        attendedNoSubmissionCount: 1,
+        attentionClosedAt: null,
+      }),
+      makeSession({
+        id: 's-issue-no-rubric',
+        code: 'ISS-NR-1',
+        status: 'completed',
+        rubricId: null,
+        archiveIssueCount: 2,
+        attentionClosedAt: null,
+      }),
+      makeSession({
+        id: 's-closed-ready',
+        code: 'CLS-RDY-1',
+        status: 'completed',
+        rubricId: 'rub-2',
+        invalidFileCount: 1,
+        attentionClosedAt: '2026-11-30T12:00:00.000Z',
+      }),
+    ];
+
+    const items = buildPriorityItems(activeSessions);
+
+    expect(items.length).toBeLessThanOrEqual(activeSessions.length);
+    expect(new Set(items.map((item) => item.session.id)).size).toBe(items.length);
+
+    expect(items.filter((i) => i.session.id === 's-completed-with-issue')).toHaveLength(1);
+    expect(items.find((i) => i.session.id === 's-completed-with-issue')?.category).toBe(
+      'issues',
+    );
+    expect(items.find((i) => i.id === 'ready_to_grade:s-completed-with-issue')).toBeUndefined();
+
+    expect(items.filter((i) => i.session.id === 's-issue-no-rubric')).toHaveLength(1);
+    expect(items.find((i) => i.session.id === 's-issue-no-rubric')?.category).toBe('issues');
+    expect(items.find((i) => i.id === 'missing_rubric:s-issue-no-rubric')).toBeUndefined();
+
+    expect(items.find((i) => i.session.id === 's-closed-ready')?.category).toBe(
+      'ready_to_grade',
+    );
+  });
 });
 
 describe('computeDashboardMetrics & computeSemesterHealth', () => {
@@ -220,8 +268,8 @@ describe('computeDashboardMetrics & computeSemesterHealth', () => {
     expect(metrics.totalSessions).toBe(4);
     expect(metrics.scheduledCount).toBe(1);
     expect(metrics.issueSessionCount).toBe(1);
-    expect(metrics.missingRubricCount).toBe(1);
-    expect(metrics.attentionCount).toBe(2);
+    expect(metrics.missingRubricCount).toBe(0);
+    expect(metrics.attentionCount).toBe(1);
     expect(metrics.fullySubmittedTotal).toBe(50);
     expect(metrics.expectedTotal).toBe(60);
     expect(metrics.completenessRate).toBe(83);
