@@ -56,10 +56,31 @@ export function SessionCalendar({
 
   return (
     <div className="flex flex-col gap-4">
+      {violations.size > 0 && (
+        <div
+          role="alert"
+          data-testid="calendar-gap-warning"
+          className="flex items-start gap-2.5 rounded-xl border border-warning/35 bg-warning-subtle px-4 py-3 text-small text-warning-strong"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div className="space-y-0.5">
+            <p className="font-semibold">
+              Cảnh báo giãn cách ca thi: có {violations.size} phiên thi cách phiên liền trước dưới{' '}
+              {TEACHER_GAP_MINUTES} phút
+            </p>
+            <p className="text-caption text-warning-strong/90">
+              Các ca thi sát giờ hoặc chồng giờ (dưới ngưỡng tối thiểu {TEACHER_GAP_MINUTES} phút)
+              được đánh dấu viền đỏ trong lịch bên dưới. Hãy cân nhắc giãn cách để đảm bảo thời
+              gian thu bài và chuyển phòng.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Cuộn ngang nằm TRONG khung này, không phải body trang trượt: cuộn
           ngang cả trang là lỗi bố cục, còn cuộn ngang một bảng trong khung
           `overflow-x-auto` lại đúng là cách xử lý bảng rộng trên mobile. */}
-      <div className="overflow-hidden rounded-xl border border-border bg-surface">
+      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
         <div className="overflow-x-auto scroll-edges">
           <table className="w-full min-w-[960px] table-fixed border-collapse text-small">
             <caption className="sr-only">
@@ -101,7 +122,7 @@ export function SessionCalendar({
                       </div>
                       <div
                         className={cn(
-                          'text-caption font-medium',
+                          'text-caption font-medium tabular-nums',
                           isToday ? 'text-accent-strong' : 'text-muted-foreground',
                         )}
                       >
@@ -217,7 +238,12 @@ function SessionCard({
       >
         {session.name}
       </div>
-      <div className={cn('text-small font-medium text-foreground', visual.muted && 'line-through')}>
+      <div
+        className={cn(
+          'text-small font-medium tabular-nums text-foreground',
+          visual.muted && 'line-through',
+        )}
+      >
         {formatTimeRange(session.startTime, session.endTime)}
       </div>
       <div className="mt-0.5 text-caption text-muted-foreground">
