@@ -34,6 +34,7 @@ import {
   PLAYGROUND_JOB_EXECUTE,
   PLAYGROUND_JOB_OPTIONS,
   PLAYGROUND_LANGUAGES,
+  PLAYGROUND_MAX_BYTES,
   PLAYGROUND_QUEUE,
   PLAYGROUND_EXPRESS_TTL_MS,
   PLAYGROUND_SPRING_TTL_MS,
@@ -193,6 +194,13 @@ export class PlaygroundService {
   ): Promise<PlaygroundRunView> {
     const language = this.assertLanguage(languageRaw);
     if (!files?.length) throw new BadRequestException('chưa có file upload');
+
+    const uploadBytes = files.reduce((sum, f) => sum + (f.buffer?.length ?? 0), 0);
+    if (uploadBytes > PLAYGROUND_MAX_BYTES) {
+      throw new BadRequestException(
+        `tổng dung lượng upload vượt ${PLAYGROUND_MAX_BYTES} bytes`,
+      );
+    }
 
     const row = this.emptyRow(accountId, language);
     await this.runs.save(row);
@@ -750,7 +758,13 @@ export class PlaygroundService {
       row.entryPath = 'package.json';
     }
     if (row.language === 'express' && !row.entryPath) {
-      row.entryPath = pickExpressEntry(row.filePaths) ?? 'app.js';
+      const expressEntry = pickExpressEntry(row.filePaths);
+      if (!expressEntry) {
+        throw new BadRequestException(
+          'thiếu app.js/server.js/index.js - chọn entry rồi gửi entryPath',
+        );
+      }
+      row.entryPath = expressEntry;
     }
 
     row.status = 'queued';
