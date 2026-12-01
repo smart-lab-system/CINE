@@ -16,6 +16,7 @@ import { RequiredDeliverableEntity } from '../exam-session/entities/required-del
 import { RubricService } from './rubric.service';
 import { AnchorService } from './anchor.service';
 import { GRADING_ANCHORS_ENABLED } from './grading.types';
+import { usesAiGrading } from './ai-grading-courses';
 import { pipelineFor } from './pipeline';
 import { ensureDefaultProblem, resolveProblemConfig } from './problem/resolve-problem-config';
 
@@ -27,9 +28,14 @@ export interface StartGradingResult {
    * điểm chuyển lên BullMQ. Màn hình gọi route này phải đọc tiến độ từ
    * `GET /exam-sessions/:id/grading-progress`, không được coi response
    * này là "xong".
+   *
+   * Phiên chấm tay (môn ngoài whitelist AI): luôn `0` - bài đã ở
+   * `flagged_for_review` chờ nhập điểm theo rubric.
    */
   queued: number;
   alreadyGraded: number;
+  /** `manual` = không gọi LLM; `ai` = xếp hàng như cũ. */
+  mode: 'ai' | 'manual';
 }
 
 /**
@@ -156,6 +162,19 @@ export class GradingRunService {
     }
   }
 
+  /** Mã môn catalog qua `class.course_id` - null nếu lớp legacy chưa gắn. */
+  private async courseCodeOf(sessionId: string): Promise<string | null> {
+    const [row] = await this.results.manager.query(
+      `SELECT c.code AS course_code
+         FROM examcollect.exam_session es
+         JOIN examcollect.class cl ON cl.id = es.class_id
+         LEFT JOIN examcollect.course c ON c.id = cl.course_id
+        WHERE es.id = $1`,
+      [sessionId],
+    );
+    return (row?.course_code as string | null | undefined) ?? null;
+  }
+
   async startGrading(
     session: ExamSessionEntity,
     teacherId: string,
@@ -168,6 +187,8 @@ export class GradingRunService {
     // must not be able to change it from under this session either.
     // 5.2: cổng bắt đầu chấm. Trước khi có định tuyến theo câu, mọi bài đều rơi vào câu mặc định (review C1).
     await this.assertRoutableForGrading(session.id);
+
+    const aiMode = usesAiGrading(await this.courseCodeOf(session.id));
 
     // Cấu hình chấm đọc qua câu mặc định (P1a), không qua cột bí danh của phiên.
     const cfg = await resolveProblemConfig(this.results.manager, session.id);
@@ -198,7 +219,13 @@ export class GradingRunService {
       where: { examSessionId: session.id, status: 'collected' },
     });
     if (collected.length === 0) {
-      return { rubricId: rubric.id, rubricVersion: rubric.version, queued: 0, alreadyGraded: 0 };
+      return {
+        rubricId: rubric.id,
+        rubricVersion: rubric.version,
+        queued: 0,
+        alreadyGraded: 0,
+        mode: aiMode ? 'ai' : 'manual',
+      };
     }
 
     // A3 — ĐÓNG BĂNG tập anchor TRƯỚC khi xếp bài nào vào hàng đợi.
@@ -283,11 +310,14 @@ export class GradingRunService {
     // khi đã xếp hàng chỉ khiến giảng viên đọc ra từng bài một thay vì một
     // thông báo rõ nghĩa trước khi bấm. Kiểm TRƯỚC khi ghi dòng nào.
     // 5.2: gói test của CÂU của bài (không phải câu mặc định) quyết định bài có thước hay không.
-    const needsBundle = todo.some((submission) => {
-      const info = deliverables.get(submission.requiredDeliverableId);
-      const bundle = routeOf(submission)?.test_bundle_id ?? cfg.testBundleId;
-      return info !== undefined && pipelineFor(info) === 'investigator' && !bundle;
-    });
+    // Môn chấm tay không chạy investigator → không đòi gói test.
+    const needsBundle =
+      aiMode &&
+      todo.some((submission) => {
+        const info = deliverables.get(submission.requiredDeliverableId);
+        const bundle = routeOf(submission)?.test_bundle_id ?? cfg.testBundleId;
+        return info !== undefined && pipelineFor(info) === 'investigator' && !bundle;
+      });
     if (needsBundle) {
       throw new BadRequestException(
         'Phiên này có bài chấm bằng đường điều tra (code) nhưng chưa ghim gói test — hãy tạo, duyệt và ghim một gói test trước khi bắt đầu chấm.',
@@ -336,15 +366,44 @@ export class GradingRunService {
             rubricIdVersion: rubricOf(submission),
             gradingTriggeredBy: teacherId,
             status: 'ai_grading',
-            // Gán MỘT lần, từ bài nộp (§14.1). Không có dòng khai báo — không nên xảy ra — thì
-            // coi như bài tự luận: đường an toàn là đường không tự quyết.
-            pipeline: pipelineFor(
-              deliverables.get(submission.requiredDeliverableId) ?? { deliverableType: 'document', language: null },
-            ),
+            // AI: pipeline theo deliverable. Chấm tay: luôn one_shot (form tiêu chí).
+            pipeline: aiMode
+              ? pipelineFor(
+                  deliverables.get(submission.requiredDeliverableId) ?? {
+                    deliverableType: 'document',
+                    language: null,
+                  },
+                )
+              : 'one_shot',
           }),
         ),
       );
       for (const row of saved) resultIdBySubmission.set(row.submissionId, row.id);
+    }
+
+    if (!aiMode) {
+      // Chấm tay: không enqueue. Đưa sang flagged (không ungradableReason) để
+      // UI xếp "cần bạn xem" và form rubric - không lẫn "không chấm được".
+      const manualIds = [...resultIdBySubmission.values()];
+      for (const batch of chunk(manualIds, START_GRADING_CHUNK)) {
+        await this.results
+          .createQueryBuilder()
+          .update()
+          .set({ status: 'flagged_for_review', flagForReview: true, confidence: '0' })
+          .where('id IN (:...ids)', { ids: batch })
+          .andWhere("status = 'ai_grading'")
+          .execute();
+      }
+      this.logger.log(
+        `session ${session.id}: mở chấm tay ${todo.length} bài (môn ngoài whitelist AI)`,
+      );
+      return {
+        rubricId: rubric.id,
+        rubricVersion: rubric.version,
+        queued: 0,
+        alreadyGraded: alreadyGraded.size,
+        mode: 'manual',
+      };
     }
 
     const resultIdOf = (submissionId: string): string => {
@@ -398,6 +457,7 @@ export class GradingRunService {
       // response này nghĩa là xong.
       queued: todo.length,
       alreadyGraded: alreadyGraded.size,
+      mode: 'ai',
     };
   }
 
@@ -422,6 +482,12 @@ export class GradingRunService {
     session: ExamSessionEntity,
     teacherId: string,
   ): Promise<{ stuck: number; requeued: number }> {
+    if (!usesAiGrading(await this.courseCodeOf(session.id))) {
+      throw new ConflictException(
+        'Phiên môn này chấm tay theo rubric - không xếp lại hàng đợi AI.',
+      );
+    }
+
     const stuck = await this.results
       .createQueryBuilder('g')
       .innerJoin('submission', 's', 's.id = g.submission_id')

@@ -14,6 +14,8 @@ function makeSession(overrides: Partial<SessionOverviewItem> = {}): SessionOverv
     name: 'Thực hành Cấu trúc dữ liệu',
     code: 'CTDL-01',
     courseName: 'Cấu trúc dữ liệu và Giải thuật',
+    courseCode: '4220001611',
+    usesAiGrading: true,
     classId: 'cls-1',
     className: 'DHKHMT19A',
     roomName: 'H3.01',

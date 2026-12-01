@@ -10,7 +10,7 @@ const HOUR = 3_600_000;
 function make(o: Partial<SessionOverviewItem> = {}): SessionOverviewItem {
   return {
     id: 's1', name: 'Phiên', code: 'P1',
-    courseName: 'CSDL', classId: 'k1', className: 'N01',
+    courseName: 'CSDL', courseCode: null, usesAiGrading: true, classId: 'k1', className: 'N01',
     roomName: 'A3-01', examType: 'GK',
     startTime: new Date(NOW - 4 * HOUR).toISOString(),
     endTime: new Date(NOW - 2 * HOUR).toISOString(),

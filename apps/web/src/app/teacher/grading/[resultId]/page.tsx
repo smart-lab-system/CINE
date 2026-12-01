@@ -77,16 +77,24 @@ export default function GradingDetailPage({
   // sang teacher_reviewed - tới khi giảng viên bấm "Mở hồ sơ" (D19).
   const [audited, setAudited] = useState(false);
 
-  // Điểm khởi đầu: bản giảng viên đã sửa nếu có; nếu AI không chấm được
-  // (`ungradableReason` khác null) thì dựng từ RUBRIC, mỗi tiêu chí bắt
-  // đầu ở 0đ/chưa đạt - `criterionResults` rỗng VĨNH VIỄN ở ca này, dựng
-  // từ nó sẽ cho một danh sách trống không sửa được. Ca còn lại dựng từ
-  // bản AI đề xuất như cũ.
+  // Chấm tay theo rubric: AI hỏng (`ungradableReason`) HOẶC môn không AI
+  // (flagged, chưa có điểm/tiêu chí AI). `criterionResults` rỗng - dựng từ
+  // rubric, mỗi tiêu chí bắt đầu 0đ.
+  const needsManualRubric =
+    result != null &&
+    (result.ungradableReason != null ||
+      (result.status === 'flagged_for_review' &&
+        result.aiTotalScore === null &&
+        (result.criterionResults?.length ?? 0) === 0));
+  const manualCourse = session?.usesAiGrading === false;
+
+  // Điểm khởi đầu: bản giảng viên đã sửa nếu có; nếu cần form tay thì dựng
+  // từ RUBRIC; còn lại dựng từ bản AI đề xuất.
   const initial = useMemo<ReviewCriterion[]>(() => {
     if (result?.editedCriteria) {
       return result.editedCriteria;
     }
-    if (result?.ungradableReason != null) {
+    if (needsManualRubric) {
       return (rubric?.criteria ?? []).map((criterion) => ({
         criterionId: criterion.id,
         verdict: 'not_met' as const,
@@ -98,7 +106,7 @@ export default function GradingDetailPage({
       verdict: criterion.verdict,
       points: criterion.points,
     }));
-  }, [result, rubric]);
+  }, [result, rubric, needsManualRubric]);
   const rows = draft ?? initial;
 
   // Tổng LUÔN tính từ các ô, không cho nhập tay - khớp với việc server cũng
@@ -184,14 +192,14 @@ export default function GradingDetailPage({
   // Bài code chấm bằng đọc mã, đã chốt: không có bằng chứng chạy nào để sửa theo (T-UI-19) - không nút sửa nào.
   // Bài tự luận đã chốt thì KHÁC: sửa sau chốt là đường khiếu nại và có nhật ký.
   const frozen = readOnly || (published && readsCode);
-  // AI hỏng hẳn - khác `readOnly` (đang chấm, hai trạng thái không bao
-  // giờ cùng đúng: markUngradable đưa thẳng ai_grading → flagged_for_
-  // review, bỏ qua ai_graded). `criterionResults` rỗng VĨNH VIỄN ở ca
-  // này, không phải "chưa xong".
+  // Form tay: AI hỏng hoặc môn/chế độ không có điểm AI. Khác `readOnly`
+  // (đang chấm). `criterionResults` rỗng - không phải "chưa xong".
   const aiFailedToGrade = result.ungradableReason !== null;
+  const manualRubricEntry = needsManualRubric;
   const canForceRegradeAi =
     !readOnly &&
     !published &&
+    !manualCourse &&
     result.aiTotalScore !== null &&
     (result.status === 'flagged_for_review' || result.status === 'auto_approved');
 
@@ -209,7 +217,7 @@ export default function GradingDetailPage({
           return spec?.approachKey === selectedApproachKey;
         })
       : rows;
-  const waitingForCriteria = readOnly && !aiFailedToGrade && visibleRows.length === 0;
+  const waitingForCriteria = readOnly && !manualRubricEntry && visibleRows.length === 0;
 
   return (
     <div className="flex flex-col gap-5">
@@ -281,11 +289,12 @@ export default function GradingDetailPage({
         </Alert>
       )}
 
-      {aiFailedToGrade && (
+      {manualRubricEntry && (
         <Alert variant="warning">
           <AlertDescription>
-            AI không chấm được bài này - {result.ungradableReason}. Chấm tay các tiêu chí bên
-            dưới.
+            {aiFailedToGrade
+              ? `AI không chấm được bài này - ${result.ungradableReason}. Chấm tay các tiêu chí bên dưới.`
+              : 'Môn này chấm tay theo rubric - nhập điểm từng tiêu chí bên dưới rồi Lưu duyệt.'}
           </AlertDescription>
         </Alert>
       )}
@@ -353,7 +362,7 @@ export default function GradingDetailPage({
                 <Skeleton aria-hidden="true" className="h-20 w-full" />
                 <Skeleton aria-hidden="true" className="h-16 w-4/5" />
               </div>
-            ) : aiFailedToGrade
+            ) : manualRubricEntry
               ? visibleRows.map((row) => {
                   const spec = rubric?.criteria.find((item) => item.id === row.criterionId);
                   return (
@@ -366,6 +375,9 @@ export default function GradingDetailPage({
                       active={activeCriterionId === row.criterionId}
                       onActivate={() => setActive(row.criterionId)}
                       onChange={(patch) => update(row.criterionId, patch)}
+                      badgeLabel={
+                        aiFailedToGrade ? 'AI chưa chấm tiêu chí này' : 'Nhập điểm theo rubric'
+                      }
                     />
                   );
                 })

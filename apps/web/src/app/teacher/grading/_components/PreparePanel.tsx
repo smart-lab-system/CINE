@@ -58,6 +58,7 @@ export function PreparePanel({
   const bundleList = bundles.data ?? [];
   const review = mode === 'review';
 
+  const usesAi = session.usesAiGrading !== false;
   const preflight = preflightOf({
     counts: {
       fullySubmitted: session.fullySubmittedCount,
@@ -78,6 +79,7 @@ export function PreparePanel({
     dirty,
     blueprintConfirmed: needsBlueprint ? blueprintConfirmed : null,
     mode: review ? 'review' : 'prepare',
+    usesAiGrading: usesAi,
   });
 
   return (
@@ -169,7 +171,13 @@ export function PreparePanel({
               loading={start.isPending}
               onClick={() => start.mutate()}
             >
-              {preflight.collected > 0 ? `Bắt đầu chấm ${preflight.collected} bài` : 'Bắt đầu chấm'}
+              {usesAi
+                ? preflight.collected > 0
+                  ? `Bắt đầu chấm ${preflight.collected} bài`
+                  : 'Bắt đầu chấm'
+                : preflight.collected > 0
+                  ? `Bắt đầu chấm tay ${preflight.collected} bài`
+                  : 'Bắt đầu chấm tay'}
             </Button>
             {!preflight.canStart && (
               <p data-testid="start-reason" className="text-caption font-medium text-danger-strong">
@@ -177,16 +185,24 @@ export function PreparePanel({
               </p>
             )}
             <p className="text-caption text-muted-foreground">
-              Từ lúc bấm, tài liệu chấm và rubric khoá lại; đóng trang không dừng việc chấm - nó chạy tiếp trên máy
-              chủ.
+              {usesAi
+                ? 'Từ lúc bấm, tài liệu chấm và rubric khoá lại; đóng trang không dừng việc chấm - nó chạy tiếp trên máy chủ.'
+                : 'Từ lúc bấm, tài liệu chấm và rubric khoá lại. Môn này không dùng AI - mở từng bài để nhập điểm theo rubric.'}
             </p>
             {start.isSuccess && (
               <Alert variant="success" role="status">
                 <AlertDescription>
-                  Đã xếp {start.data.queued} bài vào danh sách chờ chấm (rubric phiên bản {start.data.rubricVersion})
-                  {start.data.alreadyGraded > 0
-                    ? `; bỏ qua ${start.data.alreadyGraded} bài đã chấm trước đó.`
-                    : '.'}
+                  {start.data.mode === 'manual' || (!usesAi && start.data.queued === 0)
+                    ? `Đã mở chấm tay ${preflight.collected} bài (rubric phiên bản ${start.data.rubricVersion})${
+                        start.data.alreadyGraded > 0
+                          ? `; bỏ qua ${start.data.alreadyGraded} bài đã có kết quả trước đó.`
+                          : '.'
+                      }`
+                    : `Đã xếp ${start.data.queued} bài vào danh sách chờ chấm (rubric phiên bản ${start.data.rubricVersion})${
+                        start.data.alreadyGraded > 0
+                          ? `; bỏ qua ${start.data.alreadyGraded} bài đã chấm trước đó.`
+                          : '.'
+                      }`}
                 </AlertDescription>
               </Alert>
             )}

@@ -1,23 +1,13 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import type { ReviewCriterion } from '@/lib/api/grading';
 import { reducedMotionScrollBehavior, scrollIntoContainer } from './scroll-into-container';
 
 /**
- * Một tiêu chí khi AI KHÔNG chấm được bài (xem `ungradableReason` ở
- * `page.tsx`) - khác `CriterionCard` ở chỗ không có gì của AI để hiện:
- * không verdict, không trích dẫn, không độ tin cậy. Hiện những thứ đó
- * bằng dữ liệu bịa (`verdict: 'not_met'` mặc định của bản nháp ban đầu)
- * sẽ là đúng loại lời nói dối mà `ungradableReason` sinh ra để chặn -
- * một phán đoán TRÔNG NHƯ của AI mà AI chưa từng đưa ra.
- *
- * KHÔNG có `AdvocatePanel`: ý kiến phản biện chỉ sinh ra SAU khi Grader
- * chấm xong (`runAdvocate` ở `grading.service.ts` được gọi sau bước
- * chấm điểm) - nó không bao giờ chạy cho một bài AI chấm hỏng ngay từ
- * bước đầu. Hiện panel ở đây chỉ là "không có ý kiến" vẽ lại nhiều lần,
- * không mang thêm thông tin.
+ * Một tiêu chí khi không có điểm AI để hiện (AI hỏng, hoặc môn chấm tay):
+ * không verdict/trích dẫn/độ tin cậy từ model. Khác `CriterionCard`.
  */
 export function ManualCriterionCard({
   index,
@@ -27,6 +17,7 @@ export function ManualCriterionCard({
   active,
   onActivate,
   onChange,
+  badgeLabel = 'AI chưa chấm tiêu chí này',
 }: {
   index: number;
   description: string;
@@ -35,9 +26,16 @@ export function ManualCriterionCard({
   active: boolean;
   onActivate: () => void;
   onChange: (next: Partial<ReviewCriterion>) => void;
+  /** Nhãn badge - môn chấm tay dùng câu khác. */
+  badgeLabel?: string;
 }) {
   const steps = Array.from(new Set([0, Math.round(maxPoints * 50) / 100, maxPoints]));
   const articleRef = useRef<HTMLElement>(null);
+  const [typed, setTyped] = useState(String(draft.points));
+
+  useEffect(() => {
+    setTyped(String(draft.points));
+  }, [draft.points]);
 
   useEffect(() => {
     if (!active || !articleRef.current) return;
@@ -45,6 +43,14 @@ export function ManualCriterionCard({
     if (!container) return;
     scrollIntoContainer(container, articleRef.current, reducedMotionScrollBehavior());
   }, [active]);
+
+  function applyPoints(raw: number) {
+    const capped = Math.min(maxPoints, Math.max(0, Math.round(raw * 100) / 100));
+    onChange({
+      points: capped,
+      verdict: capped === maxPoints ? 'met' : capped === 0 ? 'not_met' : 'partially_met',
+    });
+  }
 
   return (
     <article
@@ -74,7 +80,7 @@ export function ManualCriterionCard({
       </button>
 
       <div className="flex flex-col gap-3.5 px-4 pb-4">
-        <Badge variant="warning">AI chưa chấm tiêu chí này</Badge>
+        <Badge variant="warning">{badgeLabel}</Badge>
 
         <div className="flex flex-col gap-2">
           <span className="section-label">Chấm tay</span>
@@ -84,12 +90,7 @@ export function ManualCriterionCard({
                 key={value}
                 type="button"
                 aria-pressed={draft.points === value}
-                onClick={() =>
-                  onChange({
-                    points: value,
-                    verdict: value === maxPoints ? 'met' : value === 0 ? 'not_met' : 'partially_met',
-                  })
-                }
+                onClick={() => applyPoints(value)}
                 className={[
                   'h-8 rounded-sm border px-3.5 text-small font-semibold tabular-nums transition-colors',
                   draft.points === value
@@ -100,6 +101,29 @@ export function ManualCriterionCard({
                 {value}
               </button>
             ))}
+            <label className="flex items-center gap-1.5 text-caption text-muted-foreground">
+              <span className="sr-only">Điểm tự nhập</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={maxPoints}
+                step="0.25"
+                value={typed}
+                aria-label={`Điểm tiêu chí ${index + 1}, tối đa ${maxPoints}`}
+                onChange={(e) => setTyped(e.target.value)}
+                onBlur={() => {
+                  const n = Number(typed.replace(',', '.'));
+                  if (Number.isFinite(n)) applyPoints(n);
+                  else setTyped(String(draft.points));
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                }}
+                className="h-8 w-20 rounded-sm border border-border bg-surface px-2 text-small font-semibold tabular-nums"
+              />
+              <span>/ {maxPoints}</span>
+            </label>
           </div>
         </div>
       </div>

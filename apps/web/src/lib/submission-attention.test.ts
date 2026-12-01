@@ -18,6 +18,8 @@ function make(overrides: Partial<SessionOverviewItem> = {}): SessionOverviewItem
     name: 'Giữa kỳ #2',
     code: 'GK2',
     courseName: 'Nhập môn CSDL',
+    courseCode: null,
+    usesAiGrading: true,
     classId: 'class-1',
     className: 'CINE',
     roomName: 'A3-01',

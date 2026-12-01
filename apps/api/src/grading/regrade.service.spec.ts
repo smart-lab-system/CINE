@@ -82,4 +82,14 @@ describe('forceRegradeAiRefusal', () => {
       forceRegradeAiRefusal({ status: 'flagged_for_review', aiTotalScore: null })?.code,
     ).toBe('force_not_allowed');
   });
+
+  it('từ chối môn ngoài whitelist AI', () => {
+    expect(
+      forceRegradeAiRefusal({
+        status: 'flagged_for_review',
+        aiTotalScore: '7',
+        courseCode: '4220002399',
+      })?.code,
+    ).toBe('not_ai_course');
+  });
 });

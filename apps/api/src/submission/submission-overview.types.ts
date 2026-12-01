@@ -17,6 +17,13 @@ export interface SessionOverviewItem {
   name: string;
   code: string;
   courseName: string;
+  /** Mã môn catalog (`course.code`); null nếu lớp legacy chưa gắn. */
+  courseCode: string | null;
+  /**
+   * `true` khi môn trong whitelist AI (hoặc lớp chưa gắn mã).
+   * `false` → bắt đầu chấm mở form nhập điểm tay theo rubric.
+   */
+  usesAiGrading: boolean;
   classId: string;
   className: string | null;
   roomName: string;

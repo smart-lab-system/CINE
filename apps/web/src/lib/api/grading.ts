@@ -238,6 +238,8 @@ export interface StartGradingResult {
   rubricVersion: number;
   queued: number;
   alreadyGraded: number;
+  /** `manual` = không xếp hàng AI; thiếu field (API cũ) coi như `ai`. */
+  mode?: 'ai' | 'manual';
 }
 
 function fail(error: unknown, response: Response): Error {
