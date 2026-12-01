@@ -10,12 +10,16 @@ import {
 } from '@nestjs/common';
 import type { NormalizedSourceItem } from '../normalize/snippet-normalize';
 import {
+  type JplagAutoDetectLanguage,
   type JplagDemoLanguage,
   type JplagDemoProfile,
   type JplagDemoRunProfile,
+  detectJplagLanguagesFromPaths,
   jplagCliLanguage,
   jplagCliSuffixes,
+  jplagCliSuffixesForLanguages,
   jplagDemoDefaultExt,
+  jplagLanguageFromPath,
   resolveJplagJarPath,
   resolveJplagJavaBin,
   resolveJplagMinTokens,
@@ -48,18 +52,50 @@ export type JplagRunnerRunResult = {
   } | null;
 };
 
+export type JplagProfileError = {
+  profile: JplagDemoRunProfile;
+  message: string;
+};
+
 export type JplagDualComparisonResult = {
+  /** Primary language: highest compare-file weight (tie → higher similarity). */
   language: JplagDemoLanguage;
+  /** Public runs: text (if any) + primary language run (weighted headline uses languageRuns). */
   runs: JplagRunnerRunResult[];
+  /** Every successful per-language native/SWC run. */
+  languageRuns: JplagRunnerRunResult[];
+  /** Weighted average of languageRuns by compareFileCount; null if none. */
+  weightedSimilarity: number | null;
+  /** Profiles that failed (e.g. SWC) while others may still succeed. */
+  profileErrors: JplagProfileError[];
 };
 
 export type JplagDualComparisonInput = {
-  language: JplagDemoLanguage;
+  /**
+   * @deprecated Ignored - languages are auto-detected from compare file paths.
+   * Kept optional for call-site compatibility during migration.
+   */
+  language?: JplagDemoLanguage;
   extensionItems: NormalizedSourceItem[];
   compareFiles: JplagCompareFile[];
   /** Defaults to `['text', 'swc']`. */
   profiles?: JplagDemoProfile[];
 };
+
+/** Nest HttpException often puts the user message on getResponse(), not .message. */
+export function jplagErrorMessage(error: unknown): string {
+  if (error && typeof error === 'object' && 'getResponse' in error) {
+    const res = (error as { getResponse: () => unknown }).getResponse();
+    if (typeof res === 'string' && res.trim()) return res;
+    if (res && typeof res === 'object' && 'message' in res) {
+      const msg = (res as { message: unknown }).message;
+      if (typeof msg === 'string' && msg.trim()) return msg;
+      if (Array.isArray(msg) && msg.length > 0) return msg.map(String).join('; ');
+    }
+  }
+  if (error instanceof Error && error.message.trim()) return error.message;
+  return String(error);
+}
 
 @Injectable()
 export class JplagRunnerService {
@@ -88,38 +124,60 @@ export class JplagRunnerService {
   }
 
   /**
-   * Stage both sides, run dual profiles (text + language), parse each `.jplag`.
-   * Caller owns Storage upload / DB persist.
+   * Auto-detect languages from compare paths, run text once + language per detected
+   * lang. Headline language similarity is weighted by compare file counts.
+   * Isolates per-profile / per-lang failures. Caller owns Storage upload / DB persist.
    */
   async runDualComparison(
     input: JplagDualComparisonInput,
   ): Promise<JplagDualComparisonResult> {
-    const { language, extensionItems, compareFiles } = input;
+    const { extensionItems, compareFiles } = input;
     const profiles = input.profiles ?? (['text', 'swc'] as JplagDemoProfile[]);
     const { javaBin, jarPath } = await this.assertRuntime();
 
     if (extensionItems.length === 0) {
       throw new BadRequestException('Không có snippet extension để so sánh.');
     }
-    if (compareFiles.length === 0) {
-      throw new BadRequestException('Không có file compare để so sánh.');
+
+    const allowlisted = compareFiles.filter((f) => jplagLanguageFromPath(f.path) != null);
+    if (allowlisted.length === 0) {
+      throw new BadRequestException(
+        'Không có file compare thuộc java / c·c++ / js / ts để so sánh.',
+      );
     }
 
+    const detected = detectJplagLanguagesFromPaths(allowlisted.map((f) => f.path));
+    if (detected.length === 0) {
+      throw new BadRequestException(
+        'Không nhận diện được ngôn ngữ JPlag từ đuôi file so sánh.',
+      );
+    }
+
+    const partitions = partitionCompareFilesByLanguage(allowlisted);
     const runs: JplagRunnerRunResult[] = [];
-    for (const profile of profiles) {
-      const workRoot = await fs.mkdtemp(path.join(os.tmpdir(), `cine-jplag-${profile}-`));
+    const languageRuns: JplagRunnerRunResult[] = [];
+    const profileErrors: JplagProfileError[] = [];
+
+    if (profiles.includes('text')) {
+      const workRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'cine-jplag-text-'));
       try {
         runs.push(
           await this.runSingleProfile({
             workRoot,
             javaBin,
             jarPath,
-            language,
-            profile,
+            language: detected[0]!,
+            profile: 'text',
             extensionItems,
-            compareFiles,
+            compareFiles: allowlisted,
+            textLanguages: detected,
+            matchAnyDetectedLanguage: true,
           }),
         );
+      } catch (error) {
+        const message = jplagErrorMessage(error).slice(0, 2000);
+        profileErrors.push({ profile: 'text', message });
+        this.logger.warn(`JPlag profile text failed: ${message}`);
       } finally {
         await fs.rm(workRoot, { recursive: true, force: true }).catch((err) => {
           this.logger.warn(
@@ -129,7 +187,70 @@ export class JplagRunnerService {
       }
     }
 
-    return { language, runs };
+    if (profiles.includes('swc')) {
+      for (const lang of detected) {
+        const part = partitions.get(lang) ?? [];
+        if (part.length === 0) continue;
+        const workRoot = await fs.mkdtemp(path.join(os.tmpdir(), `cine-jplag-${lang}-`));
+        try {
+          languageRuns.push(
+            await this.runSingleProfile({
+              workRoot,
+              javaBin,
+              jarPath,
+              language: lang,
+              profile: 'swc',
+              extensionItems,
+              compareFiles: part,
+            }),
+          );
+        } catch (error) {
+          const message = `${lang}: ${jplagErrorMessage(error)}`.slice(0, 2000);
+          profileErrors.push({ profile: 'language', message });
+          this.logger.warn(`JPlag profile language (${lang}) failed: ${message}`);
+        } finally {
+          await fs.rm(workRoot, { recursive: true, force: true }).catch((err) => {
+            this.logger.warn(
+              `Không xóa workdir JPlag: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          });
+        }
+      }
+
+      const primary = pickPrimaryLanguageRun(languageRuns);
+      if (primary) {
+        const weighted = weightedLanguageSimilarity(languageRuns);
+        runs.push(
+          weighted == null
+            ? primary
+            : {
+                ...primary,
+                similarity: weighted,
+              },
+        );
+      }
+    }
+
+    if (runs.length === 0) {
+      const detail =
+        profileErrors.map((e) => `${e.profile}: ${e.message}`).join(' | ') ||
+        'Không có profile JPlag nào chạy được.';
+      throw new BadRequestException(detail.slice(0, 2000));
+    }
+
+    const primaryRun = pickPrimaryLanguageRun(languageRuns);
+    const language: JplagDemoLanguage =
+      (primaryRun && isJplagAutoDetectCli(primaryRun.cliLanguage)
+        ? primaryRun.cliLanguage
+        : detected[0]!) ?? detected[0]!;
+
+    return {
+      language,
+      runs,
+      languageRuns,
+      weightedSimilarity: weightedLanguageSimilarity(languageRuns),
+      profileErrors,
+    };
   }
 
   private async runSingleProfile(opts: {
@@ -140,6 +261,10 @@ export class JplagRunnerService {
     profile: JplagDemoProfile;
     extensionItems: NormalizedSourceItem[];
     compareFiles: JplagCompareFile[];
+    /** When set (text multi-lang), combined `-p` suffixes. */
+    textLanguages?: readonly JplagDemoLanguage[];
+    /** Text: include snippets for any detected language / null language. */
+    matchAnyDetectedLanguage?: boolean;
   }): Promise<JplagRunnerRunResult> {
     const {
       workRoot,
@@ -149,6 +274,8 @@ export class JplagRunnerService {
       profile,
       extensionItems,
       compareFiles,
+      textLanguages,
+      matchAnyDetectedLanguage,
     } = opts;
 
     const submissions = path.join(workRoot, 'submissions');
@@ -157,11 +284,17 @@ export class JplagRunnerService {
     await fs.mkdir(extensionDir, { recursive: true });
     await fs.mkdir(compareDir, { recursive: true });
 
+    // SWC only when compare tree has JSX/TSX; plain JS/TS uses native `-l` as-is.
+    const applySwcTransform =
+      profile === 'swc' && compareSourcesNeedSwcTransform(compareFiles.map((f) => f.path));
+
     const extensionFileCount = await this.writeExtensionSide(
       extensionDir,
       extensionItems,
       language,
       profile,
+      applySwcTransform,
+      matchAnyDetectedLanguage ? textLanguages ?? [language] : undefined,
     );
     if (extensionFileCount === 0) {
       throw new BadRequestException(
@@ -174,6 +307,7 @@ export class JplagRunnerService {
       compareFiles,
       language,
       profile,
+      applySwcTransform,
     );
     if (compareFileCount === 0) {
       throw new BadRequestException(
@@ -181,7 +315,12 @@ export class JplagRunnerService {
       );
     }
 
-    await this.runJplag(javaBin, jarPath, language, profile, workRoot);
+    const suffixes =
+      profile === 'text' && textLanguages && textLanguages.length > 0
+        ? jplagCliSuffixesForLanguages(textLanguages, 'text')
+        : jplagCliSuffixes(language, profile);
+
+    await this.runJplag(javaBin, jarPath, language, profile, workRoot, suffixes);
 
     const reportPath = path.join(workRoot, 'out.jplag');
     const reportBuffer = await fs.readFile(reportPath);
@@ -215,17 +354,34 @@ export class JplagRunnerService {
     items: NormalizedSourceItem[],
     language: JplagDemoLanguage,
     profile: JplagDemoProfile,
+    applySwcTransform: boolean,
+    matchLanguages?: readonly JplagDemoLanguage[],
   ): Promise<number> {
-    const ext = jplagDemoDefaultExt(language, profile);
+    const allowed = matchLanguages ? new Set(matchLanguages) : null;
     let count = 0;
     for (const item of items) {
       if (item.language) {
         const mapped = mapContributeLanguage(item.language);
-        if (mapped && mapped !== language) continue;
+        if (mapped) {
+          if (allowed) {
+            if (!allowed.has(mapped)) continue;
+          } else if (mapped !== language) {
+            continue;
+          }
+        }
       }
+      const mappedLang = item.language ? mapContributeLanguage(item.language) : null;
+      const writeLang = mappedLang ?? language;
+      const writeExt = jplagDemoDefaultExt(writeLang, profile);
       const safe = item.id.replace(/[^A-Za-z0-9._-]+/g, '-') || `snippet-${count}`;
-      const body = prepareSourceForJplag(item.content, language, profile, `${safe}${ext}`);
-      await fs.writeFile(path.join(dir, `${safe}${ext}`), body, 'utf8');
+      const body = prepareSourceForJplag(
+        item.content,
+        writeLang,
+        profile,
+        `${safe}${writeExt}`,
+        applySwcTransform,
+      );
+      await fs.writeFile(path.join(dir, `${safe}${writeExt}`), body, 'utf8');
       count += 1;
     }
     return count;
@@ -236,17 +392,18 @@ export class JplagRunnerService {
     files: JplagCompareFile[],
     language: JplagDemoLanguage,
     profile: JplagDemoProfile,
+    applySwcTransform: boolean,
   ): Promise<number> {
     let count = 0;
     for (const file of files) {
       const rel = sanitizeRelativePath(file.path);
       if (!rel) continue;
-      const staged = stageCompareRelativePath(rel, language, profile);
+      const staged = stageCompareRelativePath(rel, language, profile, applySwcTransform);
       const dest = path.join(dir, ...staged.split('/'));
       await fs.mkdir(path.dirname(dest), { recursive: true });
       await fs.writeFile(
         dest,
-        prepareSourceForJplag(file.content, language, profile, staged),
+        prepareSourceForJplag(file.content, language, profile, staged, applySwcTransform),
         'utf8',
       );
       count += 1;
@@ -260,9 +417,11 @@ export class JplagRunnerService {
     language: JplagDemoLanguage,
     profile: JplagDemoProfile,
     workRoot: string,
+    suffixesOverride?: string | null,
   ): Promise<void> {
     const cliLang = jplagCliLanguage(language, profile);
-    const suffixes = jplagCliSuffixes(language, profile);
+    const suffixes =
+      suffixesOverride !== undefined ? suffixesOverride : jplagCliSuffixes(language, profile);
     const minTokens = resolveJplagMinTokens();
     const jarAbs = path.resolve(jarPath);
     const args = [
@@ -358,14 +517,83 @@ export function mapContributeLanguage(raw: string): JplagDemoLanguage | null {
   return null;
 }
 
-/** SWC when profile=swc + JS/TS; otherwise passthrough. */
+export function partitionCompareFilesByLanguage(
+  files: JplagCompareFile[],
+): Map<JplagAutoDetectLanguage, JplagCompareFile[]> {
+  const map = new Map<JplagAutoDetectLanguage, JplagCompareFile[]>();
+  for (const file of files) {
+    const lang = jplagLanguageFromPath(file.path);
+    if (!lang) continue;
+    const list = map.get(lang);
+    if (list) list.push(file);
+    else map.set(lang, [file]);
+  }
+  return map;
+}
+
+/** Weighted mean by compareFileCount; null when no positive weights. */
+export function weightedLanguageSimilarity(
+  runs: ReadonlyArray<{ similarity: number; compareFileCount: number }>,
+): number | null {
+  let weightedSum = 0;
+  let weightSum = 0;
+  for (const run of runs) {
+    const w = run.compareFileCount;
+    if (!Number.isFinite(w) || w <= 0) continue;
+    if (!Number.isFinite(run.similarity)) continue;
+    weightedSum += run.similarity * w;
+    weightSum += w;
+  }
+  if (weightSum <= 0) return null;
+  return weightedSum / weightSum;
+}
+
+/** Highest compareFileCount; tie → higher similarity. */
+export function pickPrimaryLanguageRun(
+  runs: readonly JplagRunnerRunResult[],
+): JplagRunnerRunResult | null {
+  if (runs.length === 0) return null;
+  return runs.reduce((best, cur) => {
+    if (cur.compareFileCount > best.compareFileCount) return cur;
+    if (cur.compareFileCount < best.compareFileCount) return best;
+    return cur.similarity >= best.similarity ? cur : best;
+  });
+}
+
+function isJplagAutoDetectCli(value: string): value is JplagAutoDetectLanguage {
+  return (
+    value === 'java' ||
+    value === 'cpp' ||
+    value === 'javascript' ||
+    value === 'typescript'
+  );
+}
+
+/** True when compare tree includes JSX/TSX that needs SWC before native `-l`. */
+export function compareSourcesNeedSwcTransform(paths: Iterable<string>): boolean {
+  for (const raw of paths) {
+    const p = raw.replace(/\\/g, '/');
+    if (/\.(jsx|tsx)$/i.test(p)) return true;
+  }
+  return false;
+}
+
+/**
+ * SWC when profile=swc + JS/TS + applySwcTransform; otherwise passthrough.
+ * `applySwcTransform` is false when compare sources have no `.jsx`/`.tsx`.
+ */
 export function prepareSourceForJplag(
   content: string,
   language: JplagDemoLanguage,
   profile: JplagDemoProfile,
   filenameHint?: string,
+  applySwcTransform = true,
 ): string {
-  if (profile !== 'swc' || (language !== 'javascript' && language !== 'typescript')) {
+  if (
+    !applySwcTransform ||
+    profile !== 'swc' ||
+    (language !== 'javascript' && language !== 'typescript')
+  ) {
     return content;
   }
   try {
@@ -378,13 +606,14 @@ export function prepareSourceForJplag(
   }
 }
 
-/** Remap .jsx→.js only for SWC profile. */
+/** Remap .jsx→.js / .tsx→.ts only when SWC transform is active. */
 export function stageCompareRelativePath(
   rel: string,
   language: JplagDemoLanguage,
   profile: JplagDemoProfile,
+  applySwcTransform = true,
 ): string {
-  if (profile !== 'swc') return rel;
+  if (profile !== 'swc' || !applySwcTransform) return rel;
   if (language === 'javascript') {
     return rel.replace(/\.(jsx|mjs|cjs)$/i, '.js');
   }

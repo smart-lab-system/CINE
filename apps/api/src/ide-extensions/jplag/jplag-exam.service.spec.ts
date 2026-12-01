@@ -15,29 +15,38 @@ async function makeZip(files: Record<string, string>): Promise<Buffer> {
 }
 
 describe('loadCompareFilesFromBytes', () => {
-  it('giải nén .zip JS và lọc đuôi phù hợp', async () => {
+  it('giải nén .zip và lấy mọi đuôi allowlist (bỏ md)', async () => {
     const bytes = await makeZip({
       'src/main.js': 'console.log(1)\n',
       'readme.md': 'docs\n',
       'lib/util.mjs': 'export const x = 1\n',
     });
-    const files = await loadCompareFilesFromBytes(bytes, 'dap-an.zip', 'javascript');
+    const files = await loadCompareFilesFromBytes(bytes, 'dap-an.zip');
     expect(files.map((f) => f.path).sort()).toEqual(['lib/util.mjs', 'src/main.js']);
+  });
+
+  it('zip lẫn java + js → lấy cả hai', async () => {
+    const bytes = await makeZip({
+      'Main.java': 'class Main {}\n',
+      'app.js': 'console.log(1)\n',
+      'notes.txt': 'x\n',
+    });
+    const files = await loadCompareFilesFromBytes(bytes, 'mixed.zip');
+    expect(files.map((f) => f.path).sort()).toEqual(['Main.java', 'app.js']);
   });
 
   it('file nguồn đơn không phải zip → một compare file', async () => {
     const files = await loadCompareFilesFromBytes(
       Buffer.from('int main(){return 0;}\n'),
       'main.cpp',
-      'cpp',
     );
     expect(files).toHaveLength(1);
     expect(files[0]?.path).toBe('main.cpp');
   });
 
-  it('zip không có mã phù hợp ngôn ngữ → lỗi', async () => {
-    const bytes = await makeZip({ 'readme.md': 'x\n' });
-    await expect(loadCompareFilesFromBytes(bytes, 'dap-an.zip', 'java')).rejects.toThrow(
+  it('zip chỉ có md / py → lỗi', async () => {
+    const bytes = await makeZip({ 'readme.md': 'x\n', 'main.py': 'print(1)\n' });
+    await expect(loadCompareFilesFromBytes(bytes, 'dap-an.zip')).rejects.toThrow(
       /không có file mã nguồn/,
     );
   });

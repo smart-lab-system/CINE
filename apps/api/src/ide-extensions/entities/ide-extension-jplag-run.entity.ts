@@ -5,6 +5,20 @@ export type IdeExtensionJplagRunKind = 'vs_model' | 'vs_student';
 export type IdeExtensionJplagRunStatus = 'pending' | 'running' | 'completed' | 'failed';
 export type IdeExtensionJplagRunTrigger = 'scan' | 'submission' | 'manual';
 
+export type JplagLanguageBreakdownEntry = {
+  similarity: number;
+  weight: number;
+  cliLanguage: string;
+  reportKey: string;
+  comparisonKey: string;
+};
+
+export type JplagLanguageBreakdown = {
+  weightedSimilarity: number;
+  primaryLanguage: string;
+  byLanguage: Record<string, JplagLanguageBreakdownEntry>;
+};
+
 @Entity({ name: 'ide_extension_jplag_run' })
 @Index('idx_jplag_run_session', ['examSessionId'])
 export class IdeExtensionJplagRunEntity extends BaseEntity {
@@ -75,6 +89,9 @@ export class IdeExtensionJplagRunEntity extends BaseEntity {
 
   @Column({ name: 'comparison_language_key', type: 'varchar', nullable: true })
   comparisonLanguageKey!: string | null;
+
+  @Column({ name: 'language_breakdown', type: 'jsonb', nullable: true })
+  languageBreakdown!: JplagLanguageBreakdown | null;
 
   @Column({ type: 'text', nullable: true })
   error!: string | null;
