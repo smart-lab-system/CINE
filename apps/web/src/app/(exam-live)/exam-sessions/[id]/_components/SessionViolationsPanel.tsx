@@ -15,6 +15,11 @@ import {
   type ViolationExtension,
   type ViolationIncident,
 } from '@/lib/api/ide-utilities';
+import {
+  formatJplagRunError,
+  isNoNormalizedSnippetError,
+  jplagRunStatusLabel,
+} from '@/lib/jplag-run-display';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 function formatDate(value: string | null | undefined): string {
@@ -45,19 +50,12 @@ function pct(n: number | null | undefined): string {
   return `${(n * 100).toFixed(1)}%`;
 }
 
-function jplagStatusLabel(status: IdeExtensionJplagRunStatus | null | undefined): string {
-  switch (status) {
-    case 'pending':
-      return 'Chờ chạy';
-    case 'running':
-      return 'Đang chạy';
-    case 'completed':
-      return 'Xong';
-    case 'failed':
-      return 'Lỗi';
-    default:
-      return '-';
-  }
+function jplagStatusLabel(
+  status: IdeExtensionJplagRunStatus | null | undefined,
+  error?: string | null,
+): string {
+  if (!status) return '-';
+  return jplagRunStatusLabel(status, error);
 }
 
 function flattenIncidents(ext: ViolationExtension): ViolationIncident[] {
@@ -270,9 +268,13 @@ function ViolationRows({
             <span className="tabular-nums">{pct(ext.jplagText)}</span>
           ) : (
             <span className="flex flex-col gap-0.5">
-              <span>{jplagStatusLabel(ext.jplagStatus)}</span>
-              {ext.jplagStatus === 'failed' && ext.jplagError ? (
-                <span className="max-w-xs text-caption text-destructive">{ext.jplagError}</span>
+              <span>{jplagStatusLabel(ext.jplagStatus, ext.jplagError)}</span>
+              {ext.jplagStatus === 'failed' &&
+              ext.jplagError &&
+              !isNoNormalizedSnippetError(ext.jplagError) ? (
+                <span className="max-w-xs text-caption text-destructive">
+                  {formatJplagRunError(ext.jplagError)}
+                </span>
               ) : null}
             </span>
           )}
@@ -298,10 +300,14 @@ function ViolationRows({
                 <div>
                   <dt className="text-muted-foreground">JPlag</dt>
                   <dd>
-                    {jplagStatusLabel(ext.jplagStatus)}
+                    {jplagStatusLabel(ext.jplagStatus, ext.jplagError)}
                     {ext.jplagStatus === 'completed' ? ` · text ${pct(ext.jplagText)}` : ''}
-                    {ext.jplagStatus === 'failed' && ext.jplagError ? (
-                      <p className="mt-0.5 text-caption text-destructive">{ext.jplagError}</p>
+                    {ext.jplagStatus === 'failed' &&
+                    ext.jplagError &&
+                    !isNoNormalizedSnippetError(ext.jplagError) ? (
+                      <p className="mt-0.5 text-caption text-destructive">
+                        {formatJplagRunError(ext.jplagError)}
+                      </p>
                     ) : null}
                   </dd>
                 </div>

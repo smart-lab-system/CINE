@@ -356,12 +356,12 @@ function ComputersMasterDataContent() {
       />
 
       <Dialog open={pcOpen} onOpenChange={setPcOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogContent className="flex h-[75vh] max-h-[75vh] w-[75vw] max-w-[75vw] flex-col gap-4 overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingPcId ? 'Sửa máy tính' : 'Thêm máy tính'}</DialogTitle>
           </DialogHeader>
-          <div className="grid gap-3">
-            <div className="grid gap-1.5">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5 sm:col-span-2">
               <Label>Phòng</Label>
               <SearchableSelect
                 value={pcForm.roomId}
@@ -436,7 +436,7 @@ function ComputersMasterDataContent() {
               </Select>
             </div>
             {editingPcId ? (
-              <label className="flex items-start gap-2 rounded-md border px-3 py-2 text-sm">
+              <label className="flex items-start gap-2 rounded-md border px-3 py-2 text-sm sm:col-span-2">
                 <input
                   type="checkbox"
                   className="mt-0.5"

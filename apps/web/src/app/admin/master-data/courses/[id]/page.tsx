@@ -24,6 +24,7 @@ import {
   useSemesters,
 } from '@/hooks/useMasterData';
 import { useCourseSections } from '@/hooks/useAdminCourseSections';
+import { formatShortSemesterLabel } from '@/lib/master-data-defaults';
 import {
   AccountNameButton,
   AccountPreviewDialog,
@@ -257,9 +258,12 @@ function ClassesTab({
                   ) : null}
                 </TableCell>
                 <TableCell>{row.courseName}</TableCell>
-                <TableCell>{row.semesterName ?? '-'}</TableCell>
-                <TableCell className="font-mono">
-                  {row.nominalClassName?.split(' - ')[0] ?? '-'}
+                <TableCell>{formatShortSemesterLabel(row.semesterName)}</TableCell>
+                <TableCell
+                  className="font-mono"
+                  title={row.nominalClassName ?? undefined}
+                >
+                  {row.nominalClassName?.split(' — ')[0] ?? '-'}
                 </TableCell>
                 <TableCell>
                   <AccountNameButton
@@ -326,7 +330,9 @@ function ExamsTab({
                     onOpen={onOpenAccount}
                   />
                 </TableCell>
-                <TableCell>{e.resolvedSemesterName ?? '-'}</TableCell>
+                <TableCell>
+                  {formatShortSemesterLabel(e.resolvedSemesterName)}
+                </TableCell>
                 <TableCell
                   className="text-center"
                   onClick={(ev) => ev.stopPropagation()}
@@ -388,7 +394,9 @@ function RubricsTab({
                     onOpen={onOpenAccount}
                   />
                 </TableCell>
-                <TableCell>{r.resolvedSemesterName ?? '-'}</TableCell>
+                <TableCell>
+                  {formatShortSemesterLabel(r.resolvedSemesterName)}
+                </TableCell>
                 <TableCell
                   className="text-center"
                   onClick={(ev) => ev.stopPropagation()}

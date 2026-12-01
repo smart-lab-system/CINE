@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
 vi.mock('next/navigation', () => ({
@@ -29,6 +29,11 @@ vi.mock('@/hooks/useGrading', () => ({
       },
     ],
   }),
+  useSaveRubric: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
+}));
+
+vi.mock('@/hooks/useRubricErrors', () => ({
+  useCopyErrors: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 vi.mock('@/hooks/useTeaching', () => ({
@@ -106,5 +111,19 @@ describe('/teacher/rubrics - Rubric theo câu hỏi', () => {
     } finally {
       mm.restore();
     }
+  });
+
+  it('nút Tạo rubric mở hộp thoại chỉ với 2 loại theo câu hỏi', () => {
+    render(<QsRubricsPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo rubric' }));
+    expect(screen.getByRole('heading', { name: 'Tạo rubric mới' })).toBeInTheDocument();
+    const kinds = screen.getByRole('group', { name: 'Loại rubric' });
+    expect(
+      within(kinds).getByRole('button', { name: /^Theo câu hỏi \(nhiều cách giải\)/ }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      within(kinds).getByRole('button', { name: /^Theo tiêu chí chấm/ }),
+    ).toBeInTheDocument();
+    expect(within(kinds).queryByRole('button', { name: /^Theo tiêu chí chung/ })).toBeNull();
   });
 });

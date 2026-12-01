@@ -12,7 +12,6 @@ import {
   postVersionJplagDemo,
   requestVersionExtract,
   type ExtractTreeNode,
-  type JplagDemoLanguage,
   type JplagDemoResult,
   type JplagDemoRunProfile,
   type NormalizedSourcesView,
@@ -20,14 +19,6 @@ import {
 } from '@/lib/api/ide-utilities';
 import { JplagComparisonViewer } from '@/components/jplag/jplag-comparison-viewer';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-
-const JPLAG_DEMO_LANGUAGE_OPTIONS: { value: JplagDemoLanguage; label: string }[] = [
-  { value: 'javascript', label: 'JavaScript / JSX' },
-  { value: 'typescript', label: 'TypeScript / TSX' },
-  { value: 'cpp', label: 'C / C++' },
-  { value: 'python3', label: 'Python' },
-  { value: 'java', label: 'Java' },
-];
 
 function formatSize(bytes: number | null | undefined) {
   if (bytes == null || Number.isNaN(bytes)) return '-';
@@ -143,7 +134,6 @@ export default function IdeExtensionVersionBrowsePage() {
   const [normalizedBusy, setNormalizedBusy] = useState(false);
   const [normalizedError, setNormalizedError] = useState<string | null>(null);
   const [selectedSnippetId, setSelectedSnippetId] = useState<string | null>(null);
-  const [jplagLanguage, setJplagLanguage] = useState<JplagDemoLanguage>('javascript');
   const [jplagZip, setJplagZip] = useState<File | null>(null);
   const [jplagFolderFiles, setJplagFolderFiles] = useState<File[]>([]);
   const [jplagBusy, setJplagBusy] = useState(false);
@@ -302,7 +292,6 @@ export default function IdeExtensionVersionBrowsePage() {
     setJplagBusy(true);
     try {
       const result = await postVersionJplagDemo(versionId, {
-        language: jplagLanguage,
         archive: jplagZip,
         files: jplagFolderFiles,
       });
@@ -390,24 +379,11 @@ export default function IdeExtensionVersionBrowsePage() {
               <p className="font-medium">So sánh demo (JPlag)</p>
               <p className="text-xs text-muted-foreground">
                 Mỗi lần so luôn chạy hai profile: <code className="font-mono">text</code> và{' '}
-                <code className="font-mono">language</code> (JS/TS = SWC + parser). Cần Java + JAR
-                trên máy chạy API.
+                <code className="font-mono">language</code>. Ngôn ngữ tự nhận từ đuôi file (java /
+                c·c++ / js / ts); language = trung bình có trọng số theo số file. Cần Java + JAR trên
+                máy chạy API.
               </p>
               <div className="flex flex-wrap items-end gap-3">
-                <label className="flex flex-col gap-1 text-xs">
-                  Ngôn ngữ
-                  <select
-                    className="h-9 rounded-md border bg-background px-2 text-sm"
-                    value={jplagLanguage}
-                    onChange={(e) => setJplagLanguage(e.target.value as JplagDemoLanguage)}
-                  >
-                    {JPLAG_DEMO_LANGUAGE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
                 <label className="flex flex-col gap-1 text-xs">
                   ZIP
                   <input

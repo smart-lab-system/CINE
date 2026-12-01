@@ -83,7 +83,9 @@ export function SetupExamPicker({
   async function confirmAttach(exam: CourseExamSummary) {
     setConfirming(true);
     try {
-      const { blob, filename } = await fetchCourseExamDocx(exam.id);
+      const { blob, filename } = await fetchCourseExamDocx(exam.id, {
+        preferredFilename: exam.title,
+      });
       const file = new File([blob], filename, {
         type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       });
@@ -111,7 +113,7 @@ export function SetupExamPicker({
       </Button>
       {!courseId ? (
         <p className="text-caption text-muted-foreground">
-          Phiên chưa gắn môn catalog - không mở được kho đề.
+          Phiên chưa gắn môn catalog - không mở được ngân hàng đề.
         </p>
       ) : null}
 
@@ -134,7 +136,7 @@ export function SetupExamPicker({
           />
 
           {exams.isLoading ? (
-            <p className="text-small text-muted-foreground">Đang tải kho đề…</p>
+            <p className="text-small text-muted-foreground">Đang tải ngân hàng đề…</p>
           ) : exams.isError ? (
             <p className="text-small text-destructive">Không tải được danh sách đề.</p>
           ) : rows.length === 0 ? (
@@ -186,7 +188,7 @@ export function SetupExamPicker({
           <DialogHeader>
             <DialogTitle>Xác nhận gắn đề thi</DialogTitle>
             <DialogDescription>
-              Hệ thống sẽ xuất Word từ kho đề và tải lên tài liệu phát của phiên.
+              Hệ thống sẽ xuất Word từ ngân hàng đề và tải lên tài liệu phát của phiên.
             </DialogDescription>
           </DialogHeader>
           {detail.isLoading ? (

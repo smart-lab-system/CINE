@@ -116,7 +116,9 @@ export function UploadExamPreviewDialog({
         questions: parsed,
       });
       createdId = exam.id;
-      const { blob, filename } = await fetchCourseExamDocx(exam.id);
+      const { blob, filename } = await fetchCourseExamDocx(exam.id, {
+        preferredFilename: exam.title,
+      });
       const file = new File([blob], filename, {
         type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       });

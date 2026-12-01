@@ -36,6 +36,7 @@ export function QsRubricForm({
   seedApproaches,
   requireCourse = false,
   seedCourseId,
+  singleApproach = false,
 }: {
   rubric?: Rubric;
   existingNames: string[];
@@ -45,6 +46,8 @@ export function QsRubricForm({
   seedApproaches?: QsApproachRow[];
   requireCourse?: boolean;
   seedCourseId?: string | null;
+  /** Tạo với đúng một cách giải - ẩn nút thêm/xoá cách giải. */
+  singleApproach?: boolean;
 }) {
   const seq = useRef(0);
   const nextId = () => `qs-${++seq.current}`;
@@ -56,17 +59,21 @@ export function QsRubricForm({
   );
   const [approaches, setApproaches] = useState<QsApproachRow[]>(() => {
     if (rubric) return approachesFromRubric(rubric);
-    if (seedApproaches?.length) return seedApproaches;
+    if (seedApproaches?.length) {
+      return singleApproach ? seedApproaches.slice(0, 1) : seedApproaches;
+    }
     return [newQsApproach(nextId(), nextId(), approachOrdinalLabel(0))];
   });
   const [totalPoints, setTotalPoints] = useState(() => {
     if (rubric) return String(rubric.totalPoints);
-    const max = maxApproachCaps(seedApproaches ?? []);
+    const seeded = singleApproach ? (seedApproaches ?? []).slice(0, 1) : (seedApproaches ?? []);
+    const max = maxApproachCaps(seeded);
     return max > 0 ? String(max) : '10';
   });
   const [active, setActive] = useState(0);
   const save = useSaveRubric();
   const teaching = useTeachingClasses();
+  const lockSingle = singleApproach && !editing;
 
   const courseOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -119,7 +126,13 @@ export function QsRubricForm({
     );
     save.mutate(payload, {
       onSuccess: (saved) => {
-        toast.success(editing ? 'Đã lưu phiên bản rubric mới.' : 'Đã tạo rubric theo câu hỏi.');
+        toast.success(
+          editing
+            ? 'Đã lưu phiên bản rubric mới.'
+            : lockSingle
+              ? 'Đã tạo rubric theo tiêu chí chấm.'
+              : 'Đã tạo rubric theo câu hỏi.',
+        );
         onSaved(saved);
         onClose();
       },
@@ -130,15 +143,31 @@ export function QsRubricForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{editing ? 'Sửa rubric theo câu hỏi' : 'Tạo rubric theo câu hỏi'}</DialogTitle>
+        <DialogTitle>
+          {editing
+            ? 'Sửa rubric theo câu hỏi'
+            : lockSingle
+              ? 'Tạo rubric theo tiêu chí chấm'
+              : 'Tạo rubric theo câu hỏi'}
+        </DialogTitle>
       </DialogHeader>
 
       <Alert>
         <AlertDescription>
-          Chấm theo một cách giải; quy đổi{' '}
-          <code className="text-xs">điểm đạt / M × điểm câu</code> với M là tổng điểm của
-          cách giải cao nhất ({formatVnPoints(displayMax)}). Điểm tối đa hiển thị:{' '}
-          {parseCap(totalPoints) ?? '-'} điểm. Không cộng dồn các cách giải.
+          {lockSingle ? (
+            <>
+              Chấm theo các tiêu chí của câu hỏi. Điểm tối đa hiển thị:{' '}
+              {parseCap(totalPoints) ?? '-'} điểm (hiện{' '}
+              {formatVnPoints(displayMax)} từ các tiêu chí).
+            </>
+          ) : (
+            <>
+              Chấm theo một cách giải; quy đổi{' '}
+              <code className="text-xs">điểm đạt / M × điểm câu</code> với M là tổng điểm của
+              cách giải cao nhất ({formatVnPoints(displayMax)}). Điểm tối đa hiển thị:{' '}
+              {parseCap(totalPoints) ?? '-'} điểm. Không cộng dồn các cách giải.
+            </>
+          )}
         </AlertDescription>
       </Alert>
 
@@ -189,80 +218,92 @@ export function QsRubricForm({
         </Alert>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2">
-        {approaches.map((a, i) => {
-          const ordinal = approachOrdinalLabel(i);
-          const custom = a.name.trim() && a.name.trim() !== ordinal ? a.name.trim() : null;
-          return (
-            <Button
-              key={a.id}
-              type="button"
-              size="sm"
-              variant={i === active ? 'default' : 'outline'}
-              onClick={() => setActive(i)}
-            >
-              {ordinal}
-              {custom ? ` - ${custom}` : ''} ({formatVnPoints(sumApproachCaps(a))})
-            </Button>
-          );
-        })}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={approaches.length >= 20}
-          onClick={() => {
-            setApproaches((prev) => [
-              ...prev,
-              newQsApproach(nextId(), nextId(), approachOrdinalLabel(prev.length)),
-            ]);
-            setActive(approaches.length);
-          }}
-        >
-          <Plus className="mr-1 h-4 w-4" />
-          Thêm cách giải
-        </Button>
-      </div>
+      {!lockSingle ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {approaches.map((a, i) => {
+            const ordinal = approachOrdinalLabel(i);
+            const custom = a.name.trim() && a.name.trim() !== ordinal ? a.name.trim() : null;
+            return (
+              <Button
+                key={a.id}
+                type="button"
+                size="sm"
+                variant={i === active ? 'default' : 'outline'}
+                onClick={() => setActive(i)}
+              >
+                {ordinal}
+                {custom ? ` - ${custom}` : ''} ({formatVnPoints(sumApproachCaps(a))})
+              </Button>
+            );
+          })}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={approaches.length >= 20}
+            onClick={() => {
+              setApproaches((prev) => [
+                ...prev,
+                newQsApproach(nextId(), nextId(), approachOrdinalLabel(prev.length)),
+              ]);
+              setActive(approaches.length);
+            }}
+          >
+            <Plus className="mr-1 h-4 w-4" />
+            Thêm cách giải
+          </Button>
+        </div>
+      ) : null}
 
       {current ? (
         <div className="flex flex-col gap-3 rounded-md border border-border p-3">
-          <div className="flex flex-wrap items-end gap-3">
-            <p className="w-full text-sm font-semibold text-foreground">
-              {approachOrdinalLabel(Math.max(0, approaches.findIndex((a) => a.id === current.id)))}
-              <span className="ml-2 font-normal text-muted-foreground">
-                · {current.steps.length} bước · {formatVnPoints(sumApproachCaps(current))} điểm
-              </span>
-            </p>
-            <FormField
-              id={`ap-name-${current.id}`}
-              label="Tên cách giải (tuỳ chọn - mô tả thêm)"
-              className="min-w-[12rem] flex-1"
-              error={errors.approaches[current.id]?.name}
-            >
-              <Input
-                id={`ap-name-${current.id}`}
-                value={current.name}
-                onChange={(e) => patchApproach(current.id, { name: e.target.value })}
-                placeholder={approachOrdinalLabel(
-                  Math.max(0, approaches.findIndex((a) => a.id === current.id)),
+          {!lockSingle ? (
+            <div className="flex flex-wrap items-end gap-3">
+              <p className="w-full text-sm font-semibold text-foreground">
+                {approachOrdinalLabel(
+                  Math.max(
+                    0,
+                    approaches.findIndex((a) => a.id === current.id),
+                  ),
                 )}
-              />
-            </FormField>
-            {approaches.length > 1 ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Xóa cách giải"
-                onClick={() => {
-                  setApproaches((prev) => prev.filter((a) => a.id !== current.id));
-                  setActive((i) => Math.max(0, i - 1));
-                }}
+                <span className="ml-2 font-normal text-muted-foreground">
+                  · {current.steps.length} bước · {formatVnPoints(sumApproachCaps(current))} điểm
+                </span>
+              </p>
+              <FormField
+                id={`ap-name-${current.id}`}
+                label="Tên cách giải (tuỳ chọn - mô tả thêm)"
+                className="min-w-[12rem] flex-1"
+                error={errors.approaches[current.id]?.name}
               >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            ) : null}
-          </div>
+                <Input
+                  id={`ap-name-${current.id}`}
+                  value={current.name}
+                  onChange={(e) => patchApproach(current.id, { name: e.target.value })}
+                  placeholder={approachOrdinalLabel(
+                    Math.max(
+                      0,
+                      approaches.findIndex((a) => a.id === current.id),
+                    ),
+                  )}
+                />
+              </FormField>
+              {approaches.length > 1 ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Xóa cách giải"
+                  onClick={() => {
+                    setApproaches((prev) => prev.filter((a) => a.id !== current.id));
+                    setActive((i) => Math.max(0, i - 1));
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
 
           {errors.approaches[current.id]?.steps ? (
             <p className="text-sm text-destructive">{errors.approaches[current.id]?.steps}</p>
@@ -271,8 +312,9 @@ export function QsRubricForm({
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">
-                Các bước của {approachOrdinalLabel(Math.max(0, approaches.findIndex((a) => a.id === current.id)))}{' '}
-                (theo thứ tự)
+                {lockSingle
+                  ? 'Các tiêu chí chấm'
+                  : `Các bước của ${approachOrdinalLabel(Math.max(0, approaches.findIndex((a) => a.id === current.id)))} (theo thứ tự)`}
               </span>
               <Button
                 type="button"
@@ -286,12 +328,16 @@ export function QsRubricForm({
                 }
               >
                 <Plus className="mr-1 h-4 w-4" />
-                Thêm bước
+                {lockSingle ? 'Thêm tiêu chí' : 'Thêm bước'}
               </Button>
             </div>
 
             {current.steps.map((step, si) => {
               const se = errors.approaches[current.id]?.stepsById?.[step.id];
+              const itemLabel = lockSingle ? `Tiêu chí ${si + 1}` : `Bước ${si + 1} - mô tả`;
+              const deleteLabel = lockSingle
+                ? `Xóa tiêu chí ${si + 1}`
+                : `Xóa bước ${si + 1}`;
               return (
                 <div
                   key={step.id}
@@ -305,11 +351,7 @@ export function QsRubricForm({
                       {si + 1}
                     </span>
                   </div>
-                  <FormField
-                    id={`st-desc-${step.id}`}
-                    label={`Bước ${si + 1} - mô tả`}
-                    error={se?.description}
-                  >
+                  <FormField id={`st-desc-${step.id}`} label={itemLabel} error={se?.description}>
                     <Input
                       id={`st-desc-${step.id}`}
                       value={step.description}
@@ -333,7 +375,7 @@ export function QsRubricForm({
                         type="button"
                         variant="ghost"
                         size="icon"
-                        aria-label={`Xóa bước ${si + 1}`}
+                        aria-label={deleteLabel}
                         onClick={() =>
                           patchApproach(current.id, {
                             steps: current.steps.filter((s) => s.id !== step.id),
@@ -358,7 +400,13 @@ export function QsRubricForm({
           Huỷ
         </Button>
         <Button type="button" onClick={submit} disabled={!canSave}>
-          {busy ? 'Đang lưu…' : editing ? 'Lưu phiên bản mới' : 'Tạo rubric theo câu hỏi'}
+          {busy
+            ? 'Đang lưu…'
+            : editing
+              ? 'Lưu phiên bản mới'
+              : lockSingle
+                ? 'Tạo rubric theo tiêu chí chấm'
+                : 'Tạo rubric theo câu hỏi'}
         </Button>
       </DialogFooter>
     </>
