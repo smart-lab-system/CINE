@@ -13,8 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import {
-  buildPriorityItems,
-  computeDashboardMetrics,
+  classifyDashboardSessions,
   computeSemesterHealth,
   formatSyncTime,
   selectLiveBannerSessions,
@@ -100,13 +99,8 @@ export default function TeacherDashboardPage() {
     [visibleSessions],
   );
 
-  const priorityItems = useMemo(
-    () => buildPriorityItems(visibleSessions),
-    [visibleSessions],
-  );
-
-  const metrics = useMemo(
-    () => computeDashboardMetrics(visibleSessions),
+  const { items: priorityItems, metrics } = useMemo(
+    () => classifyDashboardSessions(visibleSessions),
     [visibleSessions],
   );
 
