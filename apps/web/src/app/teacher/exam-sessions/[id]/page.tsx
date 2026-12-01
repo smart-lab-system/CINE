@@ -239,7 +239,7 @@ function SetupBody({
     requiredFilenames: {
       filename: string;
       deliverableType?: 'document' | 'code_project' | 'image';
-      language?: 'python' | 'cpp' | 'java' | 'node';
+      language?: 'python' | 'cpp' | 'java' | 'node' | 'javascript' | 'typescript';
       entries?: string[];
     }[];
   }) => Promise<unknown>;

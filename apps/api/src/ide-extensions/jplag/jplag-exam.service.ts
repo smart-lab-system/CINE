@@ -16,6 +16,7 @@ import { GradingReferenceService } from '../../grading/grading-reference.service
 import { sourceFilesOf } from '../../grading/pipeline/source-files';
 import { StorageService } from '../../storage/storage.service';
 import { IDE_EXTENSION_KEY_PREFIX } from '../../storage/storage.types';
+import { detectArchiveFormat } from '../../submission/archive-check/archive-reader';
 import { SubmissionEntity } from '../../submission/entities/submission.entity';
 import { IdeExtensionEntity } from '../entities/ide-extension.entity';
 import {
@@ -152,10 +153,10 @@ export class JplagExamService {
         },
       });
       if (existing) {
+        // Manual retry: giữ run completed cũ (không đánh failed "superseded"),
+        // tạo run mới bên cạnh. Pending/running → tái sử dụng.
         if (existing.status === 'completed' && opts.trigger === 'manual') {
-          existing.status = 'failed';
-          existing.error = 'superseded by manual retry';
-          await this.runs.save(existing);
+          // fall through
         } else {
           return existing;
         }
@@ -212,9 +213,7 @@ export class JplagExamService {
       });
       if (existing) {
         if (existing.status === 'completed' && opts.trigger === 'manual') {
-          existing.status = 'failed';
-          existing.error = 'superseded by manual retry';
-          await this.runs.save(existing);
+          // fall through - tạo run mới, giữ completed cũ
         } else {
           return existing;
         }
@@ -335,26 +334,36 @@ export class JplagExamService {
         return;
       }
 
-      const language = requireJplagLanguage(run.language);
+      const language = await this.resolveRunLanguage(run);
       const normalized = await this.ideExtensions.getNormalizedSources(run.versionId);
       if (normalized.mode === 'none' || normalized.items.length === 0) {
         throw new BadRequestException('Extension không có snippet đã chuẩn hóa.');
       }
 
-      const source = await this.gradingReference.getAnswerSource(run.examSessionId);
-      if (!source?.key) {
+      const answer = await this.gradingReference.getAnswerCompareObject(run.examSessionId);
+      if (!answer) {
+        // Chờ GV upload zip/source - không fail cứng (scan thường chạy trước đáp án).
+        await this.deferVsModel(
+          run,
+          'Chờ mã đáp án mẫu (file nguồn hoặc gói .zip)…',
+        );
+        return;
+      }
+      const compareFiles = await loadCompareFilesFromBytes(
+        answer.bytes,
+        answer.filename,
+        language,
+      );
+      if (compareFiles.length === 0) {
         throw new BadRequestException(
-          'Chưa có mã đáp án mẫu (model_answer_source_key) cho phiên này.',
+          'Đáp án mẫu không có file mã nguồn phù hợp ngôn ngữ.',
         );
       }
-      const bytes = await this.storage.getObject(source.key);
-      const content = bytes.toString('utf8');
-      const path = guessSourcePath(source.key, language);
 
       const dual = await this.jplagRunner.runDualComparison({
         language,
         extensionItems: normalized.items,
-        compareFiles: [{ path, content }],
+        compareFiles,
       });
       await this.persistDualResult(run, dual.runs);
     } catch (error) {
@@ -414,7 +423,10 @@ export class JplagExamService {
       if (!run.submissionId) {
         throw new BadRequestException('Thiếu submissionId.');
       }
-      const language = requireJplagLanguage(run.language);
+      const language = await this.resolveRunLanguage(
+        run,
+        run.requiredDeliverableId,
+      );
       const normalized = await this.ideExtensions.getNormalizedSources(run.versionId);
       if (normalized.mode === 'none' || normalized.items.length === 0) {
         throw new BadRequestException('Extension không có snippet đã chuẩn hóa.');
@@ -425,7 +437,7 @@ export class JplagExamService {
         throw new BadRequestException('Không tìm thấy bài nộp.');
       }
       const bytes = await this.storage.getObject(submission.storageKey);
-      const compareFiles = await this.loadSubmissionCompareFiles(
+      const compareFiles = await loadCompareFilesFromBytes(
         bytes,
         submission.storageKey.split('/').pop() ?? 'submission.zip',
         language,
@@ -617,6 +629,26 @@ export class JplagExamService {
   }
 
   /**
+   * Lúc chạy job: nếu run còn thiếu language (gắn đề kho sau khi enqueue, hoặc
+   * enqueue lúc chưa có language), resolve lại từ đề / deliverable rồi ghi run.
+   */
+  private async resolveRunLanguage(
+    run: IdeExtensionJplagRunEntity,
+    requiredDeliverableId?: string | null,
+  ): Promise<JplagDemoLanguage> {
+    const fresh = await this.resolveJplagLanguage(
+      run.examSessionId,
+      requiredDeliverableId ?? run.requiredDeliverableId,
+    );
+    const chosen = fresh ?? run.language;
+    if (fresh && fresh !== run.language) {
+      run.language = fresh;
+      await this.runs.save(run);
+    }
+    return requireJplagLanguage(chosen);
+  }
+
+  /**
    * JPlag language: ưu tiên đề (`exam_problem`), thiếu thì fallback gói nộp
    * `code_project`. Không đổi đường chấm / sandbox.
    */
@@ -681,54 +713,75 @@ export class JplagExamService {
     }));
   }
 
-  private async loadSubmissionCompareFiles(
-    bytes: Buffer,
-    filename: string,
-    language: JplagDemoLanguage,
-  ): Promise<JplagCompareFile[]> {
-    if (language === 'cpp' || language === 'python3') {
-      const extracted = await sourceFilesOf(
-        bytes,
-        filename,
-        language === 'python3' ? 'python' : 'cpp',
-      );
-      if (extracted.kind !== 'ok') {
-        throw new BadRequestException(extracted.reason);
-      }
-      return extracted.files;
-    }
+}
 
-    // JS/TS/Java: unzip allowed suffixes (or treat as single text file).
-    const allowed = JPLAG_DEMO_EXT_BY_LANGUAGE[language];
-    try {
-      const zip = await JSZip.loadAsync(bytes);
-      const out: JplagCompareFile[] = [];
-      for (const name of Object.keys(zip.files)) {
-        const entry = zip.files[name];
-        if (!entry || entry.dir) continue;
-        const rel = sanitizeRelativePath(name);
-        if (!rel) continue;
-        const lower = rel.toLowerCase();
-        if (!allowed.some((e) => lower.endsWith(e))) continue;
-        out.push({ path: rel, content: await entry.async('string') });
-      }
-      if (out.length > 0) return out;
-    } catch {
-      // not a zip
+/**
+ * Bytes bài nộp / đáp án mẫu → file so JPlag. Nhận .zip (lọc đuôi theo ngôn ngữ)
+ * hoặc một file nguồn đơn. Zip hợp lệ nhưng không có mã phù hợp → lỗi, không
+ * nhét cả archive nhị phân vào một file giả.
+ */
+export async function loadCompareFilesFromBytes(
+  bytes: Buffer,
+  filename: string,
+  language: JplagDemoLanguage,
+): Promise<JplagCompareFile[]> {
+  if (language === 'cpp' || language === 'python3') {
+    const extracted = await sourceFilesOf(
+      bytes,
+      filename,
+      language === 'python3' ? 'python' : 'cpp',
+    );
+    if (extracted.kind !== 'ok') {
+      throw new BadRequestException(extracted.reason);
     }
-    return [{ path: guessSourcePath(filename, language), content: bytes.toString('utf8') }];
+    return extracted.files;
   }
+
+  // JS/TS/Java: unzip allowed suffixes (or treat as single text file).
+  const format = detectArchiveFormat(bytes);
+  if (format === 'rar') {
+    throw new BadRequestException(
+      'Gói RAR chưa hỗ trợ cho JPlag - hãy dùng .zip hoặc file mã nguồn.',
+    );
+  }
+  if (format === 'zip') {
+    const allowed = JPLAG_DEMO_EXT_BY_LANGUAGE[language];
+    const zip = await JSZip.loadAsync(bytes);
+    const out: JplagCompareFile[] = [];
+    for (const name of Object.keys(zip.files)) {
+      const entry = zip.files[name];
+      if (!entry || entry.dir) continue;
+      const rel = sanitizeRelativePath(name);
+      if (!rel) continue;
+      const lower = rel.toLowerCase();
+      if (!allowed.some((e) => lower.endsWith(e))) continue;
+      out.push({ path: rel, content: await entry.async('string') });
+    }
+    if (out.length === 0) {
+      throw new BadRequestException(
+        'Gói nén không có file mã nguồn phù hợp ngôn ngữ.',
+      );
+    }
+    return out;
+  }
+
+  return [{ path: guessSourcePath(filename, language), content: bytes.toString('utf8') }];
 }
 
 export function mapDeclaredToJplag(
   lang: DeclaredLanguage | string | null,
 ): JplagDemoLanguage | null {
   if (!lang) return null;
-  if (lang === 'python') return 'python3';
-  if (lang === 'cpp') return 'cpp';
-  if (lang === 'java') return 'java';
-  if (lang === 'node') return 'javascript';
-  if (isJplagDemoLanguage(lang)) return lang;
+  const v = lang.trim().toLowerCase();
+  if (v === 'python') return 'python3';
+  if (v === 'cpp' || v === 'c') return 'cpp';
+  if (v === 'java') return 'java';
+  if (v === 'node' || v === 'javascript') return 'javascript';
+  if (v === 'typescript') return 'typescript';
+  // Stack web / Spring trong kho đề - so khớp khi exam_problem còn giữ giá trị thô.
+  if (v === 'static' || v === 'vite-react' || v === 'express') return 'javascript';
+  if (v === 'spring-boot') return 'java';
+  if (isJplagDemoLanguage(v)) return v;
   return null;
 }
 
@@ -797,10 +850,12 @@ function languageFromExamProblems(
   return null;
 }
 
-/** Errors from catalog/extract race - safe to retry after extract ready. */
+/** Errors from catalog/extract / missing model-answer race - safe to retry. */
 function isRetryableVsModelError(error: string | null): boolean {
   if (!error) return true;
-  return /chờ|catalog|vsix|giải nén|extract|chưa có bản/i.test(error);
+  return /chờ|catalog|vsix|giải nén|extract|chưa có bản|đáp án mẫu|model_answer/i.test(
+    error,
+  );
 }
 
 function requireJplagLanguage(lang: string | null): JplagDemoLanguage {

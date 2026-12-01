@@ -34,6 +34,10 @@ function statusLabel(status: IdeExtensionJplagRun['status']): string {
   }
 }
 
+function isSupersededRun(run: IdeExtensionJplagRun): boolean {
+  return /superseded/i.test(run.error ?? '');
+}
+
 export function JplagFindingsPanel({ sessionId }: { sessionId: string }) {
   const queryClient = useQueryClient();
   const runsQuery = useQuery({
@@ -65,8 +69,14 @@ export function JplagFindingsPanel({ sessionId }: { sessionId: string }) {
   });
 
   const runs = runsQuery.data ?? [];
-  const vsModel = useMemo(() => runs.filter((r) => r.kind === 'vs_model'), [runs]);
-  const vsStudent = useMemo(() => runs.filter((r) => r.kind === 'vs_student'), [runs]);
+  const vsModel = useMemo(
+    () => runs.filter((r) => r.kind === 'vs_model' && !isSupersededRun(r)),
+    [runs],
+  );
+  const vsStudent = useMemo(
+    () => runs.filter((r) => r.kind === 'vs_student' && !isSupersededRun(r)),
+    [runs],
+  );
 
   const viewerRun: JplagRunView | null = useMemo(() => {
     const payload = comparisonQuery.data;

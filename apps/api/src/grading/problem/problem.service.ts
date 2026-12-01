@@ -1,6 +1,10 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import {
+  mapCourseExamLanguageToDeclared,
+  type DeclaredLanguage,
+} from '../../exam-session/declared-language';
 import { lockTeacherScoring } from '../scoring/teacher-lock';
 import { AddProblemDto } from './problem.dto';
 import { cloneRubricForQuestion } from './question-rubric';
@@ -343,6 +347,52 @@ export class ProblemService {
   /** Bảng sinh viên của phiên (P1b Task 9): một dòng mỗi sinh viên, tổng và chip theo câu. Chỉ đọc. */
   async listStudents(sessionId: string): Promise<StudentBoardRow[]> {
     return loadStudentBoard(this.ds.manager, sessionId);
+  }
+
+  /**
+   * Chép ngôn ngữ đề kho vào `exam_problem` (và fill `code_project` deliverable
+   * còn trống). Setup gắn đề từ kho chỉ upload DOCX - không đi qua authoring
+   * nên trước đây JPlag không thấy language.
+   */
+  async applyExamLanguage(
+    sessionId: string,
+    courseLanguage: string,
+  ): Promise<{ language: DeclaredLanguage; problemsUpdated: number; deliverablesUpdated: number }> {
+    const declared = mapCourseExamLanguageToDeclared(courseLanguage);
+    if (!declared) {
+      throw new BadRequestException(
+        `Ngôn ngữ đề "${courseLanguage}" không map được sang ngôn ngữ khai báo phiên.`,
+      );
+    }
+
+    return this.ds.transaction(async (m) => {
+      await lockSessionForWrite(m, sessionId);
+      await ensureDefaultProblem(m, sessionId);
+
+      const problems = await m.query(
+        `UPDATE examcollect.exam_problem
+            SET language = $2, updated_at = now()
+          WHERE exam_session_id = $1
+          RETURNING id`,
+        [sessionId, declared],
+      );
+
+      const deliverables = await m.query(
+        `UPDATE examcollect.required_deliverable
+            SET language = $2::examcollect.sandbox_language
+          WHERE exam_session_id = $1
+            AND deliverable_type = 'code_project'
+            AND language IS NULL
+          RETURNING id`,
+        [sessionId, declared],
+      );
+
+      return {
+        language: declared,
+        problemsUpdated: Array.isArray(problems) ? problems.length : 0,
+        deliverablesUpdated: Array.isArray(deliverables) ? deliverables.length : 0,
+      };
+    });
   }
 
   /** Các câu của phiên theo thứ tự, kèm id để đặt gói test cho đúng câu (route `test-bundles` với `problemId`). */

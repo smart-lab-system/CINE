@@ -12,6 +12,8 @@ const LANGUAGES: { value: DeclaredLanguage; label: string }[] = [
   { value: 'python', label: 'Python' },
   { value: 'cpp', label: 'C++' },
   { value: 'java', label: 'Java' },
+  { value: 'javascript', label: 'JavaScript' },
+  { value: 'typescript', label: 'TypeScript' },
   { value: 'node', label: 'Node.js' },
 ];
 

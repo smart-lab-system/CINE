@@ -10,10 +10,31 @@ import {
   replaceRequiredDeliverablesSchema,
   type ReplaceRequiredDeliverablesFormValues,
 } from '@/app/teacher/exam-sessions/new/schema';
-import type { RequiredDeliverableResponse } from '@/lib/api/exam-session';
+import type {
+  DeclaredLanguage,
+  RequiredDeliverableResponse,
+} from '@/lib/api/exam-session';
 import { ExamFolderPreview } from './ExamFolderPreview';
 import { foldersMatch } from './setup-draft';
 import { useSetupDraftOptional } from './SetupDraftProvider';
+
+/** Ngôn ngữ form gói nộp gửi được (không gồm `node` tương thích cũ). */
+const FORM_DECLARED_LANGUAGES = [
+  'python',
+  'cpp',
+  'java',
+  'javascript',
+  'typescript',
+] as const satisfies readonly DeclaredLanguage[];
+
+type FormDeclaredLanguage = (typeof FORM_DECLARED_LANGUAGES)[number];
+
+function asFormLanguage(language: DeclaredLanguage | null): FormDeclaredLanguage | undefined {
+  if (!language) return undefined;
+  return (FORM_DECLARED_LANGUAGES as readonly string[]).includes(language)
+    ? (language as FormDeclaredLanguage)
+    : undefined;
+}
 
 /**
  * Giá trị form editor. DB trống → điền mặc định `{SOMAY}_{MSSV}_{HOTEN}.zip`
@@ -30,14 +51,13 @@ export function toDeliverableFormValues(
   }
   // Hub chỉ còn 1 gói; nếu DB còn nhiều dòng (phiên cũ) lấy dòng đầu để GV sửa.
   const d = deliverables[0]!;
+  const language = asFormLanguage(d.language);
   return {
     requiredFilenames: [
       {
         value: d.requiredFilename,
         deliverableType: d.deliverableType,
-        ...(d.language === 'python' || d.language === 'cpp' || d.language === 'java'
-          ? { language: d.language }
-          : {}),
+        ...(language ? { language } : {}),
         ...(d.entries.length > 0
           ? { entries: d.entries.map((value) => ({ value })) }
           : {}),

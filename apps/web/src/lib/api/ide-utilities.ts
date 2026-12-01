@@ -499,6 +499,8 @@ export interface ViolationExtension {
   jplagText?: number | null;
   jplagStatus?: IdeExtensionJplagRunStatus | null;
   jplagRunId?: string | null;
+  /** Chi tiết khi jplagStatus === failed. */
+  jplagError?: string | null;
   versionCount: number;
   incidentCount: number;
   studentCount: number;

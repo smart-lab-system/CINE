@@ -3,7 +3,13 @@ import { apiClient } from '@/lib/api-client';
 export type ExamType = 'TK' | 'GK' | 'CK';
 
 /** Ngôn ngữ giảng viên khai cho một yêu cầu nộp code (`DECLARED_LANGUAGES` ở backend). */
-export type DeclaredLanguage = 'python' | 'cpp' | 'java' | 'node';
+export type DeclaredLanguage =
+  | 'python'
+  | 'cpp'
+  | 'java'
+  | 'node'
+  | 'javascript'
+  | 'typescript';
 
 // Mirrors CreateExamSessionDto
 // (apps/api/src/exam-session/dto/create-exam-session.dto.ts). Hand-written
@@ -498,6 +504,20 @@ export async function declareDeliverableLanguage(
   });
   await throwIfFailed(error, response);
   return data as unknown as { id: string; language: DeclaredLanguage; pipeline: 'investigator' | 'one_shot' };
+}
+
+/**
+ * Sau gắn đề từ kho: chép `course_exam.language` vào `exam_problem` (+ deliverable
+ * code còn trống) để JPlag có ngôn ngữ dù GV không khai trong thư mục bài làm.
+ */
+export async function applyExamLanguageFromBank(
+  examSessionId: string,
+  language: string,
+): Promise<{ language: DeclaredLanguage; problemsUpdated: number; deliverablesUpdated: number }> {
+  return examFetch(`/exam-sessions/${examSessionId}/problems/language-from-exam`, {
+    method: 'POST',
+    body: JSON.stringify({ language }),
+  });
 }
 
 /**

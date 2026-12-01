@@ -69,7 +69,16 @@ import { dataSourceOptions } from './database/data-source';
          * job của test — cần cả hai, vì cái thứ nhất không với tới được một
          * tiến trình mà bộ test không điều khiển.
          */
-        prefix: process.env.NODE_ENV === 'test' ? 'bull-test' : 'bull',
+        /**
+         * `BULL_PREFIX` tách local/tunnel khỏi worker production khi dùng
+         * chung Redis cloud. Không set = `bull` (prod). Test vẫn `bull-test`.
+         * Nếu local và prod cùng prefix `bull`, worker prod có thể giành job
+         * playground rồi fail `spawn docker ENOENT` (server không có Docker).
+         */
+        prefix:
+          process.env.NODE_ENV === 'test'
+            ? 'bull-test'
+            : (process.env.BULL_PREFIX?.trim() || 'bull'),
       }),
     }),
     // Powers ExamSessionScheduler (the finalize sweep). Registered once,

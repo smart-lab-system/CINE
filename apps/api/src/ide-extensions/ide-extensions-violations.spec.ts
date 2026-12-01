@@ -389,4 +389,87 @@ describe('IdeExtensionsService listViolations', () => {
     expect(rows[0].jplagStatus).toBeNull();
     expect(rows[0].jplagRunId).toBeNull();
   });
+
+  it('exposes jplagError for failed runs and skips superseded', async () => {
+    const catalogVer = {
+      id: 'ver-1',
+      extensionPk: 'cat-1',
+      version: '1.0.0',
+      extractStatus: 'ready' as const,
+      approvalStatus: 'pending',
+      extension: undefined,
+    };
+    const jplagRuns = {
+      find: jest.fn(async () => [
+        {
+          id: 'run-old',
+          examSessionId: EXAM_ID,
+          extensionIdentifier: EXT_ID,
+          extensionVersion: '1.0.0',
+          versionId: 'ver-1',
+          kind: 'vs_model',
+          status: 'failed',
+          error: 'superseded by manual retry',
+          similarityText: null,
+          createdAt: new Date('2026-11-02T11:00:00Z'),
+        },
+        {
+          id: 'run-fail',
+          examSessionId: EXAM_ID,
+          extensionIdentifier: EXT_ID,
+          extensionVersion: '1.0.0',
+          versionId: 'ver-1',
+          kind: 'vs_model',
+          status: 'failed',
+          error: 'Không tìm thấy JPlag JAR',
+          similarityText: null,
+          createdAt: new Date('2026-11-02T12:00:00Z'),
+        },
+      ]),
+    };
+    const versionsFind = jest.fn(async () => [catalogVer]);
+    const scanItems = {
+      find: jest.fn(async () => [
+        makeBlockedItem({
+          id: ITEM_A,
+          scanId: SCAN_A,
+          version: '1.0.0',
+          mssv: 'SV001',
+          scannedAt: new Date('2026-11-01T10:00:00Z'),
+        }),
+      ]),
+    };
+    const service = new IdeExtensionsService(
+      { getRepository: jest.fn(() => ({ find: jest.fn(async () => []) })) } as never,
+      {} as never,
+      {} as never,
+      {
+        find: jest.fn(async () => [
+          { id: 'cat-1', identifier: EXT_ID, displayName: 'X', publisher: null },
+        ]),
+      } as never,
+      { find: versionsFind } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      scanItems as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { find: jest.fn(async () => []) } as never,
+      jplagRuns as never,
+    );
+
+    const rows = await service.listViolations(EXAM_ID);
+    expect(rows[0].jplagStatus).toBe('failed');
+    expect(rows[0].jplagRunId).toBe('run-fail');
+    expect(rows[0].jplagError).toBe('Không tìm thấy JPlag JAR');
+  });
 });

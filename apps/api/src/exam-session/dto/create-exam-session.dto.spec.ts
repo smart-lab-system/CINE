@@ -152,10 +152,23 @@ describe('CreateExamSessionDto.requiredFilenames — deliverableType/language (3
     ).not.toHaveLength(0);
   });
 
-  it('TỪ CHỐI language không nằm trong bốn giá trị đã khai', () => {
+  it('TỪ CHỐI language không nằm trong DECLARED_LANGUAGES', () => {
     expect(
       validateFilenames([{ filename: 'bai1.zip', deliverableType: 'code_project', language: 'rust' }]),
     ).not.toHaveLength(0);
+  });
+
+  it('nhận javascript / typescript trên code_project', () => {
+    expect(
+      validateFilenames([
+        { filename: 'bai1.zip', deliverableType: 'code_project', language: 'javascript' },
+      ]),
+    ).toHaveLength(0);
+    expect(
+      validateFilenames([
+        { filename: 'bai1.zip', deliverableType: 'code_project', language: 'typescript' },
+      ]),
+    ).toHaveLength(0);
   });
 
   it('deliverableType/language đều tuỳ chọn — thiếu cả hai vẫn hợp lệ (tương thích ngược)', () => {

@@ -24,17 +24,31 @@ const DELIVERABLE_TYPE_LABELS = {
 
 /**
  * Loại mã nguồn giảng viên chọn trên dòng gói. `language` chỉ gửi khi
- * backend có giá trị đó (`python`/`cpp` chạy được, `java` khai được nhưng
- * chấm bằng đọc mã). C, Jupyter, JSON chỉ đổi đuôi file - không có cột ngôn ngữ.
+ * backend có giá trị đó (`python`/`cpp` chạy được; `java`/`javascript`/
+ * `typescript` khai được nhưng chấm bằng đọc mã + JPlag). C, Jupyter, JSON
+ * chỉ đổi đuôi file - không có cột ngôn ngữ.
  */
 const SOURCE_KINDS = [
   { id: 'python', label: 'Python', extension: '.py', language: 'python' },
   { id: 'cpp', label: 'C++', extension: '.cpp', language: 'cpp' },
   { id: 'c', label: 'C', extension: '.c' },
   { id: 'java', label: 'Java', extension: '.java', language: 'java' },
+  { id: 'javascript', label: 'JavaScript', extension: '.js', language: 'javascript' },
+  { id: 'typescript', label: 'TypeScript', extension: '.ts', language: 'typescript' },
   { id: 'ipynb', label: 'Jupyter', extension: '.ipynb' },
   { id: 'json', label: 'JSON', extension: '.json' },
 ] as const;
+
+const FORM_LANGUAGES = ['python', 'cpp', 'java', 'javascript', 'typescript'] as const;
+
+function isFormLanguage(
+  value: string | undefined,
+): value is (typeof FORM_LANGUAGES)[number] {
+  return (
+    value !== undefined &&
+    (FORM_LANGUAGES as readonly string[]).includes(value)
+  );
+}
 
 type SourceKind = (typeof SOURCE_KINDS)[number];
 
@@ -222,10 +236,8 @@ export function RequiredFilenamesInput() {
                 className={SELECT_CLASS}
                 value={
                   sourceKindOf(currentValue)?.id ??
-                  (values?.[index]?.language === 'python' ||
-                  values?.[index]?.language === 'cpp' ||
-                  values?.[index]?.language === 'java'
-                    ? values[index].language
+                  (isFormLanguage(values?.[index]?.language)
+                    ? values[index]!.language!
                     : '')
                 }
                 onChange={(event) => chooseSourceKind(event.target.value)}

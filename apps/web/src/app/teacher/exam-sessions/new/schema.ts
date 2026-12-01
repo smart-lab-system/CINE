@@ -101,7 +101,7 @@ const requiredFilenameItemSchema = z
         message: `Gói nộp phải là file ${ARCHIVE_EXTENSIONS.join(' hoặc ')}`,
       }),
     deliverableType: z.enum(['document', 'code_project', 'image']).default('document'),
-    language: z.enum(['python', 'cpp', 'java']).optional(),
+    language: z.enum(['python', 'cpp', 'java', 'javascript', 'typescript']).optional(),
     entries: z
       .array(
         z.object({

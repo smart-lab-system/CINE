@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 export interface CliResult {
   code: number;
@@ -35,13 +35,22 @@ export class DockerUnavailableError extends Error {
 
 const MAX_STDERR = 64 * 1024;
 
+const WIN_DOCKER_CANDIDATES = [
+  'C:/Program Files/Docker/Docker/resources/bin/docker.exe',
+  'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe',
+  'C:/Program Files (x86)/Docker/Docker/resources/bin/docker.exe',
+  'C:\\Program Files (x86)\\Docker\\Docker\\resources\\bin\\docker.exe',
+] as const;
+
 /**
  * Terminal Cursor / process Nest đôi khi không kế thừa PATH có Docker.
- * Ưu tiên `DOCKER_BIN`, rồi đường cài Docker Desktop (Windows), rồi `docker` trên PATH.
+ * Ưu tiên `DOCKER_BIN` (nếu file tồn tại), rồi đường cài Docker Desktop.
+ * Trên Windows không trả về chữ `docker` trần (dễ ENOENT / buildx tự gọi lại).
  */
 export function resolveDockerBin(): string {
-  const fromEnv = process.env.DOCKER_BIN?.trim();
-  if (fromEnv) return fromEnv;
+  // .env quoted: `\resources` bị dotenv biến `\r` thành CR - chỉ nhận path còn tồn tại.
+  const fromEnv = process.env.DOCKER_BIN?.trim().replace(/^["']|["']$/g, '');
+  if (fromEnv && existsSync(fromEnv)) return fromEnv;
 
   if (process.platform === 'win32') {
     const programFiles = process.env.ProgramFiles ?? 'C:\\Program Files';
@@ -49,25 +58,60 @@ export function resolveDockerBin(): string {
     const candidates = [
       join(programFiles, 'Docker', 'Docker', 'resources', 'bin', 'docker.exe'),
       join(programFilesX86, 'Docker', 'Docker', 'resources', 'bin', 'docker.exe'),
+      ...WIN_DOCKER_CANDIDATES,
     ];
     for (const candidate of candidates) {
       if (existsSync(candidate)) return candidate;
     }
+    throw new DockerUnavailableError(
+      'không tìm thấy docker.exe (Docker Desktop). Cài Desktop hoặc set DOCKER_BIN',
+    );
   }
 
   return 'docker';
+}
+
+/** Thư mục chứa docker.exe - cần có trên PATH khi CLI tự gọi lại `docker` (buildx). */
+export function dockerBinDir(bin = resolveDockerBin()): string | null {
+  if (!bin.includes('/') && !bin.includes('\\')) return null;
+  const dir = dirname(bin);
+  return existsSync(dir) ? dir : null;
+}
+
+function spawnEnv(bin: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  const dir = dockerBinDir(bin);
+  if (dir) {
+    const cur = env.PATH ?? env.Path ?? '';
+    if (!cur.toLowerCase().includes(dir.toLowerCase())) {
+      env.PATH = `${dir}${process.platform === 'win32' ? ';' : ':'}${cur}`;
+    }
+    env.DOCKER_BIN = bin;
+  }
+  return env;
 }
 
 /**
  * Gọi Docker CLI. Giết tiến trình CLI khi quá trần thời gian KHÔNG giết
  * container — người gọi luôn `docker rm -f` trong `finally`.
  */
-export function spawnCli(bin = resolveDockerBin()): DockerCli {
+export function spawnCli(bin?: string): DockerCli {
   return {
     run(args, opts) {
       return new Promise((resolve, reject) => {
+        let exe: string;
+        try {
+          exe = bin ?? resolveDockerBin();
+        } catch (e) {
+          reject(e instanceof Error ? e : new Error(String(e)));
+          return;
+        }
+
         const started = process.hrtime.bigint();
-        const child = spawn(bin, args, { windowsHide: true });
+        const child = spawn(exe, args, {
+          windowsHide: true,
+          env: spawnEnv(exe),
+        });
         const chunks: Buffer[] = [];
         let size = 0;
         let truncated = false;
@@ -99,7 +143,7 @@ export function spawnCli(bin = resolveDockerBin()): DockerCli {
         child.stdin.on('error', () => undefined);
         child.on('error', (error) => {
           clearTimeout(timer);
-          reject(new DockerUnavailableError(error.message));
+          reject(new DockerUnavailableError(`${error.message} (bin=${exe})`));
         });
         child.on('close', (code) => {
           clearTimeout(timer);

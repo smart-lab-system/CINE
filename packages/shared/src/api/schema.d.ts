@@ -2508,7 +2508,7 @@ export interface components {
             /** @enum {string} */
             deliverableType?: "document" | "code_project" | "image";
             /** @enum {string} */
-            language?: "python" | "cpp" | "java" | "node";
+            language?: "python" | "cpp" | "java" | "node" | "javascript" | "typescript";
             entries?: string[];
         };
         CreateExamSessionDto: {
@@ -2821,7 +2821,7 @@ export interface components {
         };
         DeclareLanguageDto: {
             /** @enum {string} */
-            language: "python" | "cpp" | "java" | "node";
+            language: "python" | "cpp" | "java" | "node" | "javascript" | "typescript";
         };
         ReviewCriterionDto: {
             criterionId: string;

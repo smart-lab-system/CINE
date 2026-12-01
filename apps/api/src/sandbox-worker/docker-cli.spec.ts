@@ -12,9 +12,25 @@ describe('resolveDockerBin', () => {
     else process.env.DOCKER_BIN = prev;
   });
 
-  it('ưu tiên DOCKER_BIN', () => {
-    process.env.DOCKER_BIN = 'C:\\custom\\docker.exe';
-    expect(resolveDockerBin()).toBe('C:\\custom\\docker.exe');
+  it('ưu tiên DOCKER_BIN khi path tồn tại', () => {
+    process.env.DOCKER_BIN = process.execPath;
+    expect(resolveDockerBin()).toBe(process.execPath);
+  });
+
+  it('bỏ DOCKER_BIN hỏng (vd. dotenv nuốt \\r) rồi tìm Docker Desktop', () => {
+    process.env.DOCKER_BIN = 'C:\\Program Files\\Docker\\Docker\resources\\bin\\docker.exe';
+    if (process.platform !== 'win32') return;
+    const expected = join(
+      process.env.ProgramFiles ?? 'C:\\Program Files',
+      'Docker',
+      'Docker',
+      'resources',
+      'bin',
+      'docker.exe',
+    );
+    if (existsSync(expected)) {
+      expect(resolveDockerBin()).toBe(expected);
+    }
   });
 
   it('trên Windows tìm docker.exe Docker Desktop nếu có', () => {
@@ -31,7 +47,7 @@ describe('resolveDockerBin', () => {
     if (existsSync(expected)) {
       expect(resolveDockerBin()).toBe(expected);
     } else {
-      expect(resolveDockerBin()).toBe('docker');
+      expect(() => resolveDockerBin()).toThrow(/không tìm thấy docker\.exe/);
     }
   });
 });

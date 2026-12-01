@@ -15,6 +15,7 @@ import 'reflect-metadata';
 // `data-source.ts` (and its own `dotenv/config`) only *after* it reaches
 // `ExamSessionModule`/the gateway — too late to help here.
 import 'dotenv/config';
+import { existsSync } from 'node:fs';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { IoAdapter } from '@nestjs/platform-socket.io';
@@ -22,6 +23,29 @@ import cookieParser from 'cookie-parser';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { PostgresExceptionFilter } from './common/postgres-exception.filter';
+import { resolveDockerBin } from './sandbox-worker/docker-cli';
+
+/** Cursor/Nest trên Windows thường thiếu Docker trong PATH - gắn sớm trước mọi spawn. */
+function ensureDockerOnPath(): void {
+  if (process.platform !== 'win32') return;
+  try {
+    const bin = resolveDockerBin();
+    process.env.DOCKER_BIN = bin;
+    const dir = bin.replace(/[/\\][^/\\]+$/, '');
+    if (dir && existsSync(dir)) {
+      const pathEnv = process.env.PATH ?? process.env.Path ?? '';
+      if (!pathEnv.toLowerCase().includes(dir.toLowerCase())) {
+        process.env.PATH = `${dir};${pathEnv}`;
+      }
+    }
+    // console: Nest Logger trước NestFactory đôi khi không hiện trong terminal watch.
+    console.log(`[Bootstrap] Docker CLI → ${bin}`);
+  } catch (e) {
+    console.error('[Bootstrap] Docker CLI chưa sẵn sàng:', e instanceof Error ? e.message : e);
+  }
+}
+
+ensureDockerOnPath();
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);

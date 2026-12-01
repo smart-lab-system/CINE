@@ -42,7 +42,7 @@ export class CourseExamEntity extends BaseEntity {
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive!: boolean;
 
-  /** Playground language / project stack (c, cpp, java, python, static, …). */
+  /** Ngôn ngữ / stack đề (c, cpp, java, python, javascript, typescript, static, …). */
   @Column({ type: 'varchar', length: 32 })
   language!: string;
 

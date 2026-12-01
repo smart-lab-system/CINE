@@ -252,10 +252,11 @@ export class RequiredFilenameDto {
   deliverableType?: DeliverableType;
 
   /**
-   * Ngôn ngữ giảng viên khai cho bài `code_project` (§14.1). Chỉ bốn giá
-   * trị `DECLARED_LANGUAGES`; đường điều tra (worker chạy) chỉ nhận
-   * `cpp`/`python` trong đó (`INVESTIGATOR_LANGUAGES`, `pipeline.ts`) —
-   * `java`/`node` hợp lệ ở tầng khai báo nhưng rơi về `one_shot`.
+   * Ngôn ngữ giảng viên khai cho bài `code_project` (§14.1). Tập
+   * `DECLARED_LANGUAGES`; đường điều tra (worker chạy) chỉ nhận
+   * `cpp`/`python` (`INVESTIGATOR_LANGUAGES`, `pipeline.ts`) —
+   * `java`/`node`/`javascript`/`typescript` hợp lệ ở tầng khai báo nhưng
+   * rơi về `one_shot` (và dùng cho JPlag).
    */
   @IsOptional()
   @IsIn(DECLARED_LANGUAGES)

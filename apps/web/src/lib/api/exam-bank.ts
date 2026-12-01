@@ -8,7 +8,8 @@ const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").re
 
 export type CourseExamStatus = "draft" | "ready";
 export type CourseExamType = "TK" | "GK" | "CK";
-export type CourseExamLanguage = PlaygroundLanguage;
+/** Playground stacks + JS/TS thuần (JPlag / one_shot). */
+export type CourseExamLanguage = PlaygroundLanguage | "javascript" | "typescript";
 
 export const COURSE_EXAM_TYPE_OPTIONS: {
   value: CourseExamType;
@@ -31,6 +32,8 @@ export const COURSE_EXAM_LANGUAGE_OPTIONS: {
   { value: "cpp", label: "C++" },
   { value: "java", label: "Java" },
   { value: "python", label: "Python" },
+  { value: "javascript", label: "JavaScript" },
+  { value: "typescript", label: "TypeScript" },
 ];
 
 export const COURSE_EXAM_TYPE_LABELS: Record<CourseExamType, string> = {

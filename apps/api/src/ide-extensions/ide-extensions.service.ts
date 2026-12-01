@@ -1131,18 +1131,21 @@ export class IdeExtensionsService {
       const runsForExt = jplagByIdentifier.get(ext.extensionId) ?? [];
       // Chỉ lấy run khớp primary version - không fallback sang version khác
       // (tránh hiện similarity/status của bản B khi incident đang ở bản A).
-      const pickPool = primaryVersionStr
-        ? runsForExt.filter(
-            (r) =>
-              r.extensionVersion === primaryVersionStr ||
-              (catalogVer && r.versionId === catalogVer.id),
-          )
-        : runsForExt;
+      const pickPool = (
+        primaryVersionStr
+          ? runsForExt.filter(
+              (r) =>
+                r.extensionVersion === primaryVersionStr ||
+                (catalogVer && r.versionId === catalogVer.id),
+            )
+          : runsForExt
+      ).filter((r) => !isSupersededJplagError(r.error));
       const completed = pickPool.find((r) => r.status === 'completed');
       const active = pickPool.find(
         (r) => r.status === 'pending' || r.status === 'running',
       );
-      const jplagRun = completed ?? active ?? pickPool[0] ?? null;
+      const failed = pickPool.find((r) => r.status === 'failed');
+      const jplagRun = completed ?? active ?? failed ?? pickPool[0] ?? null;
 
       const publishedAt =
         catalog?.lastReleasedAt?.toISOString() ??
@@ -1162,6 +1165,8 @@ export class IdeExtensionsService {
         jplagText: completed?.similarityText ?? null,
         jplagStatus: jplagRun?.status ?? null,
         jplagRunId: jplagRun?.id ?? null,
+        jplagError:
+          jplagRun?.status === 'failed' ? (jplagRun.error ?? null) : null,
         versionCount: versions.length,
         incidentCount: allIncidents.length,
         studentCount,
@@ -1647,4 +1652,9 @@ export class IdeExtensionsService {
       };
     });
   }
+}
+
+/** Run cũ bị đánh dấu khi retry thủ công (bản trước khi bỏ đánh failed). */
+function isSupersededJplagError(error: string | null | undefined): boolean {
+  return /superseded/i.test(error ?? '');
 }

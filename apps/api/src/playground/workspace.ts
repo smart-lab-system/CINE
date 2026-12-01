@@ -153,7 +153,8 @@ export async function loadSourceFiles(workDir: string, filePaths: string[]): Pro
   return out;
 }
 
-function allowInZip(
+/** Lọc path khi unzip hoặc khi nạp từ submission extract. */
+export function allowInZip(
   path: string,
   opts: {
     staticMode?: boolean;

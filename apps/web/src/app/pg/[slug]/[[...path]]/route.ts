@@ -12,11 +12,45 @@ function apiBase(): string {
   ).replace(/\/$/, '');
 }
 
+function publicPgPrefix(slug: string): string {
+  return `/pg/${slug}`;
+}
+
+/** Safety net: Nest already rewrites; keep browser on `/pg/{slug}/...`. */
+function rewriteLocation(slug: string, location: string): string {
+  const trimmed = location.trim();
+  if (!trimmed) return location;
+  if (trimmed.startsWith('//')) return location;
+  const prefix = publicPgPrefix(slug);
+  if (trimmed.startsWith('/')) {
+    if (trimmed === prefix || trimmed.startsWith(`${prefix}/`)) return location;
+    return `${prefix}${trimmed}`;
+  }
+  try {
+    const u = new URL(trimmed);
+    if (u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname === '[::1]') {
+      return `${prefix}${u.pathname}${u.search}${u.hash}`;
+    }
+  } catch {
+    /* ignore */
+  }
+  return location;
+}
+
+function rewriteSetCookie(slug: string, cookie: string): string {
+  const prefix = publicPgPrefix(slug);
+  if (/;\s*Path=/i.test(cookie)) {
+    return cookie.replace(/;\s*Path=\/?(?=[;,]|$)/gi, `; Path=${prefix}`);
+  }
+  return `${cookie}; Path=${prefix}`;
+}
+
 async function proxyToApi(
   req: NextRequest,
   ctx: { params: Promise<{ slug: string; path?: string[] }> },
 ): Promise<Response> {
-  const { slug, path: segments } = await ctx.params;
+  const { slug: slugRaw, path: segments } = await ctx.params;
+  const slug = slugRaw.trim().toLowerCase();
   const rest = (segments ?? []).map(encodeURIComponent).join('/');
   const url = new URL(req.url);
   const target = `${apiBase()}/playground/proxy/${encodeURIComponent(slug)}${rest ? `/${rest}` : ''}${url.search}`;
@@ -42,8 +76,32 @@ async function proxyToApi(
   upstream.headers.forEach((value, key) => {
     const lower = key.toLowerCase();
     if (lower === 'transfer-encoding' || lower === 'connection') return;
+    if (lower === 'location' || lower === 'content-location') {
+      outHeaders.set(key, rewriteLocation(slug, value));
+      return;
+    }
+    if (lower === 'set-cookie') {
+      // Headers.forEach splits set-cookie incorrectly in some runtimes; getSetCookie when available.
+      return;
+    }
     outHeaders.set(key, value);
   });
+
+  const getSetCookie = (
+    upstream.headers as Headers & { getSetCookie?: () => string[] }
+  ).getSetCookie?.();
+  if (getSetCookie && getSetCookie.length > 0) {
+    for (const c of getSetCookie) {
+      outHeaders.append('set-cookie', rewriteSetCookie(slug, c));
+    }
+  } else {
+    const single = upstream.headers.get('set-cookie');
+    if (single) outHeaders.set('set-cookie', rewriteSetCookie(slug, single));
+  }
+
+  outHeaders.set('cache-control', 'no-store');
+  outHeaders.delete('etag');
+  outHeaders.delete('expires');
 
   return new Response(upstream.body, {
     status: upstream.status,

@@ -4,7 +4,7 @@ import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { Roles } from '../../auth/roles.decorator';
 import { RolesGuard } from '../../auth/roles.guard';
 import { ExamSessionService } from '../../exam-session/exam-session.service';
-import { AddProblemDto } from './problem.dto';
+import { AddProblemDto, ApplyExamLanguageDto } from './problem.dto';
 import { ProblemService } from './problem.service';
 
 /**
@@ -52,5 +52,21 @@ export class ProblemController {
   async confirm(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
     const session = await this.examSessions.findEntityForOwner(id, req.user!.sub);
     return this.problems.confirmBlueprint(session.id, req.user!.sub);
+  }
+
+  /**
+   * Sau khi gắn đề từ kho (upload DOCX), chép `course_exam.language` vào
+   * `exam_problem` (+ deliverable code còn trống) để JPlag / one_shot có ngôn ngữ.
+   */
+  @Post('exam-sessions/:id/problems/language-from-exam')
+  @Roles('teacher')
+  @HttpCode(200)
+  async applyExamLanguage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ApplyExamLanguageDto,
+    @Req() req: Request,
+  ) {
+    const session = await this.examSessions.findEntityForOwner(id, req.user!.sub);
+    return this.problems.applyExamLanguage(session.id, dto.language);
   }
 }

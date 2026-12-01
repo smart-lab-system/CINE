@@ -265,8 +265,17 @@ function ViolationRows({
         </TableCell>
         <TableCell className="px-3 py-2.5">{ext.publisher ?? '-'}</TableCell>
         <TableCell className="px-3 py-2.5">{formatDate(ext.publishedAt)}</TableCell>
-        <TableCell className="px-3 py-2.5 tabular-nums">
-          {ext.jplagStatus === 'completed' ? pct(ext.jplagText) : jplagStatusLabel(ext.jplagStatus)}
+        <TableCell className="px-3 py-2.5">
+          {ext.jplagStatus === 'completed' ? (
+            <span className="tabular-nums">{pct(ext.jplagText)}</span>
+          ) : (
+            <span className="flex flex-col gap-0.5">
+              <span>{jplagStatusLabel(ext.jplagStatus)}</span>
+              {ext.jplagStatus === 'failed' && ext.jplagError ? (
+                <span className="max-w-xs text-caption text-destructive">{ext.jplagError}</span>
+              ) : null}
+            </span>
+          )}
         </TableCell>
       </TableRow>
       {expanded && (
@@ -291,6 +300,9 @@ function ViolationRows({
                   <dd>
                     {jplagStatusLabel(ext.jplagStatus)}
                     {ext.jplagStatus === 'completed' ? ` · text ${pct(ext.jplagText)}` : ''}
+                    {ext.jplagStatus === 'failed' && ext.jplagError ? (
+                      <p className="mt-0.5 text-caption text-destructive">{ext.jplagError}</p>
+                    ) : null}
                   </dd>
                 </div>
               </dl>

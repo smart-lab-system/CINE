@@ -1,4 +1,5 @@
 import { IsIn, IsInt, IsString, IsUUID, Length, Min } from 'class-validator';
+import { COURSE_EXAM_LANGUAGES } from '../../exam-bank/exam-bank.constants';
 
 /**
  * Thêm một câu thủ công vào phiên (P1b Task 4). Rubric phải là rubric đang gắn với phiên, và `pointsHundredths`
@@ -22,4 +23,13 @@ export class AddProblemDto {
 
   @IsIn(['cpp', 'python'])
   language!: 'cpp' | 'python';
+}
+
+/**
+ * Gắn ngôn ngữ từ đề kho vào phiên (SetupExamPicker chỉ upload DOCX —
+ * không chép `course_exam.language`). Body nhận đúng bộ `COURSE_EXAM_LANGUAGES`.
+ */
+export class ApplyExamLanguageDto {
+  @IsIn([...COURSE_EXAM_LANGUAGES])
+  language!: (typeof COURSE_EXAM_LANGUAGES)[number];
 }

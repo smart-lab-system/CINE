@@ -9,14 +9,16 @@ export const COURSE_EXAM_TYPE_LABELS: Record<CourseExamType, string> = {
 };
 
 /**
- * Cùng tập với playground (`PlaygroundLanguage`) — ngôn ngữ biên dịch
- * hoặc cấu trúc project chạy source.
+ * Ngôn ngữ / stack đề trong kho. Gồm playground stacks + `javascript` /
+ * `typescript` (JPlag / one_shot; không có runner playground riêng).
  */
 export const COURSE_EXAM_LANGUAGES = [
   'c',
   'cpp',
   'java',
   'python',
+  'javascript',
+  'typescript',
   'static',
   'spring-boot',
   'vite-react',
@@ -25,7 +27,7 @@ export const COURSE_EXAM_LANGUAGES = [
 export type CourseExamLanguage = (typeof COURSE_EXAM_LANGUAGES)[number];
 
 /**
- * Tiêu đề: `Đề thi {loại} — {tên môn}` hoặc thêm ` — {detail}` (vd. folder DSA).
+ * Tiêu đề: `Đề thi {loại} - {tên môn}` hoặc thêm ` - {detail}` (vd. folder DSA).
  * Cắt tối đa 200 ký tự (cột DB).
  */
 export function buildCourseExamTitle(
@@ -33,8 +35,8 @@ export function buildCourseExamTitle(
   courseName: string,
   detail?: string,
 ): string {
-  const base = `Đề thi ${COURSE_EXAM_TYPE_LABELS[examType]} — ${courseName}`;
+  const base = `Đề thi ${COURSE_EXAM_TYPE_LABELS[examType]} - ${courseName}`;
   const trimmed = detail?.trim();
-  const full = trimmed ? `${base} — ${trimmed}` : base;
+  const full = trimmed ? `${base} - ${trimmed}` : base;
   return full.length <= 200 ? full : full.slice(0, 200);
 }
