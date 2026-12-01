@@ -20,6 +20,7 @@ import {
 import { useSessionOverview } from '@/hooks/useSubmissionOverview';
 import type { ReviewCriterion } from '@/lib/api/grading';
 import { isQsRubric } from '@/lib/qs-rubric-display';
+import { canOfferPlaygroundFromResult } from '@/lib/playground-offer';
 import { isReadingCode } from '@/lib/session-triage';
 import { PlaygroundFromSubmissionButton } from '../_components/PlaygroundFromSubmissionButton';
 import { RegradeButton } from '../_components/RegradeButton';
@@ -256,7 +257,12 @@ export default function GradingDetailPage({
               size="sm"
             />
           )}
-          <PlaygroundFromSubmissionButton resultId={result.id} sessionId={sessionId || undefined} />
+          {canOfferPlaygroundFromResult({
+            deliverableType: result.deliverableType,
+            deliverableLanguage: result.deliverableLanguage,
+          }) && (
+            <PlaygroundFromSubmissionButton resultId={result.id} sessionId={sessionId || undefined} />
+          )}
           <Button asChild variant="outline" size="sm">
             <Link
               href={

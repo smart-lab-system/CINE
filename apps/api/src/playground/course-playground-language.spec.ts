@@ -44,6 +44,23 @@ describe('resolvePlaygroundLanguage', () => {
     ).toBe('vite-react');
   });
 
+  it('javascript/typescript suy từ package.json + sources', () => {
+    expect(
+      resolvePlaygroundLanguage({
+        courseCode: null,
+        deliverableLanguage: 'javascript',
+        filePaths: ['package.json', 'src/server.js'],
+      }),
+    ).toBe('express');
+    expect(
+      resolvePlaygroundLanguage({
+        courseCode: null,
+        deliverableLanguage: 'typescript',
+        filePaths: ['package.json', 'src/App.tsx'],
+      }),
+    ).toBe('vite-react');
+  });
+
   it('ném khi mơ hồ', () => {
     expect(() =>
       resolvePlaygroundLanguage({
@@ -52,6 +69,16 @@ describe('resolvePlaygroundLanguage', () => {
         filePaths: ['readme.txt'],
       }),
     ).toThrow(/Không xác định được ngôn ngữ/);
+  });
+
+  it('ném khi javascript one-shot không có project structure', () => {
+    expect(() =>
+      resolvePlaygroundLanguage({
+        courseCode: null,
+        deliverableLanguage: 'javascript',
+        filePaths: ['solution.js'],
+      }),
+    ).toThrow(/javascript/);
   });
 });
 
@@ -68,6 +95,12 @@ describe('detectPlaygroundLanguageFromPaths', () => {
     ).toBe('express');
     expect(
       detectPlaygroundLanguageFromPaths(['package.json', 'vite.config.js', 'index.html']),
+    ).toBe('vite-react');
+    expect(
+      detectPlaygroundLanguageFromPaths(['package.json', 'src/routes/index.js']),
+    ).toBe('express');
+    expect(
+      detectPlaygroundLanguageFromPaths(['package.json', 'src/App.tsx', 'src/main.tsx']),
     ).toBe('vite-react');
   });
 

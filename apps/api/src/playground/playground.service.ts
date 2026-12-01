@@ -750,7 +750,7 @@ export class PlaygroundService {
       row.entryPath = 'package.json';
     }
     if (row.language === 'express' && !row.entryPath) {
-      row.entryPath = 'app.js';
+      row.entryPath = pickExpressEntry(row.filePaths) ?? 'app.js';
     }
 
     row.status = 'queued';

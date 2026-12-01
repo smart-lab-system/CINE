@@ -669,14 +669,18 @@ export class JplagExamService {
       run.languageBreakdown = null;
     }
 
-    run.status = 'completed';
+    const hasUsableSimilarity =
+      run.similarityText != null || run.similarityLanguage != null;
+    run.status = hasUsableSimilarity ? 'completed' : 'failed';
     run.error =
       dual.profileErrors.length > 0
         ? dual.profileErrors
             .map((e) => `${e.profile}: ${e.message}`)
             .join(' | ')
             .slice(0, 2000)
-        : null;
+        : hasUsableSimilarity
+          ? null
+          : 'Không có profile JPlag nào cho điểm tương đồng.';
     await this.runs.save(run);
   }
 

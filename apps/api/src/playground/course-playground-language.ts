@@ -20,6 +20,17 @@ const CONSOLE_FROM_DELIVERABLE: Readonly<Record<string, PlaygroundLanguage>> = {
   c: 'c',
 };
 
+/**
+ * Deliverable JS/TS/Node không có runner console riêng - bắt buộc suy stack
+ * từ cây file (express / vite-react / static). Liệt kê để test và UI biết
+ * không map thẳng sang console.
+ */
+export const PLAYGROUND_PATH_DETECT_DELIVERABLES = [
+  'javascript',
+  'typescript',
+  'node',
+] as const;
+
 function basename(p: string): string {
   const n = p.replace(/\\/g, '/');
   const i = n.lastIndexOf('/');
@@ -76,11 +87,20 @@ export function detectPlaygroundLanguageFromPaths(
   const hasPkg = hasFile(paths, 'package.json');
   const hasViteConfig = paths.some((p) => /^vite\.config\./i.test(basename(p)));
   const hasExpressEntry =
-    hasFile(paths, 'app.js') || hasFile(paths, 'server.js') || hasFile(paths, 'index.js');
+    hasFile(paths, 'app.js') ||
+    hasFile(paths, 'server.js') ||
+    hasFile(paths, 'index.js') ||
+    paths.some((p) => /(^|\/)(app|server|index)\.js$/i.test(p.replace(/\\/g, '/')));
+  const jsxTsxCount = countExt(paths, ['.jsx', '.tsx']);
+  const jsTsCount = countExt(paths, ['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx']);
 
   if (hasPkg && hasViteConfig) return 'vite-react';
   if (hasPkg && hasExpressEntry && !hasViteConfig) return 'express';
   if (hasPkg && hasFile(paths, 'index.html')) return 'vite-react';
+  // package.json + React-ish sources without vite.config (common student zips)
+  if (hasPkg && jsxTsxCount > 0) return 'vite-react';
+  // Node/JS project with package.json but no conventional entry name yet
+  if (hasPkg && jsTsCount > 0) return 'express';
 
   if (
     hasFile(paths, 'index.html') ||
@@ -121,8 +141,14 @@ export function resolvePlaygroundLanguage(input: {
   const detected = detectPlaygroundLanguageFromPaths(input.filePaths);
   if (detected) return detected;
 
+  const pathDetectHint =
+    declared &&
+    (PLAYGROUND_PATH_DETECT_DELIVERABLES as readonly string[]).includes(declared)
+      ? ` Deliverable "${declared}" cần zip có package.json (Express/Vite) hoặc HTML tĩnh.`
+      : '';
+
   throw new Error(
-    'Không xác định được ngôn ngữ chạy thử - kiểm tra mã môn, ngôn ngữ deliverable, hoặc cấu trúc bài nộp.',
+    `Không xác định được ngôn ngữ chạy thử - kiểm tra mã môn, ngôn ngữ deliverable, hoặc cấu trúc bài nộp.${pathDetectHint}`,
   );
 }
 

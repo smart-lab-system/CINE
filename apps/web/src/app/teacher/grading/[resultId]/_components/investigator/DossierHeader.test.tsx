@@ -23,6 +23,8 @@ const baseProps = {
   status: 'flagged_for_review',
   ungradableReason: null as string | null,
   onOpenManualScore: () => {},
+  deliverableType: 'code_project' as const,
+  deliverableLanguage: 'python' as string | null,
 };
 
 describe('DossierHeader', () => {
