@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SessionOverviewItem } from '@/lib/api/submissions';
 import {
   buildPriorityItems,
+  classifyDashboardSessions,
   computeDashboardMetrics,
   computeSemesterHealth,
   selectLiveBannerSessions,
@@ -274,6 +275,7 @@ describe('computeDashboardMetrics & computeSemesterHealth', () => {
     expect(metrics.expectedTotal).toBe(60);
     expect(metrics.completenessRate).toBe(83);
     expect(metrics.readyToGradeCount).toBe(1);
+    expect(metrics.otherCount).toBe(2);
 
     const health = computeSemesterHealth(sessions);
     expect(health.total).toBe(4);
@@ -346,5 +348,128 @@ describe('computeDashboardMetrics & computeSemesterHealth', () => {
 
     const recent = selectRecentSessions(sessions, 3);
     expect(recent.map((s) => s.id)).toEqual(['active-2', 'active-1']);
+  });
+});
+
+describe('classifyDashboardSessions', () => {
+  it('guarantees exact parity totalSessions === items.length === sum of all 4 mutually exclusive buckets', () => {
+    const sessions: SessionOverviewItem[] = [
+      makeSession({
+        id: 's-issue',
+        code: 'ISS-1',
+        status: 'collecting',
+        attendedNoSubmissionCount: 2,
+        rubricId: 'rub-1',
+      }),
+      makeSession({
+        id: 's-missing',
+        code: 'MR-1',
+        status: 'scheduled',
+        rubricId: null,
+      }),
+      makeSession({
+        id: 's-ready',
+        code: 'RDY-1',
+        status: 'completed',
+        rubricId: 'rub-1',
+      }),
+      makeSession({
+        id: 's-draft',
+        code: 'DRF-1',
+        status: 'draft',
+        rubricId: null,
+      }),
+      makeSession({
+        id: 's-cancelled',
+        code: 'CNL-1',
+        status: 'cancelled',
+        rubricId: null,
+      }),
+      makeSession({
+        id: 's-missed',
+        code: 'MSD-1',
+        status: 'missed',
+        rubricId: null,
+      }),
+      makeSession({
+        id: 's-not-ready',
+        code: 'NRD-1',
+        status: 'not_ready',
+        rubricId: null,
+      }),
+      makeSession({
+        id: 's-sched-ok',
+        code: 'SCH-1',
+        status: 'scheduled',
+        rubricId: 'rub-2',
+      }),
+      makeSession({
+        id: 's-active-ok',
+        code: 'ACT-1',
+        status: 'active',
+        rubricId: 'rub-3',
+      }),
+      makeSession({
+        id: 's-archived',
+        code: 'ARC-1',
+        status: 'draft',
+        archivedAt: '2026-11-30T14:00:00.000Z',
+      }),
+    ];
+
+    const result = classifyDashboardSessions(sessions);
+    const items = buildPriorityItems(sessions);
+    const metrics = computeDashboardMetrics(sessions);
+
+    expect(result.metrics).toEqual(metrics);
+    expect(result.items).toEqual(items);
+
+    // Exact 1-to-1 parity between KPI totalSessions and PriorityInbox items
+    expect(metrics.totalSessions).toBe(9);
+    expect(items).toHaveLength(9);
+    expect(metrics.totalSessions).toBe(items.length);
+    expect(items.length).toBe(
+      metrics.issueSessionCount +
+        metrics.missingRubricCount +
+        metrics.readyToGradeCount +
+        metrics.otherCount,
+    );
+    expect(result.counts).toEqual({
+      issues: 1,
+      missing_rubric: 1,
+      ready_to_grade: 1,
+      other: 6,
+    });
+
+    // Every active session appears exactly once
+    expect(new Set(items.map((item) => item.session.id)).size).toBe(9);
+
+    // Verify clean Vietnamese badges, subtitles, and CTA routes on 'other' items
+    const otherItems = items.filter((item) => item.category === 'other');
+    expect(otherItems).toHaveLength(6);
+    for (const item of otherItems) {
+      expect(item.ctaLabel).toBe('Xem phiên');
+      expect(item.href).toBe(`/teacher/exam-sessions/${item.session.id}`);
+      expect(item.badgeLabel).not.toMatch(
+        /^(draft|scheduled|not_ready|missed|active|collecting|completed|cancelled)$/,
+      );
+    }
+
+    expect(otherItems.find((i) => i.session.id === 's-draft')).toMatchObject({
+      badgeLabel: 'Nháp',
+      subtitle: 'Phiên thi ở trạng thái Nháp · Chưa có sự cố',
+    });
+    expect(otherItems.find((i) => i.session.id === 's-sched-ok')).toMatchObject({
+      badgeLabel: 'Đã lên lịch',
+      subtitle: 'Đã lên lịch · Đã gắn Rubric',
+    });
+    expect(otherItems.find((i) => i.session.id === 's-cancelled')?.badgeLabel).toBe('Đã hủy');
+    expect(otherItems.find((i) => i.session.id === 's-missed')?.badgeLabel).toBe('Bỏ lỡ');
+    expect(otherItems.find((i) => i.session.id === 's-not-ready')?.badgeLabel).toBe(
+      'Chưa sẵn sàng',
+    );
+    expect(otherItems.find((i) => i.session.id === 's-active-ok')?.badgeLabel).toBe(
+      'Đang diễn ra',
+    );
   });
 });

@@ -9,7 +9,11 @@ export interface LiveBannerSession {
   minutesUntilStart: number | null;
 }
 
-export type PriorityCategory = 'issues' | 'missing_rubric' | 'ready_to_grade';
+export type PriorityCategory =
+  | 'issues'
+  | 'missing_rubric'
+  | 'ready_to_grade'
+  | 'other';
 export type PriorityFilter = 'all' | PriorityCategory;
 
 export interface PriorityItem {
@@ -34,6 +38,14 @@ export interface DashboardMetrics {
   fullySubmittedTotal: number;
   expectedTotal: number;
   readyToGradeCount: number;
+  otherCount: number;
+}
+
+export interface DashboardClassification {
+  activeSessions: SessionOverviewItem[];
+  items: PriorityItem[];
+  counts: Record<PriorityCategory, number>;
+  metrics: DashboardMetrics;
 }
 
 export interface SemesterHealthSegment {
@@ -59,9 +71,21 @@ const STAGE_RANK: Record<LiveBannerStage, number> = {
 };
 
 const PRIORITY_RANK: Record<PriorityCategory, number> = {
-  issues: 1,
-  missing_rubric: 2,
-  ready_to_grade: 3,
+  issues: 0,
+  missing_rubric: 1,
+  ready_to_grade: 2,
+  other: 3,
+};
+
+const STATUS_LABEL: Record<SessionOverviewItem['status'], string> = {
+  draft: 'Nháp',
+  scheduled: 'Đã lên lịch',
+  not_ready: 'Chưa sẵn sàng',
+  missed: 'Bỏ lỡ',
+  active: 'Đang diễn ra',
+  collecting: 'Đang thu bài',
+  completed: 'Hoàn thành',
+  cancelled: 'Đã hủy',
 };
 
 const RUBRIC_REQUIRED_STATUSES = new Set<SessionOverviewItem['status']>([
@@ -178,14 +202,55 @@ function buildIssueSubtitle(session: SessionOverviewItem): string {
   return parts.join(' · ');
 }
 
-export function buildPriorityItems(sessions: SessionOverviewItem[]): PriorityItem[] {
-  const items: PriorityItem[] = [];
+function buildOtherSubtitle(session: SessionOverviewItem): string {
+  switch (session.status) {
+    case 'scheduled':
+      return 'Đã lên lịch · Đã gắn Rubric';
+    case 'active':
+      return 'Đang diễn ra · Đã gắn Rubric · Chưa có sự cố';
+    case 'collecting':
+      return 'Đang thu bài · Đã gắn Rubric · Chưa có sự cố';
+    case 'draft':
+      return 'Phiên thi ở trạng thái Nháp · Chưa có sự cố';
+    case 'cancelled':
+      return 'Phiên thi đã hủy · Không cần xử lý';
+    case 'missed':
+      return 'Phiên thi bị bỏ lỡ · Chưa mở thu bài';
+    case 'not_ready':
+      return 'Phiên thi chưa sẵn sàng · Chưa mở thu bài';
+    default:
+      return `Phiên thi ở trạng thái ${STATUS_LABEL[session.status]} · Chưa có sự cố`;
+  }
+}
 
-  for (const session of sessions) {
-    if (session.archivedAt) continue;
+export function classifyDashboardSessions(
+  sessions: SessionOverviewItem[],
+): DashboardClassification {
+  const activeSessions = sessions.filter((session) => !session.archivedAt);
+  const items: PriorityItem[] = [];
+  const counts: Record<PriorityCategory, number> = {
+    issues: 0,
+    missing_rubric: 0,
+    ready_to_grade: 0,
+    other: 0,
+  };
+
+  let scheduledCount = 0;
+  let fullySubmittedTotal = 0;
+  let expectedTotal = 0;
+
+  for (const session of activeSessions) {
+    if (session.status === 'scheduled') {
+      scheduledCount += 1;
+    }
+    if (OPENED_STATUSES.has(session.status)) {
+      fullySubmittedTotal += session.fullySubmittedCount;
+      expectedTotal += session.expectedCount;
+    }
 
     const totalIssues = getTotalIssues(session);
     if (totalIssues > 0 && !session.attentionClosedAt) {
+      counts.issues += 1;
       items.push({
         id: `issues:${session.id}`,
         session,
@@ -198,6 +263,7 @@ export function buildPriorityItems(sessions: SessionOverviewItem[]): PriorityIte
         issueCount: totalIssues,
       });
     } else if (!session.rubricId && RUBRIC_REQUIRED_STATUSES.has(session.status)) {
+      counts.missing_rubric += 1;
       items.push({
         id: `missing_rubric:${session.id}`,
         session,
@@ -210,6 +276,7 @@ export function buildPriorityItems(sessions: SessionOverviewItem[]): PriorityIte
         issueCount: 0,
       });
     } else if (session.status === 'completed' && Boolean(session.rubricId)) {
+      counts.ready_to_grade += 1;
       const submittedSummary =
         session.expectedCount > 0
           ? `${session.fullySubmittedCount}/${session.expectedCount} bài nộp đủ`
@@ -226,10 +293,23 @@ export function buildPriorityItems(sessions: SessionOverviewItem[]): PriorityIte
         href: `/teacher/grading?sessionId=${encodeURIComponent(session.id)}`,
         issueCount: 0,
       });
+    } else {
+      counts.other += 1;
+      items.push({
+        id: `other:${session.id}`,
+        session,
+        category: 'other',
+        title: session.name,
+        subtitle: buildOtherSubtitle(session),
+        badgeLabel: STATUS_LABEL[session.status],
+        ctaLabel: 'Xem phiên',
+        href: `/teacher/exam-sessions/${session.id}`,
+        issueCount: 0,
+      });
     }
   }
 
-  return items.sort((a, b) => {
+  items.sort((a, b) => {
     const rankDiff = PRIORITY_RANK[a.category] - PRIORITY_RANK[b.category];
     if (rankDiff !== 0) return rankDiff;
 
@@ -244,45 +324,39 @@ export function buildPriorityItems(sessions: SessionOverviewItem[]): PriorityIte
 
     return a.session.code.localeCompare(b.session.code);
   });
+
+  const completenessRate =
+    expectedTotal > 0 ? Math.round((fullySubmittedTotal / expectedTotal) * 100) : null;
+
+  const metrics: DashboardMetrics = {
+    totalSessions: activeSessions.length,
+    scheduledCount,
+    attentionCount: counts.issues + counts.missing_rubric,
+    issueSessionCount: counts.issues,
+    missingRubricCount: counts.missing_rubric,
+    completenessRate,
+    fullySubmittedTotal,
+    expectedTotal,
+    readyToGradeCount: counts.ready_to_grade,
+    otherCount: counts.other,
+  };
+
+  return {
+    activeSessions,
+    items,
+    counts,
+    metrics,
+  };
+}
+
+export function buildPriorityItems(sessions: SessionOverviewItem[]): PriorityItem[] {
+  return classifyDashboardSessions(sessions).items;
 }
 
 export function computeDashboardMetrics(
   sessions: SessionOverviewItem[],
 ): DashboardMetrics {
-  const activeSessions = sessions.filter((s) => !s.archivedAt);
-  const priorityItems = buildPriorityItems(activeSessions);
-  const scheduledCount = activeSessions.filter((s) => s.status === 'scheduled').length;
-  const issueSessionCount = priorityItems.filter((i) => i.category === 'issues').length;
-  const missingRubricCount = priorityItems.filter(
-    (i) => i.category === 'missing_rubric',
-  ).length;
-  const readyToGradeCount = priorityItems.filter(
-    (i) => i.category === 'ready_to_grade',
-  ).length;
-
-  let fullySubmittedTotal = 0;
-  let expectedTotal = 0;
-
-  for (const session of activeSessions) {
-    if (!OPENED_STATUSES.has(session.status)) continue;
-    fullySubmittedTotal += session.fullySubmittedCount;
-    expectedTotal += session.expectedCount;
-  }
-
-  const completenessRate =
-    expectedTotal > 0 ? Math.round((fullySubmittedTotal / expectedTotal) * 100) : null;
-
-  return {
-    totalSessions: activeSessions.length,
-    scheduledCount,
-    attentionCount: issueSessionCount + missingRubricCount,
-    issueSessionCount,
-    missingRubricCount,
-    completenessRate,
-    fullySubmittedTotal,
-    expectedTotal,
-    readyToGradeCount,
-  };
+  return classifyDashboardSessions(sessions).metrics;
 }
 
 export function computeSemesterHealth(

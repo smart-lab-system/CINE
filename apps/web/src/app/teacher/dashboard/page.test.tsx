@@ -451,4 +451,112 @@ describe('TeacherDashboardPage', () => {
     expect(within(inbox).getByText('Hiển thị 1–5 / 6 phiên')).toBeInTheDocument();
     expect(within(inbox).getByText('Trang 1 / 2')).toBeInTheDocument();
   });
+
+  it('keeps KPI totalSessions and PriorityInbox All count in 1-to-1 parity and renders Khác tab sessions', () => {
+    useCurrentAccountMock.mockReturnValue({
+      name: 'Võ Thị F',
+      email: 'f@example.com',
+      role: 'teacher',
+    });
+
+    const sessions: SessionOverviewItem[] = [
+      makeSession({
+        id: 's-issue',
+        code: 'ISS-01',
+        name: 'Phiên có sự cố',
+        status: 'collecting',
+        attendedNoSubmissionCount: 1,
+        rubricId: 'rub-1',
+      }),
+      makeSession({
+        id: 's-missing',
+        code: 'MR-01',
+        name: 'Phiên thiếu rubric',
+        status: 'scheduled',
+        rubricId: null,
+      }),
+      makeSession({
+        id: 's-ready',
+        code: 'RDY-01',
+        name: 'Phiên sẵn sàng chấm',
+        status: 'completed',
+        rubricId: 'rub-1',
+      }),
+      makeSession({
+        id: 's-draft',
+        code: 'DRF-01',
+        name: 'Phiên nháp cuối kỳ',
+        status: 'draft',
+        rubricId: null,
+      }),
+      makeSession({
+        id: 's-cancelled',
+        code: 'CNL-01',
+        name: 'Phiên đã hủy',
+        status: 'cancelled',
+        rubricId: null,
+      }),
+      makeSession({
+        id: 's-missed',
+        code: 'MSD-01',
+        name: 'Phiên bị bỏ lỡ',
+        status: 'missed',
+        rubricId: null,
+      }),
+      makeSession({
+        id: 's-sched-ok',
+        code: 'SCH-01',
+        name: 'Phiên đã lên lịch có rubric',
+        status: 'scheduled',
+        startTime: new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString(),
+        endTime: new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString(),
+        rubricId: 'rub-2',
+      }),
+      makeSession({
+        id: 's-archived',
+        code: 'ARC-01',
+        name: 'Phiên đã lưu trữ',
+        status: 'draft',
+        archivedAt: '2026-11-30T10:00:00.000Z',
+      }),
+    ];
+
+    useSessionOverviewMock.mockReturnValue({
+      data: sessions,
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      dataUpdatedAt: Date.now(),
+      refetch: refetchMock,
+    });
+
+    render(<TeacherDashboardPage />);
+
+    // KPI "Phiên thi học kỳ" displays 7 active sessions (excluding archived)
+    const totalKpiButton = screen.getByRole('button', { name: /Phiên thi học kỳ/i });
+    expect(within(totalKpiButton).getByText('7')).toBeInTheDocument();
+
+    // PriorityInbox "Tất cả" tab matches KPI total 1-to-1 (7)
+    const inbox = screen.getByRole('region', { name: 'Việc cần ưu tiên xử lý' });
+    const allTab = within(inbox).getByRole('tab', { name: /Tất cả/i });
+    expect(within(allTab).getByText('7')).toBeInTheDocument();
+
+    // "Khác" tab displays 4 sessions (draft, cancelled, missed, scheduled-with-rubric)
+    const otherTab = within(inbox).getByRole('tab', { name: /Khác/i });
+    expect(within(otherTab).getByText('4')).toBeInTheDocument();
+
+    fireEvent.click(otherTab);
+    expect(within(inbox).getAllByRole('listitem')).toHaveLength(4);
+    expect(within(inbox).getByText('Phiên nháp cuối kỳ')).toBeInTheDocument();
+    expect(within(inbox).getByText('Phiên đã hủy')).toBeInTheDocument();
+    expect(within(inbox).getByText('Phiên bị bỏ lỡ')).toBeInTheDocument();
+    expect(within(inbox).getByText('Phiên đã lên lịch có rubric')).toBeInTheDocument();
+
+    // Clean Vietnamese status badges and CTA links
+    expect(within(inbox).getByText('Nháp')).toBeInTheDocument();
+    expect(within(inbox).getByText('Đã hủy')).toBeInTheDocument();
+    expect(within(inbox).getByText('Bỏ lỡ')).toBeInTheDocument();
+    expect(within(inbox).getByText('Đã lên lịch')).toBeInTheDocument();
+    expect(within(inbox).getAllByRole('link', { name: /Xem phiên/i })).toHaveLength(4);
+  });
 });

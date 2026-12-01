@@ -31,15 +31,17 @@ const FILTER_TABS: FilterTab[] = [
   { key: 'issues', label: 'Sự cố thu bài', dotClass: 'bg-danger' },
   { key: 'missing_rubric', label: 'Thiếu Rubric', dotClass: 'bg-warning' },
   { key: 'ready_to_grade', label: 'Sẵn sàng chấm', dotClass: 'bg-success' },
+  { key: 'other', label: 'Khác', dotClass: 'bg-muted-foreground/60' },
 ];
 
 const CATEGORY_STYLE: Record<
   PriorityCategory,
-  { badgeVariant: 'destructive' | 'warning' | 'success'; dotClass: string }
+  { badgeVariant: 'destructive' | 'warning' | 'success' | 'outline'; dotClass: string }
 > = {
   issues: { badgeVariant: 'destructive', dotClass: 'bg-danger' },
   missing_rubric: { badgeVariant: 'warning', dotClass: 'bg-warning' },
   ready_to_grade: { badgeVariant: 'success', dotClass: 'bg-success' },
+  other: { badgeVariant: 'outline', dotClass: 'bg-muted-foreground/60' },
 };
 
 const EMPTY_COPY: Record<PriorityFilter, { title: string; description: string }> = {
@@ -60,6 +62,11 @@ const EMPTY_COPY: Record<PriorityFilter, { title: string; description: string }>
     title: 'Chưa có phiên sẵn sàng chấm',
     description: 'Các phiên hoàn thành và đã gắn Rubric sẽ xuất hiện tại đây để mở nhanh.',
   },
+  other: {
+    title: 'Không có phiên thi khác',
+    description:
+      'Các phiên nháp, đã lên lịch có Rubric, đã hủy hoặc trạng thái ổn định khác sẽ hiển thị tại đây.',
+  },
 };
 
 export function PriorityInbox({
@@ -79,6 +86,7 @@ export function PriorityInbox({
     issues: items.filter((item) => item.category === 'issues').length,
     missing_rubric: items.filter((item) => item.category === 'missing_rubric').length,
     ready_to_grade: items.filter((item) => item.category === 'ready_to_grade').length,
+    other: items.filter((item) => item.category === 'other').length,
   };
 
   const filteredItems =
