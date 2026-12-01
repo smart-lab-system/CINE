@@ -163,10 +163,7 @@ export function ExamSessionCards({ sessions, statusNow, onCopyCode }: ExamSessio
                 asChild
                 variant={isLive ? 'default' : 'outline'}
                 size="sm"
-                className={cn(
-                  'min-h-10 flex-1',
-                  isLive && 'border-accent bg-accent text-white hover:bg-accent-strong',
-                )}
+                className="min-h-10 flex-1"
               >
                 <Link href={`/exam-sessions/${session.id}`}>
                   <DoorOpen className="h-4 w-4" aria-hidden="true" />

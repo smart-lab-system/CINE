@@ -65,8 +65,8 @@ export function SessionCalendar({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div className="space-y-0.5">
             <p className="font-semibold">
-              Cảnh báo giãn cách ca thi: có {violations.size} phiên thi cách phiên liền trước dưới
-              15 phút
+              Cảnh báo giãn cách ca thi: có {violations.size} phiên thi cách phiên liền trước dưới{' '}
+              {TEACHER_GAP_MINUTES} phút
             </p>
             <p className="text-caption text-warning-strong/90">
               Các ca thi sát giờ hoặc chồng giờ (dưới ngưỡng tối thiểu {TEACHER_GAP_MINUTES} phút)

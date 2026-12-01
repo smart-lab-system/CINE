@@ -280,7 +280,7 @@ export default function ExamSessionsListPage() {
                     <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
                       <span
                         className={cn(
-                          'absolute inline-flex h-full w-full animate-ping rounded-full opacity-75',
+                          'absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 motion-reduce:animate-none motion-reduce:hidden',
                           STATUS_TAB_DOT[value],
                         )}
                       />
@@ -680,10 +680,6 @@ export default function ExamSessionsListPage() {
                                 asChild
                                 variant={isLive ? 'default' : 'outline'}
                                 size="sm"
-                                className={cn(
-                                  isLive &&
-                                    'border-accent bg-accent text-white hover:bg-accent-strong',
-                                )}
                               >
                                 <Link href={`/exam-sessions/${session.id}`}>
                                   <DoorOpen className="h-3.5 w-3.5" aria-hidden="true" />

@@ -41,6 +41,16 @@ describe('ExamSessionCards', () => {
           sampleSession,
           {
             ...sampleSession,
+            id: 's-collecting',
+            name: 'Thực hành Mạng máy tính',
+            code: 'COL456',
+            examType: 'TK',
+            status: 'collecting',
+            startTime: new Date(NOW - 3_600_000).toISOString(),
+            endTime: new Date(NOW + 600_000).toISOString(),
+          },
+          {
+            ...sampleSession,
             id: 's2',
             name: 'Cuối kỳ Cơ sở dữ liệu',
             code: 'DEF456',
@@ -74,7 +84,9 @@ describe('ExamSessionCards', () => {
 
     const operateLinks = screen.getAllByRole('link', { name: 'Vận hành' });
     expect(operateLinks[0]).toHaveAttribute('href', '/exam-sessions/s1');
-    expect(operateLinks[0].className).toContain('bg-accent');
-    expect(operateLinks[1].className).not.toContain('bg-accent');
+    expect(operateLinks[0].className).toContain('bg-accent-strong');
+    expect(operateLinks[1]).toHaveAttribute('href', '/exam-sessions/s-collecting');
+    expect(operateLinks[1].className).toContain('bg-accent-strong');
+    expect(operateLinks[2].className).not.toContain('bg-accent-strong');
   });
 });

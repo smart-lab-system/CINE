@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { toast } from 'sonner';
+import { TEACHER_GAP_MINUTES } from '@/lib/exam-calendar';
 import { mockMatchMedia } from '@/test-utils/match-media';
 import ExamSessionsListPage from './page';
 
@@ -331,6 +332,13 @@ describe('ExamSessionsListPage - T1-LIST-01..08', () => {
             startTime: new Date(Date.now() + 10 * 60_000).toISOString(),
           }),
           session({
+            id: 'collect-1',
+            name: 'Phiên đang thu bài',
+            code: 'COL456',
+            status: 'collecting',
+            startTime: new Date(Date.now() - 30 * 60_000).toISOString(),
+          }),
+          session({
             id: 'sched-1',
             name: 'Phiên sắp tới',
             code: 'XYZ789',
@@ -338,7 +346,7 @@ describe('ExamSessionsListPage - T1-LIST-01..08', () => {
             startTime: new Date(Date.now() + 2 * 60 * 60_000).toISOString(),
           }),
         ],
-        total: 2,
+        total: 3,
         semesterNames: [CURRENT_SEMESTER],
       },
       error: null,
@@ -361,10 +369,11 @@ describe('ExamSessionsListPage - T1-LIST-01..08', () => {
     fireEvent.click(setupLinks[0]);
     expect(push).not.toHaveBeenCalled();
 
-    // Highlight Vận hành cho phiên active, không highlight cho phiên scheduled
+    // Highlight Vận hành cho phiên active và collecting, không highlight cho phiên scheduled
     const operateLinks = screen.getAllByRole('link', { name: 'Vận hành' });
-    expect(operateLinks[0].className).toContain('bg-accent');
-    expect(operateLinks[1].className).not.toContain('bg-accent');
+    expect(operateLinks[0].className).toContain('bg-accent-strong');
+    expect(operateLinks[1].className).toContain('bg-accent-strong');
+    expect(operateLinks[2].className).not.toContain('bg-accent-strong');
 
     // Click dòng sát giờ -> /exam-sessions/:id; dòng còn > 30p -> /teacher/exam-sessions/:id
     fireEvent.click(screen.getByText('Phiên đang thi'));
@@ -482,7 +491,9 @@ describe('ExamSessionsListPage - T1-LIST-09 & T1-LIST-10 (Lịch tuần & Mobile
 
     // Banner cảnh báo giãn cách ở đầu lịch + cảnh báo ngay trên thẻ
     expect(screen.getByTestId('calendar-gap-warning')).toBeInTheDocument();
-    expect(screen.getByText(/dưới 15 phút/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(new RegExp(`dưới ${TEACHER_GAP_MINUTES} phút`, 'i')),
+    ).toBeInTheDocument();
     expect(await screen.findByText(/Cách phiên trước 3 phút/)).toBeInTheDocument();
 
     // Đổi tuần sau -> dịch đúng 7 ngày
