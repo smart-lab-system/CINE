@@ -51,6 +51,7 @@ const useExamSessionDetailMock = vi.fn();
 const saveInfo = vi.fn();
 const saveFolder = vi.fn();
 const openMutate = vi.fn();
+const cancelMutate = vi.fn();
 
 vi.mock('@/hooks/useExamSession', () => ({
   useExamSessionDetail: (...args: unknown[]) => useExamSessionDetailMock(...args),
@@ -60,7 +61,7 @@ vi.mock('@/hooks/useExamSession', () => ({
   useUpdateExamSessionSchedule: () => ({ mutateAsync: saveInfo, isPending: false }),
   useReplaceRequiredDeliverables: () => ({ mutateAsync: saveFolder, isPending: false }),
   useOpenSession: () => ({ mutate: openMutate, isPending: false }),
-  useCancelExamSession: () => ({ mutate: vi.fn(), isPending: false }),
+  useCancelExamSession: () => ({ mutate: cancelMutate, isPending: false }),
   useSessionRoster: () => ({
     data: { customized: false, students: [{ mssv: 'SV001', name: 'An', source: 'class' }] },
     isLoading: false,
@@ -179,6 +180,7 @@ beforeEach(() => {
   saveInfo.mockReset();
   saveFolder.mockReset();
   openMutate.mockReset();
+  cancelMutate.mockReset();
   vi.mocked(toast.error).mockReset();
   vi.mocked(toast.success).mockReset();
   useExamSessionDetailMock.mockReset();
@@ -289,5 +291,30 @@ describe('ExamSessionSetupPage', () => {
     render(<ExamSessionSetupPage />);
 
     await waitFor(() => expect(screen.getByLabelText('Loại thi')).toHaveValue('GK'));
+  });
+
+  it('Huỷ phiên đi qua hộp thoại, không dùng window.confirm (T2-SETUP-cancel)', () => {
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    render(<ExamSessionSetupPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Huỷ phiên' }));
+    expect(screen.getByRole('dialog', { name: 'Huỷ phiên thi này?' })).toBeInTheDocument();
+    expect(cancelMutate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận huỷ' }));
+    expect(cancelMutate).toHaveBeenCalledWith('session-1', expect.any(Object));
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+
+  it('thanh sẵn sàng đếm đạt/tổng và bấm mục thì nhảy đúng bước (T2-SETUP-rail)', () => {
+    render(<ExamSessionSetupPage />);
+
+    // Lịch, thư mục, sinh viên đạt; chưa có đề phát và rubric → 3/5.
+    expect(screen.getByText('3/5 đạt')).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Sẵn sàng mở phiên' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Đã gắn rubric/ }));
+    expect(screen.getByRole('heading', { name: 'Đề thi & Rubric' })).toBeInTheDocument();
   });
 });

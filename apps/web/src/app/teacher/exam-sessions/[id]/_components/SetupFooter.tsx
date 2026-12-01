@@ -71,16 +71,16 @@ export function SetupFooter({
               {readOnlyLabel}
             </span>
           )}
-          <Button type="button" variant="outline" size="lg" disabled={index <= 0 || pending} onClick={onBack}>
+          <Button type="button" variant="outline" disabled={index <= 0 || pending} onClick={onBack}>
             Quay lại
           </Button>
           {!last && (
-            <Button type="button" size="lg" variant={readOnlyLabel ? 'outline' : 'default'} disabled={pending} onClick={onNext}>
+            <Button type="button" variant={readOnlyLabel ? 'outline' : 'default'} disabled={pending} onClick={onNext}>
               Tiếp tục
             </Button>
           )}
           {last && mutable && (
-            <Button type="button" size="lg" disabled={pending} onClick={onFinish}>
+            <Button type="button" disabled={pending} onClick={onFinish}>
               Hoàn tất
             </Button>
           )}

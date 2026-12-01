@@ -62,7 +62,7 @@ export function infoReady(info: SetupInfoDraft | undefined): info is SetupInfoDr
   return Number.isFinite(start) && Number.isFinite(end) && end > start;
 }
 
-function countNamedFiles(folder: ReplaceRequiredDeliverablesFormValues | undefined): number {
+export function countNamedFiles(folder: ReplaceRequiredDeliverablesFormValues | undefined): number {
   if (!folder) return 0;
   return folder.requiredFilenames.filter((file) => file.value.trim() !== '').length;
 }
