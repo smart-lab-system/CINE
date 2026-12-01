@@ -4,9 +4,10 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { Queue } from 'bullmq';
 import { DataSource } from 'typeorm';
 import { GradingResultEntity, type GradingResultStatus } from './entities/grading-result.entity';
-import type { UngradableClass } from './grading-model.types';
+import type { GradingPipeline, UngradableClass } from './grading-model.types';
 import { GRADE_JOB_OPTIONS, GRADING_QUEUE, type GradeSubmissionJob } from './grading.queue';
 import { usesAiGrading } from './ai-grading-courses';
+import { isQsOnInvestigator, QS_ON_INVESTIGATOR_MESSAGE } from './qs-investigator-guard';
 import { lockTeacherScoring } from './scoring/score-inputs';
 
 /**
@@ -37,6 +38,8 @@ export const REGRADE_MESSAGES = {
     'Không ép chấm lại bằng AI được ở trạng thái này (đã chốt / đang chấm / chưa có điểm AI).',
   force_published: 'Bài đã chốt điểm - không ép chấm lại bằng AI. Sửa tay nếu cần.',
   not_ai_course: 'Môn này chấm tay theo rubric - không chấm lại bằng AI.',
+  // D10: rubric theo câu hỏi chưa chấm được bằng đường điều tra (cùng câu với chốt chặn ở startGrading).
+  qs_on_investigator: QS_ON_INVESTIGATOR_MESSAGE,
 } as const;
 
 export type RegradeRefusal =
@@ -46,7 +49,8 @@ export type RegradeRefusal =
   | { code: 'not_ungradable'; status: 400; message: string }
   | { code: 'force_not_allowed'; status: 400; message: string }
   | { code: 'force_published'; status: 400; message: string }
-  | { code: 'not_ai_course'; status: 400; message: string };
+  | { code: 'not_ai_course'; status: 400; message: string }
+  | { code: 'qs_on_investigator'; status: 400; message: string };
 
 /**
  * Bài này có được chấm lại không — và nếu không thì vì sao.
@@ -59,6 +63,8 @@ export function regradeRefusal(row: {
   status: GradingResultStatus;
   aiTotalScore: string | null;
   ungradableClass: UngradableClass | null;
+  pipeline: GradingPipeline;
+  rubricKind: 'qa' | 'qs';
 }): RegradeRefusal | null {
   if (row.status === 'ai_grading' || row.status === 'ai_graded') {
     return { code: 'in_progress', status: 409, message: REGRADE_MESSAGES.in_progress };
@@ -72,6 +78,10 @@ export function regradeRefusal(row: {
   if (row.ungradableClass !== 'system') {
     return { code: 'not_ungradable', status: 400, message: REGRADE_MESSAGES.not_ungradable };
   }
+  // Cuối cùng: mọi lý do khác thắng trước, để thông báo D10 chỉ hiện khi bài thực sự sẽ được xếp lại.
+  if (isQsOnInvestigator(row)) {
+    return { code: 'qs_on_investigator', status: 400, message: REGRADE_MESSAGES.qs_on_investigator };
+  }
   return null;
 }
 
@@ -80,6 +90,8 @@ export function forceRegradeAiRefusal(row: {
   status: GradingResultStatus;
   aiTotalScore: string | null;
   courseCode?: string | null;
+  pipeline: GradingPipeline;
+  rubricKind: 'qa' | 'qs';
 }): RegradeRefusal | null {
   if (!usesAiGrading(row.courseCode)) {
     return { code: 'not_ai_course', status: 400, message: REGRADE_MESSAGES.not_ai_course };
@@ -96,15 +108,19 @@ export function forceRegradeAiRefusal(row: {
   ) {
     return { code: 'force_not_allowed', status: 400, message: REGRADE_MESSAGES.force_not_allowed };
   }
+  if (isQsOnInvestigator(row)) {
+    return { code: 'qs_on_investigator', status: 400, message: REGRADE_MESSAGES.qs_on_investigator };
+  }
   return null;
 }
 
 /** Dòng cần để quyết định và để xếp job — một câu SQL, kèm mã môn. */
 export const REGRADE_ROW_SQL = `
   SELECT g.id, g.status, g.ai_total_score, g.ungradable_class, g.ungradable_reason,
-         g.submission_id, g.rubric_id_version, rd.required_filename, rd.deliverable_type,
-         c.code AS course_code
+         g.submission_id, g.rubric_id_version, g.pipeline, r.kind AS rubric_kind,
+         rd.required_filename, rd.deliverable_type, c.code AS course_code
     FROM examcollect.grading_result g
+    JOIN examcollect.rubric r ON r.id = g.rubric_id_version
     JOIN examcollect.submission s ON s.id = g.submission_id
     JOIN examcollect.required_deliverable rd ON rd.id = s.required_deliverable_id
     JOIN examcollect.exam_session es ON es.id = s.exam_session_id
@@ -118,6 +134,8 @@ interface RegradeRow {
   ungradableClass: UngradableClass | null;
   submissionId: string;
   rubricId: string;
+  pipeline: GradingPipeline;
+  rubricKind: 'qa' | 'qs';
   requiredFilename: string;
   deliverableType: GradeSubmissionJob['deliverableType'];
   courseCode: string | null;
@@ -131,6 +149,8 @@ function toRow(raw: Record<string, unknown>): RegradeRow {
     ungradableClass: (raw.ungradable_class as UngradableClass | null) ?? null,
     submissionId: raw.submission_id as string,
     rubricId: raw.rubric_id_version as string,
+    pipeline: raw.pipeline as GradingPipeline,
+    rubricKind: raw.rubric_kind as 'qa' | 'qs',
     requiredFilename: raw.required_filename as string,
     deliverableType: raw.deliverable_type as GradeSubmissionJob['deliverableType'],
     courseCode: (raw.course_code as string | null) ?? null,
@@ -235,6 +255,10 @@ export class RegradeService {
    * Đổi trạng thái TRƯỚC, xếp job SAU: `lockRunning` của đường điều tra đòi bài đang ở `ai_grading`.
    */
   private async requeue(teacherId: string, row: RegradeRow): Promise<RegradeOutcome> {
+    // D10: đường hàng loạt đi qua đây chứ không qua `regradeRefusal`; bỏ qua từng dòng kèm lý do, không dừng cả lô.
+    if (isQsOnInvestigator(row)) {
+      return { requeued: 0, skipped: [{ resultId: row.id, reason: REGRADE_MESSAGES.qs_on_investigator }] };
+    }
     const moved = await this.ds.transaction(async (m) => {
       await lockTeacherScoring(m, teacherId);
       const updated = await m
@@ -264,6 +288,9 @@ export class RegradeService {
 
   /** Force: xoá điểm AI + đưa về ai_grading rồi enqueue. */
   private async requeueForceAi(teacherId: string, row: RegradeRow): Promise<RegradeOutcome> {
+    if (isQsOnInvestigator(row)) {
+      return { requeued: 0, skipped: [{ resultId: row.id, reason: REGRADE_MESSAGES.qs_on_investigator }] };
+    }
     const moved = await this.ds.transaction(async (m) => {
       await lockTeacherScoring(m, teacherId);
       const updated = await m

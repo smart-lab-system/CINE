@@ -1,9 +1,21 @@
+import type { GradingPipeline } from './grading-model.types';
+import { QS_ON_INVESTIGATOR_MESSAGE } from './qs-investigator-guard';
 import { forceRegradeAiRefusal, regradeRefusal, REGRADE_MESSAGES } from './regrade.service';
 
 const row = (over: Partial<Parameters<typeof regradeRefusal>[0]> = {}) => ({
   status: 'flagged_for_review' as const,
   aiTotalScore: null as string | null,
   ungradableClass: 'system' as 'system' | 'submission' | null,
+  pipeline: 'one_shot' as GradingPipeline,
+  rubricKind: 'qa' as 'qa' | 'qs',
+  ...over,
+});
+
+const forceRow = (over: Partial<Parameters<typeof forceRegradeAiRefusal>[0]> = {}) => ({
+  status: 'flagged_for_review' as const,
+  aiTotalScore: '7' as string | null,
+  pipeline: 'one_shot' as GradingPipeline,
+  rubricKind: 'qa' as 'qa' | 'qs',
   ...over,
 });
 
@@ -58,38 +70,71 @@ describe('regradeRefusal (G3 §4.1) — nothing here needs a database', () => {
     expect(REGRADE_MESSAGES.submission_class).toMatch(/chấm tay/);
     expect(REGRADE_MESSAGES.not_ungradable).toMatch(/không chấm được/);
   });
+
+  // D10: một bài đi đường điều tra mà rubric là rubric theo câu hỏi sẽ ra điểm sai thang nếu được xếp lại.
+  describe('D10 — rubric theo câu hỏi trên đường điều tra', () => {
+    it('bài lẽ ra được chấm lại (flagged, system, chưa điểm) bị từ chối khi investigator + qs', () => {
+      expect(regradeRefusal(row({ pipeline: 'investigator', rubricKind: 'qs' }))).toEqual({
+        code: 'qs_on_investigator',
+        status: 400,
+        message: REGRADE_MESSAGES.qs_on_investigator,
+      });
+    });
+
+    it('thông báo là câu chuẩn của chốt chặn', () => {
+      expect(REGRADE_MESSAGES.qs_on_investigator).toBe(QS_ON_INVESTIGATOR_MESSAGE);
+    });
+
+    it.each<[GradingPipeline, 'qa' | 'qs']>([
+      ['investigator', 'qa'],
+      ['one_shot', 'qs'],
+    ])('%s + %s vẫn được chấm lại', (pipeline, rubricKind) => {
+      expect(regradeRefusal(row({ pipeline, rubricKind }))).toBeNull();
+    });
+
+    // Trạng thái đi trước: bấm hai lần thì lần hai bài đã ở ai_grading; nói "đang chấm" mới đúng sự thật.
+    it('lý do khác thắng trước: in_progress đi trước qs_on_investigator', () => {
+      expect(
+        regradeRefusal(row({ status: 'ai_grading', ungradableClass: null, pipeline: 'investigator', rubricKind: 'qs' }))?.code,
+      ).toBe('in_progress');
+    });
+  });
 });
 
 describe('forceRegradeAiRefusal', () => {
   it('cho phép flagged / auto_approved khi đã có điểm AI', () => {
-    expect(
-      forceRegradeAiRefusal({ status: 'flagged_for_review', aiTotalScore: '0.00' }),
-    ).toBeNull();
-    expect(forceRegradeAiRefusal({ status: 'auto_approved', aiTotalScore: '7' })).toBeNull();
+    expect(forceRegradeAiRefusal(forceRow({ aiTotalScore: '0.00' }))).toBeNull();
+    expect(forceRegradeAiRefusal(forceRow({ status: 'auto_approved' as never }))).toBeNull();
   });
 
   it('từ chối khi đang chấm hoặc đã chốt', () => {
-    expect(forceRegradeAiRefusal({ status: 'ai_grading', aiTotalScore: '1' })?.code).toBe(
+    expect(forceRegradeAiRefusal(forceRow({ status: 'ai_grading' as never, aiTotalScore: '1' }))?.code).toBe(
       'in_progress',
     );
-    expect(forceRegradeAiRefusal({ status: 'finalized', aiTotalScore: '1' })?.code).toBe(
+    expect(forceRegradeAiRefusal(forceRow({ status: 'finalized' as never, aiTotalScore: '1' }))?.code).toBe(
       'force_published',
     );
   });
 
   it('từ chối khi chưa có điểm AI', () => {
-    expect(
-      forceRegradeAiRefusal({ status: 'flagged_for_review', aiTotalScore: null })?.code,
-    ).toBe('force_not_allowed');
+    expect(forceRegradeAiRefusal(forceRow({ aiTotalScore: null }))?.code).toBe('force_not_allowed');
   });
 
   it('từ chối môn ngoài whitelist AI', () => {
-    expect(
-      forceRegradeAiRefusal({
-        status: 'flagged_for_review',
-        aiTotalScore: '7',
-        courseCode: '4220002399',
-      })?.code,
-    ).toBe('not_ai_course');
+    expect(forceRegradeAiRefusal(forceRow({ courseCode: '4220002399' }))?.code).toBe('not_ai_course');
+  });
+
+  describe('D10 — rubric theo câu hỏi trên đường điều tra', () => {
+    it('bài đã có điểm AI bị từ chối ép chấm lại khi investigator + qs', () => {
+      expect(forceRegradeAiRefusal(forceRow({ pipeline: 'investigator', rubricKind: 'qs' }))).toEqual({
+        code: 'qs_on_investigator',
+        status: 400,
+        message: REGRADE_MESSAGES.qs_on_investigator,
+      });
+    });
+
+    it('investigator + qa vẫn ép chấm lại được', () => {
+      expect(forceRegradeAiRefusal(forceRow({ pipeline: 'investigator', rubricKind: 'qa' }))).toBeNull();
+    });
   });
 });

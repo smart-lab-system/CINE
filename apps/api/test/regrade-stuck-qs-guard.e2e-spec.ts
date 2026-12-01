@@ -91,4 +91,37 @@ describe('Xếp lại hàng — chặn rubric theo câu hỏi trên bài đi đ�
       expect(await jobOf(fine.submissionId)).toBeUndefined();
     }, 60_000);
   });
+  describe('RegradeService', () => {
+    const systemFailure = { ungradable_class: 'system', ungradable_reason: 'Dịch vụ AI không phản hồi.', confidence: 0 };
+
+    it('regradeOne: bài không chấm được (system) đi investigator + rubric theo câu hỏi → 400 D10, không job', async () => {
+      const ctx = await seedSession(ds, 'regrade-one-qs');
+      await markQs(ctx.rubricId);
+      const made = await seedResult(ds, ctx, 'investigator');
+      await forceStatus(ds, made.resultId, 'flagged_for_review', systemFailure);
+
+      await expect(app.get(RegradeService).regradeOne(ctx.teacherId, made.resultId)).rejects.toThrow(
+        QS_ON_INVESTIGATOR_MESSAGE,
+      );
+      expect(await jobOf(made.submissionId)).toBeUndefined();
+    }, 60_000);
+
+    it('regradeUngradable hàng loạt: dòng bị chặn nằm trong skipped kèm lý do, dòng hợp lệ vẫn được xếp lại', async () => {
+      const ctx = await seedSession(ds, 'regrade-bulk-qs');
+      await markQs(ctx.rubricId);
+      const blocked = await seedResult(ds, ctx, 'investigator');
+      await forceStatus(ds, blocked.resultId, 'flagged_for_review', systemFailure);
+      const qaId = await secondQaRubric(ctx, 'QA bên cạnh');
+      const fine = await seedResult(ds, { ...ctx, rubricId: qaId }, 'investigator');
+      await forceStatus(ds, fine.resultId, 'flagged_for_review', systemFailure);
+
+      const outcome = await app.get(RegradeService).regradeUngradable(ctx.teacherId, ctx.sessionId, null);
+
+      expect(outcome.requeued).toBe(1);
+      expect(outcome.skipped).toEqual([{ resultId: blocked.resultId, reason: QS_ON_INVESTIGATOR_MESSAGE }]);
+      expect(await jobOf(blocked.submissionId)).toBeUndefined();
+      expect(await jobOf(fine.submissionId)).toBeDefined();
+      await cleanup(fine.submissionId);
+    }, 60_000);
+  });
 });
