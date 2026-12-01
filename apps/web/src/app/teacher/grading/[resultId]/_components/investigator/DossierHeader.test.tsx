@@ -1,10 +1,12 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { DossierHeader } from './DossierHeader';
 
-const openSubmission = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false, isError: false, error: null as Error | null }));
-vi.mock('@/hooks/useAudit', () => ({ useOpenSubmission: () => openSubmission }));
+const mockGetSubmissionDownload = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/audit', () => ({
+  getSubmissionDownload: mockGetSubmissionDownload,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
@@ -28,26 +30,53 @@ const baseProps = {
 };
 
 describe('DossierHeader', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetSubmissionDownload.mockResolvedValue({
+      downloadUrl: 'https://example.test/files/main.py',
+      fileName: 'main.py',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        blob: async () => new Blob(['print("hello")\n'], { type: 'text/plain' }),
+      }),
+    );
+  });
+
   it('shows MSSV, name, session and room', () => {
     render(<DossierHeader {...baseProps} />);
-    // MSSV appears twice by design (breadcrumb current-item + h1) - assert presence, not uniqueness.
     expect(screen.getAllByText(/SV20120088/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Nguyễn Văn A/)).toBeInTheDocument();
     expect(screen.getAllByText(/Giữa kỳ N01/).length).toBeGreaterThan(0);
     expect(screen.getByText(/B2\.07/)).toBeInTheDocument();
   });
 
-  // Review I4: an investigator result is a code_project, and the only registered content resolver handles
-  // 'document' - so "Mở bài nộp" could only ever show "Hệ thống chưa đọc được nội dung… Tải file gốc về",
-  // with no download link. A working-looking button that cannot work is worse than a labelled gap.
-  it('"Mở bài nộp" bấm được, gọi tải đúng bài này, và không còn nhãn cần backend', () => {
+  // T1-VIEW-12: bấm "Mở bài nộp" mở SubmissionPreviewModal ngay tại chỗ, đóng bằng Esc trả focus về nút trigger
+  it('"Mở bài nộp" mở SubmissionPreviewModal ngay tại chỗ và Esc đóng modal trả focus về nút mở', async () => {
     render(<DossierHeader {...baseProps} />);
-    const open = screen.getByRole('button', { name: /Mở bài nộp/ });
-    expect(open).toBeEnabled();
+    const openBtn = screen.getByRole('button', { name: /Mở bài nộp/ });
+    expect(openBtn).toBeEnabled();
     expect(screen.queryByText('cần backend')).not.toBeInTheDocument();
-    fireEvent.click(open);
-    expect(openSubmission.mutate).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    openBtn.focus();
+    fireEvent.click(openBtn);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockGetSubmissionDownload).toHaveBeenCalledWith('r1');
+    });
+    expect(await screen.findByText('print("hello")')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Tải về máy/ })).toBeInTheDocument();
+
+    fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(openBtn).toHaveFocus();
   });
 
   it('keeps "Chấm tay bài này" enabled on a finalized result (Review Focus #2) and calls the handler, not a local dialog', () => {
