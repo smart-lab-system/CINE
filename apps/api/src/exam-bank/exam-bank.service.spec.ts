@@ -1,5 +1,20 @@
 import { ForbiddenException } from '@nestjs/common';
-import { ExamBankService } from './exam-bank.service';
+import {
+  courseExamDownloadFilename,
+  ExamBankService,
+} from './exam-bank.service';
+
+describe('courseExamDownloadFilename', () => {
+  it('dùng tiêu đề đề làm tên file .docx', () => {
+    expect(courseExamDownloadFilename('Đề thi giữa kỳ - Cấu trúc dữ liệu')).toBe(
+      'Đề thi giữa kỳ - Cấu trúc dữ liệu.docx',
+    );
+  });
+
+  it('loại ký tự cấm trên hệ thống file', () => {
+    expect(courseExamDownloadFilename('A/B:C*?')).toBe('A_B_C_.docx');
+  });
+});
 
 describe('ExamBankService.assertTeachesCourse', () => {
   function serviceWithCount(n: number): ExamBankService {

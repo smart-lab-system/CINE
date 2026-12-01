@@ -228,9 +228,16 @@ export async function parseCourseExamDocx(
   return (await res.json()) as ParsedCourseExamDocx;
 }
 
+function asDocxFilename(name: string): string {
+  const trimmed = name.replace(/[\\/:*?"<>|\u0000-\u001F\u007F]+/g, "_").trim();
+  if (!trimmed) return "de-thi.docx";
+  return /\.docx$/i.test(trimmed) ? trimmed : `${trimmed}.docx`;
+}
+
 /** Tải đề Word (.docx) dạng Blob (gắn phiên / tải tay). */
 export async function fetchCourseExamDocx(
   id: string,
+  options?: { preferredFilename?: string },
 ): Promise<{ blob: Blob; filename: string }> {
   const token = await getAccessToken();
   const res = await fetch(`${API_BASE}/exam-bank/${id}/export.docx`, {
@@ -249,14 +256,37 @@ export async function fetchCourseExamDocx(
   }
   const blob = await res.blob();
   const cd = res.headers.get("Content-Disposition") ?? "";
-  const match = /filename="([^"]+)"/i.exec(cd);
-  const filename = match?.[1] ?? `de-thi-${id}.docx`;
+  const fromHeader = parseAttachmentFilename(cd);
+  const preferred = options?.preferredFilename?.trim();
+  const filename =
+    fromHeader ??
+    (preferred ? asDocxFilename(preferred) : null) ??
+    `de-thi-${id}.docx`;
   return { blob, filename };
 }
 
+/** Ưu tiên filename* UTF-8, rồi filename="...". */
+function parseAttachmentFilename(cd: string): string | null {
+  const star = /filename\*\s*=\s*UTF-8''([^;\s]+)/i.exec(cd);
+  if (star?.[1]) {
+    try {
+      return decodeURIComponent(star[1]);
+    } catch {
+      /* fall through */
+    }
+  }
+  const quoted = /filename="([^"]+)"/i.exec(cd);
+  if (quoted?.[1]) return quoted[1];
+  const plain = /filename=([^;\s]+)/i.exec(cd);
+  return plain?.[1] ?? null;
+}
+
 /** Tải đề Word (.docx) về máy. */
-export async function downloadCourseExamDocx(id: string): Promise<void> {
-  const { blob, filename } = await fetchCourseExamDocx(id);
+export async function downloadCourseExamDocx(
+  id: string,
+  options?: { preferredFilename?: string },
+): Promise<void> {
+  const { blob, filename } = await fetchCourseExamDocx(id, options);
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

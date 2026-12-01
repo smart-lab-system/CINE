@@ -100,11 +100,12 @@ export default function EditExamBankPage() {
             />
             <ExamBankDownloadDocxButton
               examId={exam.id}
+              examTitle={exam.title}
               disabled={busy}
               onError={(msg) => setError(msg)}
             />
             <Button asChild variant="outline">
-              <Link href="/teacher/exam-bank">Quay lại kho đề</Link>
+              <Link href="/teacher/exam-bank">Quay lại ngân hàng đề</Link>
             </Button>
           </div>
         }

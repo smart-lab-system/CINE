@@ -59,11 +59,17 @@ export function ExamBankUploadDocxButton({ courseId, disabled, onParsed, onError
 
 interface DownloadProps {
   examId: string;
+  examTitle?: string;
   disabled?: boolean;
   onError?: (message: string) => void;
 }
 
-export function ExamBankDownloadDocxButton({ examId, disabled, onError }: DownloadProps) {
+export function ExamBankDownloadDocxButton({
+  examId,
+  examTitle,
+  disabled,
+  onError,
+}: DownloadProps) {
   const [busy, setBusy] = useState(false);
 
   return (
@@ -75,7 +81,9 @@ export function ExamBankDownloadDocxButton({ examId, disabled, onError }: Downlo
       onClick={async () => {
         setBusy(true);
         try {
-          await downloadCourseExamDocx(examId);
+          await downloadCourseExamDocx(examId, {
+            preferredFilename: examTitle,
+          });
         } catch (err) {
           onError?.(
             err instanceof ExamBankHttpError ? err.message : 'Không tải được file Word.',
