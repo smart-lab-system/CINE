@@ -1,11 +1,22 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useForm, FormProvider, Controller } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
-import { ArrowLeft, CircleAlert, CircleCheckBig, Copy, Pencil, TriangleAlert } from 'lucide-react';
+import {
+  ArrowLeft,
+  CalendarClock,
+  CheckCircle2,
+  CircleAlert,
+  CircleCheckBig,
+  Copy,
+  Pencil,
+  RotateCcw,
+  TriangleAlert,
+  Users,
+} from 'lucide-react';
 import { useCreateExamSession } from '@/hooks/useExamSession';
 import { useTeachingClasses } from '@/hooks/useTeaching';
 import { useRooms } from '@/hooks/useMasterData';
@@ -23,7 +34,6 @@ import {
   MAX_SCHOOL_PERIOD,
   MIN_SCHOOL_PERIOD,
   periodSelectLabel,
-  scheduleFromPeriodsAndDuration,
 } from '@/lib/school-periods';
 import {
   createExamSessionSchema,
@@ -32,22 +42,23 @@ import {
   formScheduleToIso,
   type CreateExamSessionFormValues,
 } from './schema';
+import { CreateValidationRail } from './_components/CreateValidationRail';
+import { ScheduleTimelinePreview } from './_components/ScheduleTimelinePreview';
+import {
+  evaluateCreateSessionValidation,
+  SESSION_NAME_MAX_LENGTH,
+  type ValidationErrorField,
+} from './_components/create-session-validation';
 
 const EMPTY_FORM: CreateExamSessionFormValues = {
   name: '',
   classId: '',
   roomId: '',
   roomName: '',
-  // Học kỳ suy từ lớp đã chọn - không còn ô chọn riêng.
   semesterId: '',
   semesterName: '',
-  // Empty-string sentinel for "not yet chosen" (same as classId above),
-  // even though it's outside the Zod enum's real output type - the
-  // resolver still rejects submit until the user consciously picks one;
-  // this cast only tells RHF what shape the default *starts* as.
   examType: '' as CreateExamSessionFormValues['examType'],
   examDate: '',
-  // 0 = chưa chọn; Zod coerce + min(1) / enum từ chối submit.
   startPeriod: 0 as CreateExamSessionFormValues['startPeriod'],
   endPeriod: 0 as CreateExamSessionFormValues['endPeriod'],
   durationMinutes: 0 as CreateExamSessionFormValues['durationMinutes'],
@@ -58,7 +69,25 @@ const PERIOD_OPTIONS = Array.from(
   (_, i) => MIN_SCHOOL_PERIOD + i,
 );
 
-/** `Loại kỳ thi Môn MãLớp Học kỳ` - chỉ dựng khi đủ lớp (có HK) + loại kỳ. */
+const SCHEDULE_FIELDS: readonly ValidationErrorField[] = [
+  'examDate',
+  'startPeriod',
+  'endPeriod',
+  'durationMinutes',
+];
+
+const FOCUS_TARGET: Record<ValidationErrorField, string> = {
+  classId: 'exam-session-class',
+  semesterName: 'exam-session-class',
+  roomId: 'exam-session-room',
+  examType: 'exam-session-type-TK',
+  name: 'exam-session-name',
+  examDate: 'exam-session-date',
+  startPeriod: 'exam-session-start-period',
+  endPeriod: 'exam-session-end-period',
+  durationMinutes: 'exam-session-duration-45',
+};
+
 function buildSessionName(parts: {
   examType: string;
   courseName: string;
@@ -74,83 +103,43 @@ function buildSessionName(parts: {
 
 async function copySessionCode(code: string) {
   try {
+    if (!navigator.clipboard?.writeText) {
+      throw new Error('clipboard-unavailable');
+    }
     await navigator.clipboard.writeText(code);
     toast.success(`Đã sao chép mã "${code}"`);
   } catch {
-    // Clipboard access can be denied (permissions, non-HTTPS context) -
-    // the code is on screen at projector size anyway, so this is a
-    // degraded-but-usable failure, not a dead end.
     toast.error('Không sao chép được - hãy đọc mã trực tiếp cho sinh viên.');
   }
 }
 
-/** Phòng: chỉ chọn từ catalog. Học kỳ lấy từ lớp thi đã chọn. */
 export default function NewExamSessionPage() {
   const createExamSession = useCreateExamSession();
   const classes = useTeachingClasses();
   const catalogRooms = useRooms({ page: 1, pageSize: 100, status: 'active' });
   const [created, setCreated] = useState<{ id: string; code: string } | null>(null);
-  /** Sau khi chọn xong lớp + loại kỳ, cho phép sửa tên bằng biểu tượng bút. */
   const [nameEditable, setNameEditable] = useState(false);
+  const [touched, setTouched] = useState<ReadonlySet<ValidationErrorField>>(() => new Set());
+  const [submitAttempted, setSubmitAttempted] = useState(false);
 
   const form = useForm<CreateExamSessionFormValues>({
     resolver: zodResolver(createExamSessionSchema),
     defaultValues: EMPTY_FORM,
+    mode: 'onChange',
+    reValidateMode: 'onChange',
   });
 
-  const classId = form.watch('classId');
-  const examType = form.watch('examType');
-  const examDate = form.watch('examDate');
-  const startPeriod = form.watch('startPeriod');
-  const endPeriod = form.watch('endPeriod');
-  const durationMinutes = form.watch('durationMinutes');
+  const watched = form.watch();
+  const selectedClass = classes.data?.find((c) => c.id === watched.classId);
+  const classSemesterId = watched.semesterId ?? '';
+  const classSemesterName = watched.semesterName ?? selectedClass?.semesterName ?? '';
+  const examType = watched.examType ?? '';
 
-  const schedulePreview = useMemo(() => {
-    if (!examDate || !startPeriod || !endPeriod || !durationMinutes) return null;
-    return scheduleFromPeriodsAndDuration(
-      examDate,
-      Number(startPeriod),
-      Number(endPeriod),
-      Number(durationMinutes),
-    );
-  }, [examDate, startPeriod, endPeriod, durationMinutes]);
-
-  const selectedClass = classes.data?.find((c) => c.id === classId);
-
-  const classOptions = useMemo(
-    () =>
-      (classes.data ?? []).map((klass) => {
-        const parts = [klass.courseName, klass.name, klass.semesterName].filter(Boolean);
-        return {
-          value: klass.id,
-          label: parts.join(' · '),
-          keywords: [klass.courseName, klass.name, klass.semesterName, String(klass.studentCount)]
-            .filter(Boolean)
-            .join(' '),
-        };
-      }),
-    [classes.data],
-  );
-
-  const roomOptions = useMemo(
-    () =>
-      (catalogRooms.data?.items ?? []).map((room) => ({
-        value: room.id,
-        label: room.code ? `${room.name} (${room.code})` : room.name,
-        keywords: [room.code, room.building, room.floor].filter(Boolean).join(' '),
-      })),
-    [catalogRooms.data],
-  );
-
-  const classSemesterName = selectedClass?.semesterName ?? '';
   const selectionComplete = Boolean(
-    selectedClass &&
-      classSemesterName &&
-      examType &&
-      EXAM_TYPE_LABELS[examType],
+    selectedClass && classSemesterName && examType && EXAM_TYPE_LABELS[examType],
   );
 
-  // Tự điền tên khi đủ lớp (kèm học kỳ) + loại kỳ; dừng ghi đè sau khi user mở sửa.
+  // Auto-generate session name while in automatic mode
   useEffect(() => {
     if (nameEditable || !selectionComplete || !selectedClass) return;
     const next = buildSessionName({
@@ -160,23 +149,105 @@ export default function NewExamSessionPage() {
       semesterName: classSemesterName,
     });
     if (next && form.getValues('name') !== next) {
-      form.setValue('name', next, { shouldValidate: true, shouldDirty: true });
+      form.setValue('name', next, { shouldDirty: true, shouldValidate: true });
+      setTouched((prev) => (prev.has('name') ? prev : new Set(prev).add('name')));
     }
-  }, [
-    nameEditable,
-    selectionComplete,
-    selectedClass,
-    classSemesterName,
+  }, [nameEditable, selectionComplete, selectedClass, classSemesterName, examType, form]);
+
+  const validation = evaluateCreateSessionValidation({
+    name: watched.name ?? '',
+    classId: watched.classId ?? '',
+    semesterId: classSemesterId,
+    semesterName: classSemesterName,
+    studentCount: selectedClass ? selectedClass.studentCount : null,
+    className: selectedClass?.name ?? '',
+    roomId: watched.roomId ?? '',
+    roomName: watched.roomName ?? '',
     examType,
-    form,
-  ]);
+    examDate: watched.examDate ?? '',
+    startPeriod: Number(watched.startPeriod) || 0,
+    endPeriod: Number(watched.endPeriod) || 0,
+    durationMinutes: Number(watched.durationMinutes) || 0,
+  });
 
-  // Not an error: a session can be created and run without a roster. But
-  // nobody will get in - agent:join requires an enrollment - and finding
-  // that out at the start of the exam is the failure this warning prevents.
-  const noRoster = selectedClass?.studentCount === 0;
+  const scheduleTouched = SCHEDULE_FIELDS.some((field) => touched.has(field));
 
-  function onSubmit(values: CreateExamSessionFormValues) {
+  function markTouched(field: ValidationErrorField) {
+    setTouched((prev) => (prev.has(field) ? prev : new Set(prev).add(field)));
+  }
+
+  function visibleError(field: ValidationErrorField): string | undefined {
+    const msg = validation.errors[field];
+    if (!msg) return undefined;
+    if (submitAttempted || touched.has(field)) return msg;
+    if (scheduleTouched && SCHEDULE_FIELDS.includes(field)) {
+      // Show cross-field schedule errors immediately once any schedule field is interacted with
+      if (field === 'endPeriod' && Number(watched.endPeriod) > 0) return msg;
+      if (field === 'examDate' && Boolean(watched.examDate)) return msg;
+      if (field === 'durationMinutes' && Number(watched.durationMinutes) > 0) return msg;
+    }
+    return undefined;
+  }
+
+  const classOptions = (classes.data ?? []).map((klass) => {
+    const parts = [klass.courseName, klass.name, klass.semesterName].filter(Boolean);
+    return {
+      value: klass.id,
+      label: parts.join(' · '),
+      keywords: [klass.courseName, klass.name, klass.semesterName, String(klass.studentCount)]
+        .filter(Boolean)
+        .join(' '),
+    };
+  });
+
+  const roomOptions = (catalogRooms.data?.items ?? []).map((room) => ({
+    value: room.id,
+    label: room.code ? `${room.name} (${room.code})` : room.name,
+    keywords: [room.code, room.building, room.floor].filter(Boolean).join(' '),
+  }));
+
+  const classError = visibleError('classId');
+  const roomError = visibleError('roomId');
+  const typeError = visibleError('examType');
+  const nameError = visibleError('name');
+  const dateError = visibleError('examDate');
+  const startError = visibleError('startPeriod');
+  const endError = visibleError('endPeriod');
+  const durationError = visibleError('durationMinutes');
+
+  const nameLength = (watched.name ?? '').trim().length;
+  const showShortSlotFix =
+    Boolean(endError) &&
+    validation.minRequiredEnd !== null &&
+    Number(watched.endPeriod) > 0 &&
+    Number(watched.endPeriod) < validation.minRequiredEnd;
+
+  const showBackdateWarning =
+    Boolean(validation.warnings.backdate) &&
+    !validation.errors.examDate &&
+    (submitAttempted || scheduleTouched);
+  const showCrossShiftWarning =
+    Boolean(validation.warnings.crossShift) && (submitAttempted || scheduleTouched);
+
+  function focusFirstError() {
+    const orderedFields: ValidationErrorField[] = [
+      'classId',
+      'roomId',
+      'examType',
+      'name',
+      'examDate',
+      'durationMinutes',
+      'startPeriod',
+      'endPeriod',
+    ];
+    const firstField = orderedFields.find((f) => Boolean(validation.errors[f]));
+    if (firstField) {
+      document.getElementById(FOCUS_TARGET[firstField])?.focus();
+    }
+  }
+
+  function onValidSubmit(values: CreateExamSessionFormValues) {
+    setSubmitAttempted(true);
     const iso = formScheduleToIso(values);
     if (!iso) {
       toast.error('Không xác định được ngày thi và tiết - kiểm tra lại.');
@@ -186,7 +257,6 @@ export default function NewExamSessionPage() {
       {
         name: values.name,
         classId: values.classId,
-        // Id thắng: chỉ gửi Id khi chọn catalog; nhập tay chỉ gửi text.
         ...(values.roomId
           ? { roomId: values.roomId }
           : { roomName: values.roomName?.trim() || undefined }),
@@ -206,14 +276,37 @@ export default function NewExamSessionPage() {
     );
   }
 
+  function onInvalidSubmit() {
+    setSubmitAttempted(true);
+    focusFirstError();
+  }
+
+  function handleToggleNameMode() {
+    if (nameEditable) {
+      setNameEditable(false);
+      if (selectionComplete && selectedClass) {
+        const autoName = buildSessionName({
+          examType,
+          courseName: selectedClass.courseName,
+          className: selectedClass.name,
+          semesterName: classSemesterName,
+        });
+        if (autoName) {
+          form.setValue('name', autoName, { shouldDirty: true, shouldValidate: true });
+          markTouched('name');
+        }
+      }
+    } else {
+      setNameEditable(true);
+      requestAnimationFrame(() => {
+        document.getElementById('exam-session-name')?.focus();
+      });
+    }
+  }
+
   if (created) {
     return (
       <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
-        {/* Every error path below uses role="alert" - this is the
-            equivalent for the success outcome, so a screen reader
-            announces the newly created code instead of silence.
-            role="status" (not "alert") since this isn't urgent or
-            interrupting, just an important state change. */}
         <Card data-animate role="status" className="overflow-hidden">
           <div className="h-1 w-full bg-success" aria-hidden="true" />
           <CardHeader className="items-center text-center">
@@ -222,15 +315,18 @@ export default function NewExamSessionPage() {
             </span>
             <CardTitle>Đã tạo phiên thi</CardTitle>
             <CardDescription>
-              Đọc mã này cho sinh viên hoặc chiếu lên máy chiếu để sinh viên tự nhập.
+              Đọc mã này cho sinh viên hoặc chiếu lên máy chiếu để sinh viên tự nhập vào phòng chờ.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col items-center gap-6">
-            {/* Oversized with wide tracking on purpose - this is read off
-                a projector from across a room, not scanned in a table. */}
             <p className="break-all text-center text-beacon text-primary">{created.code}</p>
 
-            <Button type="button" variant="outline" size="sm" onClick={() => copySessionCode(created.code)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => copySessionCode(created.code)}
+            >
               <Copy className="h-4 w-4" aria-hidden="true" />
               Sao chép mã
             </Button>
@@ -247,12 +343,11 @@ export default function NewExamSessionPage() {
                 variant="outline"
                 className="flex-1"
                 onClick={() => {
-                  // Reset before clearing `created`, so the form that
-                  // reappears is empty rather than still holding the
-                  // session that was just created.
                   form.reset(EMPTY_FORM);
                   createExamSession.reset();
                   setNameEditable(false);
+                  setTouched(new Set());
+                  setSubmitAttempted(false);
                   setCreated(null);
                 }}
               >
@@ -266,7 +361,7 @@ export default function NewExamSessionPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8">
       <PageHeader
         title="Tạo phiên thi mới"
         description="Khai báo lớp, phòng, loại kỳ và khung giờ. Thư mục bài thi và rubric gắn ở bước Thiết lập sau khi tạo."
@@ -280,23 +375,25 @@ export default function NewExamSessionPage() {
         }
       />
 
-      <FormProvider {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-6">
-          <Card data-animate>
+      <form
+        onSubmit={form.handleSubmit(onValidSubmit, onInvalidSubmit)}
+        noValidate
+        className="grid gap-6 lg:grid-cols-12 lg:items-start"
+      >
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
+          {/* Card 1: Session identity */}
+          <Card>
             <CardHeader>
               <CardTitle>Thông tin phiên thi</CardTitle>
+              <CardDescription>
+                Chọn lớp thi được phân công, phòng máy và loại kỳ thi. Học kỳ được tự động suy từ lớp thi.
+              </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-5">
-              {/* The lecturer picks a CLASS, not a course. The course
-                  follows from it server-side, and this list only ever holds
-                  classes they were assigned - a class is what they actually
-                  teach, and what the roster and the headcount hang off. */}
               <FormField
                 id="exam-session-class"
                 label="Lớp thi"
-                error={
-                  classes.isError ? undefined : form.formState.errors.classId?.message
-                }
+                error={classes.isError ? undefined : classError}
               >
                 <Controller
                   control={form.control}
@@ -306,16 +403,10 @@ export default function NewExamSessionPage() {
                       value={field.value}
                       onValueChange={(value) => {
                         field.onChange(value);
-                        // Học kỳ gắn với lớp - không còn ô chọn riêng.
+                        markTouched('classId');
                         const klass = classes.data?.find((c) => c.id === value);
-                        form.setValue('semesterId', klass?.semesterId ?? '', {
-                          shouldValidate: true,
-                          shouldDirty: true,
-                        });
-                        form.setValue('semesterName', klass?.semesterName ?? '', {
-                          shouldValidate: true,
-                          shouldDirty: true,
-                        });
+                        form.setValue('semesterId', klass?.semesterId ?? '', { shouldValidate: true });
+                        form.setValue('semesterName', klass?.semesterName ?? '', { shouldValidate: true });
                       }}
                       options={classOptions}
                       disabled={classes.isLoading || classes.isError}
@@ -342,16 +433,26 @@ export default function NewExamSessionPage() {
                     </button>
                   </p>
                 )}
-                {form.formState.errors.semesterName?.message && (
-                  <p
-                    role="alert"
-                    className="flex items-center gap-1.5 text-small font-medium text-danger-strong"
-                  >
-                    <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    {form.formState.errors.semesterName.message}
-                  </p>
-                )}
               </FormField>
+
+              {selectedClass && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-border bg-surface-2 px-3.5 py-2.5 text-small">
+                  <span className="flex items-center gap-1.5 text-muted-foreground">
+                    <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    Học kỳ:{' '}
+                    <strong className="font-medium text-foreground">
+                      {selectedClass.semesterName || 'Chưa gắn học kỳ'}
+                    </strong>
+                  </span>
+                  <span className="flex items-center gap-1.5 text-muted-foreground">
+                    <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    Sĩ số:{' '}
+                    <strong className="font-medium tabular-nums text-foreground">
+                      {selectedClass.studentCount} sinh viên
+                    </strong>
+                  </span>
+                </div>
+              )}
 
               {!classes.isLoading && !classes.isError && classes.data?.length === 0 && (
                 <Alert variant="info">
@@ -365,24 +466,10 @@ export default function NewExamSessionPage() {
                 </Alert>
               )}
 
-              {selectedClass && !selectedClass.semesterId && (
+              {validation.warnings.noRoster && (
                 <Alert variant="warning">
                   <TriangleAlert />
-                  <AlertDescription>
-                    Lớp {selectedClass.name} chưa gắn học kỳ trong danh mục - không tạo được phiên
-                    thi. Liên hệ quản trị viên để cập nhật lớp.
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {noRoster && (
-                <Alert variant="warning">
-                  <TriangleAlert />
-                  <AlertDescription>
-                    Lớp {selectedClass?.name} chưa có danh sách sinh viên. Bạn vẫn tạo được
-                    phiên thi, nhưng chưa nhập danh sách thì không sinh viên nào vào được -
-                    hãy nhập danh sách lớp trước.
-                  </AlertDescription>
+                  <AlertDescription>{validation.warnings.noRoster}</AlertDescription>
                 </Alert>
               )}
 
@@ -390,10 +477,7 @@ export default function NewExamSessionPage() {
                 id="exam-session-room"
                 label="Phòng thi"
                 hint="Chọn từ danh mục. Tên phòng hiện tại sẽ được lưu cố định khi tạo phiên."
-                error={
-                  form.formState.errors.roomId?.message ??
-                  form.formState.errors.roomName?.message
-                }
+                error={roomError}
               >
                 <Controller
                   control={form.control}
@@ -401,7 +485,10 @@ export default function NewExamSessionPage() {
                   render={({ field }) => (
                     <SearchableSelect
                       value={field.value || ''}
-                      onValueChange={field.onChange}
+                      onValueChange={(value) => {
+                        field.onChange(value);
+                        markTouched('roomId');
+                      }}
                       options={roomOptions}
                       disabled={catalogRooms.isLoading}
                       placeholder={
@@ -419,95 +506,177 @@ export default function NewExamSessionPage() {
                 />
               </FormField>
 
-
-              <FormField
-                id="exam-session-type"
-                label="Loại kỳ thi"
-                error={form.formState.errors.examType?.message}
-              >
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1 text-small font-medium text-foreground">Loại kỳ thi</legend>
                 <Controller
                   control={form.control}
                   name="examType"
                   render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger id="exam-session-type">
-                        <SelectValue placeholder="Chọn loại kỳ thi" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {EXAM_TYPES.map((type) => (
-                          <SelectItem key={type} value={type}>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {EXAM_TYPES.map((type) => (
+                        <label
+                          key={type}
+                          className="group relative flex cursor-pointer flex-col gap-1 rounded-lg border border-border bg-surface p-3 transition-colors motion-reduce:transition-none hover:bg-surface-2 has-[:checked]:border-accent-strong has-[:checked]:bg-accent-subtle has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+                        >
+                          <input
+                            type="radio"
+                            id={`exam-session-type-${type}`}
+                            name={field.name}
+                            value={type}
+                            checked={field.value === type}
+                            onChange={() => {
+                              field.onChange(type);
+                              markTouched('examType');
+                            }}
+                            onBlur={field.onBlur}
+                            className="sr-only"
+                          />
+                          <span className="text-body font-semibold text-foreground">{type}</span>
+                          <span className="text-small text-muted-foreground">
                             {EXAM_TYPE_LABELS[type]}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                          </span>
+                          <CheckCircle2
+                            aria-hidden="true"
+                            className="absolute right-3 top-3 hidden h-4 w-4 text-accent-strong group-has-[:checked]:block"
+                          />
+                        </label>
+                      ))}
+                    </div>
                   )}
                 />
-              </FormField>
+                {typeError && (
+                  <p
+                    role="alert"
+                    className="flex items-start gap-1.5 text-small font-medium text-danger-strong"
+                  >
+                    <CircleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {typeError}
+                  </p>
+                )}
+              </fieldset>
 
               <FormField
                 id="exam-session-name"
                 label="Tên phiên thi"
                 hint={
                   nameEditable
-                    ? 'Bạn đang sửa tên thủ công.'
+                    ? 'Đang ở chế độ sửa tay. Bấm "Tự động" để ghép lại theo lớp và loại kỳ thi.'
                     : selectionComplete
-                      ? 'Tự suy từ loại kỳ thi, môn, mã lớp và học kỳ của lớp. Bấm biểu tượng để sửa.'
+                      ? 'Tự suy từ loại kỳ thi, môn, mã lớp và học kỳ. Bấm "Sửa tay" nếu muốn đổi.'
                       : 'Sẽ tự tạo khi chọn đủ lớp thi và loại kỳ thi.'
                 }
-                error={form.formState.errors.name?.message}
+                error={nameError}
               >
                 <div className="flex gap-2">
                   <Input
                     id="exam-session-name"
                     placeholder="vd: Cuối kỳ Lập trình Web WEB001 HK1 2026-2027"
-                    invalid={Boolean(form.formState.errors.name)}
+                    invalid={Boolean(nameError)}
                     readOnly={!nameEditable}
                     className={!nameEditable ? 'bg-surface-2' : undefined}
-                    {...form.register('name')}
+                    {...form.register('name', { onChange: () => markTouched('name') })}
                   />
                   <Button
                     type="button"
                     variant="outline"
-                    size="icon"
-                    disabled={!selectionComplete}
-                    aria-label="Sửa tên phiên thi"
-                    title={
-                      selectionComplete
-                        ? 'Sửa tên phiên thi'
-                        : 'Chọn đủ lớp thi và loại kỳ thi trước'
-                    }
-                    onClick={() => {
-                      setNameEditable(true);
-                      // Focus after unlock so the lecturer can type immediately.
-                      requestAnimationFrame(() => {
-                        document.getElementById('exam-session-name')?.focus();
-                      });
-                    }}
+                    size="sm"
+                    disabled={!selectionComplete && !nameEditable}
+                    className="h-10 shrink-0 px-3"
+                    onClick={handleToggleNameMode}
                   >
-                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                    {nameEditable ? (
+                      <>
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        Tự động
+                      </>
+                    ) : (
+                      <>
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        Sửa tay
+                      </>
+                    )}
                   </Button>
                 </div>
+                <p
+                  aria-live="polite"
+                  className={
+                    nameLength > SESSION_NAME_MAX_LENGTH
+                      ? 'text-caption font-medium tabular-nums text-danger-strong'
+                      : 'text-caption tabular-nums text-muted-foreground'
+                  }
+                >
+                  {nameLength}/{SESSION_NAME_MAX_LENGTH}
+                </p>
               </FormField>
+            </CardContent>
+          </Card>
 
-              <FormField
-                id="exam-session-date"
-                label="Ngày thi"
-                error={form.formState.errors.examDate?.message}
-              >
+          {/* Card 2: Schedule & duration */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Lịch thi &amp; thời lượng</CardTitle>
+              <CardDescription>
+                Giờ làm bài bắt đầu ở tiết bắt đầu. Khung tiết đã chọn phải phủ hết thời lượng làm bài.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-5">
+              <FormField id="exam-session-date" label="Ngày thi" error={dateError}>
                 <Input
                   id="exam-session-date"
                   type="date"
-                  invalid={Boolean(form.formState.errors.examDate)}
-                  {...form.register('examDate')}
+                  invalid={Boolean(dateError)}
+                  {...form.register('examDate', { onChange: () => markTouched('examDate') })}
                 />
               </FormField>
+
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1 text-small font-medium text-foreground">
+                  Thời lượng làm bài
+                </legend>
+                <Controller
+                  control={form.control}
+                  name="durationMinutes"
+                  render={({ field }) => (
+                    <div className="flex flex-wrap gap-2">
+                      {EXAM_DURATION_OPTIONS.map((minutes) => (
+                        <label key={minutes} className="group cursor-pointer">
+                          <input
+                            type="radio"
+                            id={`exam-session-duration-${minutes}`}
+                            name={field.name}
+                            value={minutes}
+                            checked={field.value === minutes}
+                            onChange={() => {
+                              field.onChange(minutes);
+                              markTouched('durationMinutes');
+                            }}
+                            onBlur={field.onBlur}
+                            className="sr-only"
+                          />
+                          <span className="inline-flex min-h-10 items-center rounded-full border border-border bg-surface px-4 text-small font-medium text-foreground transition-colors motion-reduce:transition-none group-hover:bg-surface-2 group-has-[:checked]:border-accent-strong group-has-[:checked]:bg-accent-strong group-has-[:checked]:text-accent-foreground group-has-[:focus-visible]:ring-2 group-has-[:focus-visible]:ring-ring">
+                            {minutes}p
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                />
+                {durationError && (
+                  <p
+                    role="alert"
+                    className="flex items-start gap-1.5 text-small font-medium text-danger-strong"
+                  >
+                    <CircleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {durationError}
+                  </p>
+                )}
+              </fieldset>
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <FormField
                   id="exam-session-start-period"
                   label="Tiết bắt đầu"
-                  error={form.formState.errors.startPeriod?.message}
+                  error={startError}
                 >
                   <Controller
                     control={form.control}
@@ -515,9 +684,15 @@ export default function NewExamSessionPage() {
                     render={({ field }) => (
                       <Select
                         value={field.value ? String(field.value) : ''}
-                        onValueChange={(value) => field.onChange(Number(value))}
+                        onValueChange={(value) => {
+                          field.onChange(Number(value));
+                          markTouched('startPeriod');
+                        }}
                       >
-                        <SelectTrigger id="exam-session-start-period">
+                        <SelectTrigger
+                          id="exam-session-start-period"
+                          aria-invalid={Boolean(startError) || undefined}
+                        >
                           <SelectValue placeholder="Chọn tiết bắt đầu" />
                         </SelectTrigger>
                         <SelectContent>
@@ -532,20 +707,22 @@ export default function NewExamSessionPage() {
                   />
                 </FormField>
 
-                <FormField
-                  id="exam-session-end-period"
-                  label="Tiết kết thúc"
-                  error={form.formState.errors.endPeriod?.message}
-                >
+                <FormField id="exam-session-end-period" label="Tiết kết thúc">
                   <Controller
                     control={form.control}
                     name="endPeriod"
                     render={({ field }) => (
                       <Select
                         value={field.value ? String(field.value) : ''}
-                        onValueChange={(value) => field.onChange(Number(value))}
+                        onValueChange={(value) => {
+                          field.onChange(Number(value));
+                          markTouched('endPeriod');
+                        }}
                       >
-                        <SelectTrigger id="exam-session-end-period">
+                        <SelectTrigger
+                          id="exam-session-end-period"
+                          aria-invalid={Boolean(endError) || undefined}
+                        >
                           <SelectValue placeholder="Chọn tiết kết thúc" />
                         </SelectTrigger>
                         <SelectContent>
@@ -558,63 +735,63 @@ export default function NewExamSessionPage() {
                       </Select>
                     )}
                   />
+                  {endError && (
+                    <div className="flex flex-col gap-2">
+                      <p
+                        role="alert"
+                        className="flex items-start gap-1.5 text-small font-medium text-danger-strong"
+                      >
+                        <CircleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        {endError}
+                      </p>
+                      {showShortSlotFix && validation.minRequiredEnd !== null && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="self-start"
+                          onClick={() => {
+                            form.setValue('endPeriod', validation.minRequiredEnd!, {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            });
+                            markTouched('endPeriod');
+                          }}
+                        >
+                          Tự chọn Tiết {validation.minRequiredEnd}
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </FormField>
               </div>
 
-              <FormField
-                id="exam-session-duration"
-                label="Thời lượng thi"
-                error={form.formState.errors.durationMinutes?.message}
-              >
-                <Controller
-                  control={form.control}
-                  name="durationMinutes"
-                  render={({ field }) => (
-                    <Select
-                      value={field.value ? String(field.value) : ''}
-                      onValueChange={(value) => field.onChange(Number(value))}
-                    >
-                      <SelectTrigger id="exam-session-duration">
-                        <SelectValue placeholder="Chọn thời lượng" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {EXAM_DURATION_OPTIONS.map((minutes) => (
-                          <SelectItem key={minutes} value={String(minutes)}>
-                            {minutes} phút
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
+              <ScheduleTimelinePreview scheduleInfo={validation.scheduleInfo} />
 
-              {schedulePreview ? (
-                <p className="text-small text-muted-foreground">
-                  Giờ làm bài: {schedulePreview.startLocal.replace('T', ' ')} -{' '}
-                  {schedulePreview.endLocal.replace('T', ' ')}
-                </p>
-              ) : null}
+              {showBackdateWarning && validation.warnings.backdate && (
+                <Alert variant="warning">
+                  <TriangleAlert />
+                  <AlertDescription>{validation.warnings.backdate}</AlertDescription>
+                </Alert>
+              )}
 
-              {createExamSession.isError && (
-                <Alert variant="destructive">
-                  <CircleAlert />
-                  <AlertDescription>
-                    {/* The server's message, not a guess at what went
-                        wrong. A room or class clash names the booking
-                        already holding the slot - the one thing that tells
-                        the lecturer what to change. This banner used to
-                        hardcode the duplicate-filename explanation, which
-                        sent anyone hitting a clash to inspect their
-                        filename list instead. */}
-                    {describeCreateError(createExamSession.error)}
-                  </AlertDescription>
+              {showCrossShiftWarning && validation.warnings.crossShift && (
+                <Alert variant="warning">
+                  <TriangleAlert />
+                  <AlertDescription>{validation.warnings.crossShift}</AlertDescription>
                 </Alert>
               )}
             </CardContent>
           </Card>
 
-          <div className="flex justify-end gap-2">
+          {createExamSession.isError && (
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertDescription>{describeCreateError(createExamSession.error)}</AlertDescription>
+            </Alert>
+          )}
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button asChild variant="outline">
               <Link href="/teacher/exam-sessions">Hủy</Link>
             </Button>
@@ -622,8 +799,16 @@ export default function NewExamSessionPage() {
               {createExamSession.isPending ? 'Đang tạo…' : 'Tạo phiên thi'}
             </Button>
           </div>
-        </form>
-      </FormProvider>
+        </div>
+
+        <div className="min-w-0 lg:col-span-4">
+          <CreateValidationRail
+            checks={validation.checks}
+            passedCount={validation.passedCount}
+            totalChecks={validation.totalChecks}
+          />
+        </div>
+      </form>
     </div>
   );
 }

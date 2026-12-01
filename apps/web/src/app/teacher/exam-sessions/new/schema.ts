@@ -52,7 +52,7 @@ const MIN_EXAM_DURATION_MINUTES = 15;
 // Not zero: the lecturer who forgot to create the session and is entering
 // the time the exam actually began is doing the right thing, and refusing
 // them would only make them record a start time they know is false.
-const MAX_BACKDATE_MINUTES = 30;
+export const MAX_BACKDATE_MINUTES = 30;
 
 /**
  * What to show when POST /exam-sessions fails.
