@@ -125,13 +125,24 @@ export default function SubmissionsPage() {
     return applyFilters(items, scopeFilters, now).length;
   }, [items, filters, now]);
 
+  const partialOrArchiveCount = useMemo(() => {
+    const scopeFilters: FilterState = {
+      ...filters,
+      kinds: ['partial', 'archive-issue'],
+      complete: false,
+    };
+    return applyFilters(items, scopeFilters, now).length;
+  }, [items, filters, now]);
+
   const overallRate = useMemo(() => {
     const totalExpected = visible.reduce((acc, s) => acc + Math.max(0, s.expectedCount), 0);
     const totalSubmitted = visible.reduce(
       (acc, s) => acc + Math.max(0, s.fullySubmittedCount),
       0,
     );
-    return totalExpected > 0 ? Math.round((totalSubmitted / totalExpected) * 100) : 0;
+    return totalExpected > 0
+      ? Math.min(100, Math.round((totalSubmitted / totalExpected) * 100))
+      : 0;
   }, [visible]);
 
   const archive = useArchiveSession();
@@ -249,6 +260,7 @@ export default function SubmissionsPage() {
             filters={filters}
             onChange={setFilters}
             totalInScope={totalInScope}
+            partialOrArchiveCount={partialOrArchiveCount}
           />
           {roomFailure && <RoomFailureBanner {...roomFailure} />}
           {groups.length === 0 ? (

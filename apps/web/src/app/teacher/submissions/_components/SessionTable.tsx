@@ -44,13 +44,21 @@ export function computeSubmissionProgress(item: SessionOverviewItem): {
   const expected = Math.max(0, item.expectedCount ?? 0);
   const submitted = Math.max(0, item.fullySubmittedCount ?? 0);
   const percent =
-    expected > 0 ? Math.min(100, Math.round((submitted / expected) * 100)) : 0;
+    expected > 0
+      ? submitted >= expected
+        ? 100
+        : Math.min(99, Math.round((submitted / expected) * 100))
+      : 0;
 
   let barToneClass = 'bg-success';
   if (item.attendedNoSubmissionCount > 0) {
     barToneClass = 'bg-danger';
-  } else if (item.partialCount > 0 || item.archiveIssueCount > 0 || percent < 100) {
-    barToneClass = percent === 100 ? 'bg-success' : 'bg-warning';
+  } else if (
+    item.partialCount > 0 ||
+    item.archiveIssueCount > 0 ||
+    (expected > 0 && submitted < expected)
+  ) {
+    barToneClass = 'bg-warning';
   }
 
   return { submitted, expected, percent, barToneClass };
@@ -194,7 +202,7 @@ export function SessionTable({
                         <TableRow
                           key={item.id}
                           className={cn(
-                            item.attentionClosedAt !== null && 'opacity-60',
+                            item.attentionClosedAt != null && 'opacity-60',
                             hasRed && 'bg-danger/5',
                           )}
                         >

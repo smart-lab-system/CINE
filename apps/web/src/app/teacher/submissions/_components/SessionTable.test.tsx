@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { mockMatchMedia } from '@/test-utils/match-media';
 import type { SessionOverviewItem } from '@/lib/api/submissions';
 import { groupByClass } from '@/lib/submission-attention';
-import { SessionTable } from './SessionTable';
+import { computeSubmissionProgress, SessionTable } from './SessionTable';
 
 const NOW = Date.now();
 const HOUR = 3_600_000;
@@ -113,6 +113,20 @@ describe('SessionTable - cấu trúc & thu gọn nhóm lớp', () => {
     expect(screen.getByText('0/0')).toBeInTheDocument();
     expect(screen.getByText('0%')).toBeInTheDocument();
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
+  });
+
+  it('computeSubmissionProgress không làm tròn 199/200 lên 100% và giữ bg-warning khi có lỗi nén dù 100%', () => {
+    const almostFull = computeSubmissionProgress(
+      make({ fullySubmittedCount: 199, expectedCount: 200 }),
+    );
+    expect(almostFull.percent).toBe(99);
+    expect(almostFull.barToneClass).toBe('bg-warning');
+
+    const fullWithArchiveIssue = computeSubmissionProgress(
+      make({ fullySubmittedCount: 45, expectedCount: 45, archiveIssueCount: 1 }),
+    );
+    expect(fullWithArchiveIssue.percent).toBe(100);
+    expect(fullWithArchiveIssue.barToneClass).toBe('bg-warning');
   });
 });
 

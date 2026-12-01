@@ -26,6 +26,7 @@ export interface SubmissionsFilterBarProps {
   filters: FilterState;
   onChange: (next: FilterState) => void;
   totalInScope: number;
+  partialOrArchiveCount?: number;
 }
 
 function toggleValue<T>(list: T[], value: T): T[] {
@@ -37,11 +38,13 @@ export function SubmissionsFilterBar({
   filters,
   onChange,
   totalInScope,
+  partialOrArchiveCount: partialOrArchiveCountProp,
 }: SubmissionsFilterBarProps) {
   const countOf = (kind: string) => facets.kinds.find((k) => k.value === kind)?.count ?? 0;
 
   const missingCount = countOf('attended-no-submission');
-  const partialOrArchiveCount = countOf('partial') + countOf('archive-issue');
+  const partialOrArchiveCount =
+    partialOrArchiveCountProp ?? countOf('partial') + countOf('archive-issue');
   const absentCount = countOf('never-attended');
   const completeCount = countOf('complete');
 
@@ -64,16 +67,20 @@ export function SubmissionsFilterBar({
   const togglePartialAndArchive = () => {
     const active = isPartialOrArchiveActive;
     const without = filters.kinds.filter((k) => k !== 'partial' && k !== 'archive-issue');
+    const nextKinds: AttentionKind[] = active ? without : [...without, 'partial', 'archive-issue'];
     onChange({
       ...filters,
-      kinds: active ? without : [...without, 'partial', 'archive-issue'],
+      complete: nextKinds.length > 0 ? false : filters.complete,
+      kinds: nextKinds,
     });
   };
 
   const toggleKind = (kind: AttentionKind) => {
+    const nextKinds = toggleValue(filters.kinds, kind);
     onChange({
       ...filters,
-      kinds: toggleValue(filters.kinds, kind),
+      complete: nextKinds.length > 0 ? false : filters.complete,
+      kinds: nextKinds,
     });
   };
 
@@ -87,9 +94,9 @@ export function SubmissionsFilterBar({
 
   const hasRow2Dropdowns =
     facets.semesters.length > 0 ||
-    facets.classes.length > 0 ||
-    facets.rooms.length > 0 ||
-    facets.examTypes.length > 0;
+    facets.classes.length > 1 ||
+    facets.rooms.length > 1 ||
+    facets.examTypes.length > 1;
 
   return (
     <section
@@ -149,7 +156,13 @@ export function SubmissionsFilterBar({
           <button
             type="button"
             aria-pressed={isCompleteActive}
-            onClick={() => onChange({ ...filters, complete: !filters.complete })}
+            onClick={() =>
+              onChange({
+                ...filters,
+                complete: !filters.complete,
+                kinds: !filters.complete ? [] : filters.kinds,
+              })
+            }
             className={pillClass(isCompleteActive)}
           >
             <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
@@ -217,7 +230,7 @@ export function SubmissionsFilterBar({
             </div>
           )}
 
-          {facets.classes.length > 0 && (
+          {facets.classes.length > 1 && (
             <div className="w-full sm:w-44">
               <Select
                 value={filters.classIds[0] ?? 'all'}
@@ -240,7 +253,7 @@ export function SubmissionsFilterBar({
             </div>
           )}
 
-          {facets.rooms.length > 0 && (
+          {facets.rooms.length > 1 && (
             <div className="w-full sm:w-40">
               <Select
                 value={filters.rooms[0] ?? 'all'}
@@ -263,7 +276,7 @@ export function SubmissionsFilterBar({
             </div>
           )}
 
-          {facets.examTypes.length > 0 && (
+          {facets.examTypes.length > 1 && (
             <div className="w-full sm:w-40">
               <Select
                 value={filters.examTypes[0] ?? 'all'}

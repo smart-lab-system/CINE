@@ -98,16 +98,16 @@ describe('SubmissionsFilterBar', () => {
     });
   });
 
-  // T1-SUBLIST-04: Dropdown Học kỳ / Lớp / Phòng / Loại — ẩn Phòng/Loại nếu <= 1, luôn giữ Học kỳ khi > 0
-  it('ẩn dropdown Phòng máy & Loại thi khi <= 1 lựa chọn nhưng luôn giữ Học kỳ khi > 0', () => {
+  // T1-SUBLIST-04: Dropdown Học kỳ / Lớp / Phòng / Loại — ẩn Phòng/Loại/Lớp nếu <= 1, luôn giữ Học kỳ khi > 0
+  it('ẩn dropdown Lớp / Phòng máy / Loại thi khi chỉ có 1 lựa chọn nhưng luôn giữ Học kỳ khi > 0', () => {
     render(
       <SubmissionsFilterBar
         facets={{
           ...facets,
           semesters: [facets.semesters[0]],
-          rooms: [],
-          examTypes: [],
-          classes: [],
+          rooms: [facets.rooms[0]],
+          examTypes: [facets.examTypes[0]],
+          classes: [facets.classes[0]],
         }}
         filters={{ ...EMPTY_FILTERS, semesterName: 'sem-1' }}
         onChange={onChange}
@@ -119,6 +119,49 @@ describe('SubmissionsFilterBar', () => {
     expect(screen.queryByRole('combobox', { name: 'Lớp học phần' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Phòng máy' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Loại thi' })).not.toBeInTheDocument();
+  });
+
+  it('ưu tiên partialOrArchiveCount hợp nhất truyền từ ngoài để tránh đếm đôi', () => {
+    render(
+      <SubmissionsFilterBar
+        facets={facets}
+        filters={EMPTY_FILTERS}
+        onChange={onChange}
+        totalInScope={10}
+        partialOrArchiveCount={2}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Nộp dở \/ Lỗi nén\s*2/ })).toBeInTheDocument();
+  });
+
+  it('loại trừ lẫn nhau giữa pill Đã thu đủ và các pill lỗi (kinds)', () => {
+    const { rerender } = render(
+      <SubmissionsFilterBar
+        facets={facets}
+        filters={{ ...EMPTY_FILTERS, complete: true }}
+        onChange={onChange}
+        totalInScope={10}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Nghi mất bài/ }));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ complete: false, kinds: ['attended-no-submission'] }),
+    );
+
+    onChange.mockReset();
+    rerender(
+      <SubmissionsFilterBar
+        facets={facets}
+        filters={{ ...EMPTY_FILTERS, kinds: ['attended-no-submission'] }}
+        onChange={onChange}
+        totalInScope={10}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Đã thu đủ/ }));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ complete: true, kinds: [] }),
+    );
   });
 
   it('chọn Học kỳ "Tất cả học kỳ" trả semesterName về null', () => {
