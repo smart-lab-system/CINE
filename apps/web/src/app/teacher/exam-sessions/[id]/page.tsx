@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
-import { ArrowLeft, XCircle } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import {
   useCancelExamSession,
   useExamMaterials,
@@ -31,6 +31,8 @@ import {
 import { ExamSetupDraftProvider, useSetupDraft } from './_components/SetupDraftProvider';
 import { SetupFooter } from './_components/SetupFooter';
 import { SetupStepper } from './_components/SetupStepper';
+import { SetupSessionHeader, copySessionCode } from './_components/SetupSessionHeader';
+import { SetupReadinessRail, buildReadinessItems } from './_components/SetupReadinessRail';
 import { SessionInfoStep } from './_components/SessionInfoStep';
 import { SessionFolderStep } from './_components/SessionFolderStep';
 import { SessionExamRubricStep } from './_components/SessionExamRubricStep';
@@ -41,7 +43,12 @@ import {
   toDeliverableFormValues,
   toServerFolderBaseline,
 } from './_components/RequiredDeliverablesEditor';
-import { reviewChecklist, saveDraftPlan, type SaveDraftPlan } from './_components/setup-commit';
+import {
+  countNamedFiles,
+  reviewChecklist,
+  saveDraftPlan,
+  type SaveDraftPlan,
+} from './_components/setup-commit';
 import { finishPlan } from './_components/setup-commit';
 import { parseStep, stepIndex, SETUP_STEPS } from './_components/setup-steps';
 import type { SetupServerBaseline, SetupStepId } from './_components/setup-draft';
@@ -179,21 +186,15 @@ function SetupHub({ sessionId }: { sessionId: string }) {
           })
         }
         openPending={openSession.isPending}
-        onCancel={() => {
-          if (!confirm(`Huỷ phiên "${session.name}"?`)) return;
+        onCancel={() =>
           cancelSession.mutate(session.id, {
             onSuccess: () => toast.success('Đã huỷ phiên'),
             onError: (error) =>
               toast.error(error instanceof Error ? error.message : 'Huỷ thất bại'),
-          });
-        }}
+          })
+        }
         cancelPending={cancelSession.isPending}
-        onCopyCode={() => {
-          void navigator.clipboard.writeText(session.code).then(
-            () => toast.success(`Đã sao chép mã "${session.code}"`),
-            () => toast.error('Không sao chép được - hãy đọc mã trực tiếp.'),
-          );
-        }}
+        onCopyCode={() => void copySessionCode(session.code)}
       />
     </ExamSetupDraftProvider>
   );
@@ -377,6 +378,15 @@ function SetupBody({
   }
 
   const checklist = mutable ? reviewChecklist(setup.draft, server, counts) : null;
+  const readiness = mutable
+    ? buildReadinessItems({
+        info: setup.draft?.info ?? server.info,
+        deliverableCount: countNamedFiles(setup.draft?.folder ?? server.folder),
+        studentCount,
+        materialCount: materialsCount,
+        hasRubric: Boolean(setup.draft?.rubricChoice || server.rubricId),
+      })
+    : null;
   const index = stepIndex(step);
 
   return (
@@ -392,96 +402,103 @@ function SetupBody({
           </Button>
         }
       />
-      <div className="flex w-full flex-col gap-6 [&_.text-caption]:text-body [&_.text-h3]:text-h2 [&_.text-small]:text-base [&_button.min-h-10]:min-h-12 [&_input]:h-12 [&_select]:h-12">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="min-w-0 text-display text-foreground">{session.name}</p>
-        {canCancel ? (
-          <Button type="button" variant="outline" disabled={cancelPending} onClick={onCancel}>
-            <XCircle className="h-4 w-4 text-danger-strong" aria-hidden="true" />
-            Huỷ phiên
-          </Button>
-        ) : null}
-      </div>
+      <SetupSessionHeader
+        name={session.name}
+        code={session.code}
+        status={session.status}
+        startTime={session.startTime}
+        endTime={session.endTime}
+        canCancel={canCancel}
+        cancelPending={cancelPending}
+        onConfirmCancel={onCancel}
+      />
       <SetupStepper
         step={step}
         onStepChange={requestLeave}
         isDirty={setup.isStepDirty}
         errorStep={setup.errorStep}
       />
-      <p className="text-body text-muted-foreground">
+      <p className="text-small text-muted-foreground">
         Bước {index + 1} / {SETUP_STEPS.length}
       </p>
-      {step === 'info' && (
-        <SessionInfoStep
-          session={session}
-          className={className}
-          roomOptions={roomOptions}
-          roomsLoading={roomsLoading}
-          mutable={mutable}
-          serverInfo={server.info}
-          onCopyCode={onCopyCode}
-        />
-      )}
-      {step === 'roster' && (
-        <div className="flex flex-col gap-4">
-          <h2 tabIndex={-1} autoFocus className="text-h1 outline-none">
-            Danh sách thí sinh
-          </h2>
-          <SessionExamRosterCard sessionId={session.id} canEdit={mutable} embedded />
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
+          {step === 'info' && (
+            <SessionInfoStep
+              session={session}
+              className={className}
+              roomOptions={roomOptions}
+              roomsLoading={roomsLoading}
+              mutable={mutable}
+              serverInfo={server.info}
+              onCopyCode={onCopyCode}
+            />
+          )}
+          {step === 'roster' && (
+            <div className="flex flex-col gap-4">
+              <h2 tabIndex={-1} autoFocus className="text-h1 outline-none">
+                Danh sách thí sinh
+              </h2>
+              <SessionExamRosterCard sessionId={session.id} canEdit={mutable} embedded />
+            </div>
+          )}
+          {step === 'folder' && (
+            <SessionFolderStep
+              folderEditable={mutable}
+              materialFilenames={materialFilenames}
+              initialFolder={
+                setup.draft?.folder ?? toDeliverableFormValues(session.requiredDeliverables)
+              }
+              legacyExtraFilenames={legacyExtraDeliverableNames(session.requiredDeliverables)}
+              previewFiles={session.requiredDeliverables.map((item) => ({
+                pattern: item.requiredFilename,
+                deliverableType: item.deliverableType,
+                language: item.language,
+                entries: item.entries,
+              }))}
+            />
+          )}
+          {step === 'exam' && (
+            <SessionExamRubricStep
+              sessionId={session.id}
+              courseId={courseId}
+              releaseAt={formatDateTime(session.startTime)}
+              materialsEditable={mutable || session.status === 'active'}
+              rubricId={session.rubricId}
+              rubricReadOnly={
+                session.status !== 'scheduled' &&
+                session.status !== 'not_ready' &&
+                session.status !== 'active'
+              }
+              rubricPersist={mutable ? 'draft' : 'immediate'}
+            />
+          )}
+          {step === 'review' && (
+            <SessionReviewStep
+              sessionId={session.id}
+              session={session}
+              className={className}
+              roomLabel={
+                roomOptions.find((room) => room.value === (setup.draft?.info ?? server.info).roomId)
+                  ?.label ||
+                session.roomName ||
+                '-'
+              }
+              info={setup.draft?.info ?? server.info}
+              materialFilenames={materialFilenames}
+              folder={setup.draft?.folder ?? server.folder}
+              rubricId={setup.draft?.rubricChoice || session.rubricId}
+              mutable={mutable}
+              checklist={checklist}
+              openPending={openPending}
+              onOpen={onOpen}
+            />
+          )}
         </div>
-      )}
-      {step === 'folder' && (
-        <SessionFolderStep
-          folderEditable={mutable}
-          materialFilenames={materialFilenames}
-          initialFolder={
-            setup.draft?.folder ?? toDeliverableFormValues(session.requiredDeliverables)
-          }
-          legacyExtraFilenames={legacyExtraDeliverableNames(session.requiredDeliverables)}
-          previewFiles={session.requiredDeliverables.map((item) => ({
-            pattern: item.requiredFilename,
-            deliverableType: item.deliverableType,
-            language: item.language,
-            entries: item.entries,
-          }))}
-        />
-      )}
-      {step === 'exam' && (
-        <SessionExamRubricStep
-          sessionId={session.id}
-          courseId={courseId}
-          releaseAt={formatDateTime(session.startTime)}
-          materialsEditable={mutable || session.status === 'active'}
-          rubricId={session.rubricId}
-          rubricReadOnly={
-            session.status !== 'scheduled' &&
-            session.status !== 'not_ready' &&
-            session.status !== 'active'
-          }
-          rubricPersist={mutable ? 'draft' : 'immediate'}
-        />
-      )}
-      {step === 'review' && (
-        <SessionReviewStep
-          sessionId={session.id}
-          session={session}
-          className={className}
-          roomLabel={
-            roomOptions.find((room) => room.value === (setup.draft?.info ?? server.info).roomId)
-              ?.label ||
-            session.roomName ||
-            '-'
-          }
-          info={setup.draft?.info ?? server.info}
-          materialFilenames={materialFilenames}
-          folder={setup.draft?.folder ?? server.folder}
-          rubricId={setup.draft?.rubricChoice || session.rubricId}
-          mutable={mutable}
-          checklist={checklist}
-          openPending={openPending}
-          onOpen={onOpen}
-        />
-      )}
+        <div className="min-w-0 lg:col-span-4">
+          <SetupReadinessRail items={readiness} checklist={checklist} onJump={requestLeave} />
+        </div>
+      </div>
       <SetupFooter
         step={step}
         mutable={mutable}
@@ -491,7 +508,6 @@ function SetupBody({
         onNext={() => requestLeave(SETUP_STEPS[index + 1]!.id)}
         onFinish={onFinish}
       />
-      </div>
       <Dialog open={pendingLeave !== null} onOpenChange={(open) => { if (!open) setPendingLeave(null); }}>
         <DialogContent>
           <DialogHeader>

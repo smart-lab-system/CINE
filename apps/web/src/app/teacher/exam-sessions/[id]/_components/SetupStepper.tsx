@@ -117,7 +117,7 @@ export function SetupStepper({
                     ref={current ? currentRef : undefined}
                     onClick={() => onStepChange(item.id)}
                     className={cn(
-                      'flex w-full items-center gap-2 rounded-md border-b-2 px-3 py-3 text-base font-medium transition-[background-color,color,transform] duration-200 ease-smooth active:translate-y-px',
+                      'flex w-full items-center gap-2 min-h-10 rounded-md border-b-2 px-3 py-2 text-small font-medium transition-[background-color,color,transform] duration-200 ease-smooth active:translate-y-px',
                       error
                         ? 'border-danger text-danger-strong'
                         : current
@@ -127,7 +127,7 @@ export function SetupStepper({
                   >
                     <span
                       className={cn(
-                        'relative grid h-10 w-10 place-items-center rounded-full',
+                        'relative grid h-8 w-8 place-items-center rounded-full',
                         error
                           ? 'bg-danger-subtle text-danger-strong'
                           : current
@@ -135,7 +135,7 @@ export function SetupStepper({
                             : 'bg-surface-2',
                       )}
                     >
-                      <Icon className="h-5 w-5" aria-hidden="true" />
+                      <Icon className="h-4 w-4" aria-hidden="true" />
                       {error ? (
                         <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-danger" />
                       ) : dirty ? (
