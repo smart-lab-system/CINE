@@ -105,7 +105,7 @@ describe('TeacherDashboardPage', () => {
         'Chưa có phiên thi nào đang thu bài, đang diễn ra hoặc sắp mở trong 60 phút tới.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Quản lý kỳ thi' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Phiên thi' })).toHaveAttribute(
       'href',
       '/teacher/exam-sessions',
     );

@@ -160,7 +160,7 @@ export default function SubmissionsPage() {
   const header = (
     <>
       <PageHeader
-        title="Quản lý bài thu"
+        title="Bài thu"
         description="Phiên thi nào đã thu đủ bài, phiên nào còn thiếu - và tìm bài của một sinh viên qua tất cả các kỳ."
       />
       <Input

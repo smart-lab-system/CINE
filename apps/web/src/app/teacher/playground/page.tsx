@@ -333,7 +333,7 @@ function TeacherPlaygroundPageInner() {
         </Link>
       ) : null}
       <PageHeader
-        title="Playground"
+        title="Thử nghiệm"
         description="Console, web tĩnh, Vite+React (npm build → nginx), hoặc Spring Boot + MariaDB. Lần đầu build image có thể vài phút."
       />
 

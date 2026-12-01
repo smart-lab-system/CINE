@@ -58,7 +58,7 @@ export function flattenNavLeaves(entries: NavEntry[]): NavItem[] {
 // chất - so the flat 11-item list matches UC03–UC10 setup order. Nav label
 // "Giảng viên" still routes to /admin/accounts (CRUD admin + teacher).
 export const ADMIN_NAV: NavEntry[] = [
-  { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
+  { label: 'Trang chủ', href: '/admin/dashboard', icon: LayoutDashboard },
   {
     label: 'Tổ chức học vụ',
     icon: GraduationCap,
@@ -88,25 +88,46 @@ export const ADMIN_NAV: NavEntry[] = [
 // đã bị xoá - nhưng menu của nó thì còn, trỏ vào bốn trang không tồn tại.
 
 export const TEACHER_NAV: NavEntry[] = [
-  { label: 'Dashboard', href: '/teacher/dashboard', icon: LayoutDashboard },
-  { label: 'Quản lý kỳ thi', href: '/teacher/exam-sessions', icon: CalendarClock },
-  { label: 'Quản lý bài thu', href: '/teacher/submissions', icon: Inbox },
+  { label: 'Trang chủ', href: '/teacher/dashboard', icon: LayoutDashboard },
   { label: 'Lớp của tôi', href: '/teacher/classes', icon: GraduationCap },
-  // Đứng TRƯỚC "Rubric" và "Chấm điểm": soạn đề là việc đầu tiên trong vòng đời
-  // một kỳ thi, và thứ tự menu nên đọc ra được vòng đời đó.
-  { label: 'Soạn đề', href: '/teacher/exam-authoring', icon: Sparkles },
-  { label: 'Ngân hàng đề', href: '/teacher/exam-bank', icon: BookMarked },
-  // Rubric accordion: QA (tạm dashboard), QS (danh sách), Bảng lỗi.
+  // Đề thi đứng trước Kỳ thi: có đề rồi mới mở phiên thi, và thứ tự menu nên
+  // đọc ra được vòng đời đó. Gom Soạn đề với Ngân hàng đề vì dashboard cũng gộp
+  // hai việc này thành một bước (B1).
   {
-    label: 'Rubric',
+    label: 'Đề thi',
+    icon: BookMarked,
+    children: [
+      { label: 'Soạn đề', href: '/teacher/exam-authoring', icon: Sparkles },
+      { label: 'Ngân hàng đề', href: '/teacher/exam-bank', icon: BookMarked },
+    ],
+  },
+  // Kỳ thi là đúng các bước B2→B4 trên dashboard: phiên thi, bài thu, chấm điểm.
+  {
+    label: 'Kỳ thi',
+    icon: CalendarClock,
+    children: [
+      { label: 'Phiên thi', href: '/teacher/exam-sessions', icon: CalendarClock },
+      { label: 'Bài thu', href: '/teacher/submissions', icon: Inbox },
+      { label: 'Chấm điểm', href: '/teacher/grading', icon: ClipboardCheck },
+    ],
+  },
+  // Cấu hình chấm: thiết lập một lần, không phải việc hằng ngày. Bảng lỗi cũng là
+  // nơi tạo rubric. "Rubric chung" đã bỏ: /teacher/rubrics/qa chỉ redirect về
+  // dashboard, nên mục menu trỏ tới đó là mục chết.
+  {
+    label: 'Cấu hình chấm',
     icon: ListChecks,
     children: [
-      { label: 'Rubric chung', href: '/teacher/rubrics/qa', icon: Layers },
       { label: 'Rubric theo câu hỏi', href: '/teacher/rubrics', icon: BookOpen },
       { label: 'Bảng lỗi', href: '/teacher/rules', icon: ScrollText },
     ],
   },
-  { label: 'Chấm điểm', href: '/teacher/grading', icon: ClipboardCheck },
-  { label: 'Tiện ích IDE', href: '/teacher/ide-utilities', icon: Puzzle },
-  { label: 'Playground', href: '/teacher/playground', icon: Terminal },
+  {
+    label: 'Công cụ',
+    icon: Puzzle,
+    children: [
+      { label: 'Tiện ích IDE', href: '/teacher/ide-utilities', icon: Puzzle },
+      { label: 'Thử nghiệm', href: '/teacher/playground', icon: Terminal },
+    ],
+  },
 ];

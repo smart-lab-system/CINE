@@ -714,7 +714,7 @@ export default function ExamSessionLobbyPage() {
               </span>
               <span className="flex flex-wrap gap-2">
                 <Button asChild variant="outline" size="sm">
-                  <Link href="/teacher/submissions">Quản lý bài thu</Link>
+                  <Link href="/teacher/submissions">Bài thu</Link>
                 </Button>
                 <Button asChild variant="outline" size="sm">
                   <Link href={`/teacher/grading?sessionId=${examSessionId}`}>
