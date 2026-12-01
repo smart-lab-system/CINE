@@ -314,3 +314,117 @@ describe('SubmissionSessionDetailPage - Kiểm lại', () => {
     expect(screen.getByRole('button', { name: 'Kiểm lại' })).toBeDisabled();
   });
 });
+
+describe('SubmissionSessionDetailPage - lọc nhanh, tìm kiếm, phân trang & inline preview (T1-SUBDET)', () => {
+  it('bật enableInlinePreview=true cho SubmissionStatusTable', () => {
+    render(<SubmissionSessionDetailPage />);
+    expect(submissionStatusTableProps.enableInlinePreview).toBe(true);
+  });
+
+  it('lọc sinh viên theo pill trạng thái và tìm kiếm theo MSSV/tên ngay trong phiên', () => {
+    useAttendanceMock.mockReturnValue({
+      data: {
+        classId: 'class-1',
+        className: 'CNM01',
+        rosterSize: 3,
+        confirmedAt: null,
+        confirmedCount: null,
+        present: [
+          attendanceStudent('SV001', 'Nguyễn Văn An'),
+          attendanceStudent('SV002', 'Trần Thị Bình'),
+        ],
+        absent: [attendanceStudent('SV003', 'Lê Hoàng Cường')],
+        makeup: [],
+        discrepancy: null,
+      },
+      isLoading: false,
+    });
+    useSubmissionsMock.mockReturnValue({
+      data: {
+        items: [
+          {
+            studentMssv: 'SV001',
+            studentNameInput: 'Nguyễn Văn An',
+            requiredDeliverableId: 'd1',
+            status: 'collected',
+            submittedAt: '2026-08-29T03:00:00.000Z',
+            fileSize: '2048',
+            downloadUrl: 'https://storage.example/sv001',
+          },
+          {
+            studentMssv: 'SV003',
+            studentNameInput: 'Lê Hoàng Cường',
+            requiredDeliverableId: 'd1',
+            status: 'absent',
+            submittedAt: null,
+            fileSize: null,
+            downloadUrl: null,
+          },
+        ],
+      },
+      isLoading: false,
+    });
+
+    render(<SubmissionSessionDetailPage />);
+
+    expect(screen.getByRole('button', { name: /Tất cả\s*3/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Đã nộp đủ\s*1/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Vắng thi\s*1/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Chưa nộp\s*1/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Vắng thi\s*1/ }));
+    expect(screen.getByText('Lê Hoàng Cường')).toBeInTheDocument();
+    expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Tất cả\s*3/ }));
+    fireEvent.change(screen.getByLabelText('Tìm sinh viên trong phiên'), {
+      target: { value: 'SV002' },
+    });
+    expect(screen.getByText('Trần Thị Bình')).toBeInTheDocument();
+    expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Tìm sinh viên trong phiên'), {
+      target: { value: 'KHONGTONTAI' },
+    });
+    expect(screen.getByText('Không có sinh viên nào khớp bộ lọc')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá bộ lọc' }));
+    expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
+  });
+
+  it('phân trang khi > 25 sinh viên và nhảy tới trang chứa ?student=', () => {
+    const manyStudents = Array.from({ length: 30 }, (_, idx) => {
+      const code = `SV${String(idx + 1).padStart(3, '0')}`;
+      return attendanceStudent(code, `Sinh viên ${idx + 1}`);
+    });
+    useAttendanceMock.mockReturnValue({
+      data: {
+        classId: 'class-1',
+        className: 'CNM01',
+        rosterSize: 30,
+        confirmedAt: null,
+        confirmedCount: null,
+        present: manyStudents,
+        absent: [],
+        makeup: [],
+        discrepancy: null,
+      },
+      isLoading: false,
+    });
+    useSubmissionsMock.mockReturnValue({ data: { items: [] }, isLoading: false });
+    searchParamsMock.mockReturnValue(new URLSearchParams('student=SV028'));
+
+    render(<SubmissionSessionDetailPage />);
+
+    expect(screen.getByText('Trang 2 / 2')).toBeInTheDocument();
+    expect(screen.getByText('Sinh viên 28')).toBeInTheDocument();
+    expect(
+      (submissionStatusTableProps.previewStudents as unknown[] | undefined)?.length,
+    ).toBe(30);
+
+    // Đóng dialog tự mở của ?student=SV028, rồi bấm Trước phải giữ ở Trang 1 mà không bị kéo ngược lại Trang 2
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Trước' }));
+    expect(screen.getByText('Trang 1 / 2')).toBeInTheDocument();
+    expect(screen.getByText('Sinh viên 1')).toBeInTheDocument();
+  });
+});

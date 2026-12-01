@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { FileCheck } from 'lucide-react';
 import { EmptyState } from '@/components/layout/empty-state';
@@ -20,6 +20,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  SubmissionPreviewModal,
+  type SubmissionPreviewItem,
+} from '@/components/submissions/SubmissionPreviewModal';
 import { NARROW_LIST_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 import type {
@@ -62,7 +66,32 @@ interface SubmissionStatusTableProps {
    * Tầng 2 (spec §7) mới làm chấm/chấm lại thật.
    */
   gradingByMssv?: Record<string, { score: number | null; status: string }>;
+  /**
+   * Bật modal xem bài nộp trực tiếp (SubmissionPreviewModal) thay cho hộp thoại
+   * chỉ tải file. Mặc định `false` để trang sảnh thi live `/exam-sessions/[id]`
+   * không bị ảnh hưởng.
+   */
+  enableInlinePreview?: boolean;
+  /**
+   * Toàn bộ danh sách SV dùng để duyệt `SV trước` / `SV sau` xuyên qua phân trang
+   * trong SubmissionPreviewModal. Nếu bỏ trống sẽ dùng `students`.
+   */
+  previewStudents?: SubmissionRowStudent[];
+  /** Danh sách file bắt buộc bên trong file nén theo từng deliverableId (cho checklist ZIP). */
+  requiredEntriesByDeliverable?: Record<string, string[]>;
+  /** Tuỳ chọn ghi đè hàm tải blob (dùng cho unit test). */
+  fetchPreviewBlob?: (url: string) => Promise<Blob>;
 }
+
+const PREVIEW_STATUS_VARIANT: Record<
+  DeliverableState,
+  'success' | 'destructive' | 'warning' | 'outline'
+> = {
+  collected: 'success',
+  invalid: 'destructive',
+  absent: 'warning',
+  pending: 'outline',
+};
 
 /** id DOM phải ổn định để effect focus tìm lại được đúng dòng. */
 function rowDomId(mssv: string): string {
@@ -123,12 +152,79 @@ export function SubmissionStatusTable({
   emptyStudentsDescription = DEFAULT_EMPTY_STUDENTS_DESCRIPTION,
   focusStudentMssv,
   gradingByMssv,
+  enableInlinePreview = false,
+  previewStudents,
+  requiredEntriesByDeliverable,
+  fetchPreviewBlob,
 }: SubmissionStatusTableProps) {
   const isNarrow = useMediaQuery(NARROW_LIST_QUERY);
   const [selectedStudentMssv, setSelectedStudentMssv] = useState<string | null>(null);
+  const [activePreviewId, setActivePreviewId] = useState<string | null>(null);
+
   const selectedStudent = selectedStudentMssv
     ? students.find((student) => student.studentMssv === selectedStudentMssv) ?? null
     : null;
+
+  const previewSourceStudents = previewStudents ?? students;
+
+  const previewItems = useMemo<SubmissionPreviewItem[]>(() => {
+    if (!enableInlinePreview) return [];
+    const list: SubmissionPreviewItem[] = [];
+    for (const student of previewSourceStudents) {
+      const grade = gradingByMssv?.[student.studentMssv];
+      for (const deliverable of deliverables) {
+        const cell = student.byDeliverable[deliverable.id];
+        if (!cell?.downloadUrl) continue;
+        const state: DeliverableState = cell.state ?? 'pending';
+        const presentation = STATE_PRESENTATION[state];
+        const fileName = cell.filename || deliverable.requiredFilename;
+        const parsedSize = cell.fileSize ? Number(cell.fileSize) : null;
+        const missingNote =
+          cell.archiveMissingEntries && cell.archiveMissingEntries.length > 0
+            ? `Thiếu: ${cell.archiveMissingEntries.join(', ')}`
+            : null;
+        list.push({
+          id: `${student.studentMssv}::${deliverable.id}`,
+          studentMssv: student.studentMssv,
+          studentName: student.fullName,
+          statusLabel: presentation.label,
+          statusVariant: PREVIEW_STATUS_VARIANT[state],
+          fileName,
+          fileSizeBytes: parsedSize !== null && Number.isFinite(parsedSize) ? parsedSize : null,
+          submittedAtLabel: formatSubmissionTime(cell.submittedAt),
+          currentScore: grade?.score ?? null,
+          archiveCheckStatus: cell.archiveCheckStatus ?? null,
+          archiveCheckError: cell.archiveCheckError ?? missingNote,
+          requiredEntries: requiredEntriesByDeliverable?.[deliverable.id],
+          downloadUrl: cell.downloadUrl,
+        });
+      }
+    }
+    return list;
+  }, [
+    enableInlinePreview,
+    previewSourceStudents,
+    deliverables,
+    gradingByMssv,
+    requiredEntriesByDeliverable,
+  ]);
+
+  const activePreviewIndex = activePreviewId
+    ? previewItems.findIndex((item) => item.id === activePreviewId)
+    : -1;
+
+  const handleOpenStudent = (mssv: string) => {
+    if (enableInlinePreview) {
+      const found = previewItems.find(
+        (item) => item.studentMssv.toLowerCase() === mssv.toLowerCase(),
+      );
+      if (found) {
+        setActivePreviewId(found.id);
+        return;
+      }
+    }
+    setSelectedStudentMssv(mssv);
+  };
 
   // Bẫy 2: React Query refetch tạo mảng `students` MỚI mỗi lần. Nếu effect
   // dưới phụ thuộc vào `students`, dialog sẽ tự bật lại ngay giữa lúc giảng
@@ -150,7 +246,18 @@ export function SubmissionStatusTable({
     if (!match) return;
 
     appliedFocusRef.current = focusStudentMssv;
-    setSelectedStudentMssv(match.studentMssv);
+    if (enableInlinePreview) {
+      const found = previewItems.find(
+        (item) => item.studentMssv.toLowerCase() === match.studentMssv.toLowerCase(),
+      );
+      if (found) {
+        setActivePreviewId(found.id);
+      } else {
+        setSelectedStudentMssv(match.studentMssv);
+      }
+    } else {
+      setSelectedStudentMssv(match.studentMssv);
+    }
 
     const row = document.getElementById(rowDomId(match.studentMssv));
     if (row) {
@@ -158,7 +265,7 @@ export function SubmissionStatusTable({
       const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       row.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
     }
-  }, [focusStudentMssv, students]);
+  }, [focusStudentMssv, students, enableInlinePreview, previewItems]);
 
   // Bẫy 4: Radix trả focus về trigger khi đóng dialog, nhưng dialog này mở
   // bằng code nên không có trigger - mặc định của Radix là để focus ở
@@ -218,7 +325,7 @@ export function SubmissionStatusTable({
             focusStudentMssv={focusStudentMssv}
             rowDomId={rowDomId}
             viewButtonDomId={viewButtonDomId}
-            onSelectStudent={setSelectedStudentMssv}
+            onSelectStudent={handleOpenStudent}
           />
         </div>
       ) : (
@@ -324,7 +431,7 @@ export function SubmissionStatusTable({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => setSelectedStudentMssv(student.studentMssv)}
+                      onClick={() => handleOpenStudent(student.studentMssv)}
                       disabled={!deliverables.some((deliverable) => {
                         const cell = student.byDeliverable[deliverable.id];
                         return Boolean(cell?.downloadUrl);
@@ -477,6 +584,34 @@ export function SubmissionStatusTable({
           )}
         </DialogContent>
       </Dialog>
+
+      {enableInlinePreview && (
+        <SubmissionPreviewModal
+          open={activePreviewIndex >= 0}
+          onOpenChange={(open) => {
+            if (open) return;
+            closingStudentMssvRef.current =
+              activePreviewIndex >= 0 ? (previewItems[activePreviewIndex]?.studentMssv ?? null) : null;
+            setActivePreviewId(null);
+          }}
+          items={previewItems}
+          activeIndex={Math.max(0, activePreviewIndex)}
+          onActiveIndexChange={(nextIdx) => {
+            const target = previewItems[nextIdx];
+            setActivePreviewId(target ? target.id : null);
+          }}
+          onCloseAutoFocus={(event) => {
+            const closing = closingStudentMssvRef.current;
+            closingStudentMssvRef.current = null;
+            if (!closing) return;
+            const btn = document.getElementById(viewButtonDomId(closing));
+            if (!btn) return;
+            event.preventDefault();
+            btn.focus();
+          }}
+          fetchBlob={fetchPreviewBlob}
+        />
+      )}
     </>
   );
 }
