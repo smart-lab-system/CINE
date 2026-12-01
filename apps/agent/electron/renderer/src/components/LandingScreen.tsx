@@ -10,7 +10,7 @@ export function LandingScreen({
   return (
     <div className="flex h-full flex-col gap-4 p-5">
       <BrandMark />
-      <h1 className="-mb-1 text-h2 font-bold">ExamCollect Agent</h1>
+      <h1 className="-mb-1 text-h2 font-bold">CINE Agent</h1>
       <p className="text-small text-muted-foreground">
         Fallback thủ công (máy chưa resolve catalog). Luồng chính: agent tự mở theo vai trò máy -
         SV chờ Hub, GV đăng nhập Teacher Hub.

@@ -106,7 +106,7 @@ export default function App() {
     return (
       <div className="flex h-full flex-col gap-4 p-5">
         <BrandMark />
-        <h1 className="-mb-1 text-h2 font-bold">ExamCollect Agent</h1>
+        <h1 className="-mb-1 text-h2 font-bold">CINE Agent</h1>
         <StatusLine tone="danger">{route.error}</StatusLine>
         <AppButton
           type="button"

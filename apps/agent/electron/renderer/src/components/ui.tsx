@@ -90,7 +90,7 @@ export function BrandMark() {
         E
       </div>
       <div className="flex flex-col leading-tight">
-        <span className="text-small font-bold">ExamCollect</span>
+        <span className="text-small font-bold">CINE</span>
         <span className="text-caption text-muted-foreground">Agent sinh viên</span>
       </div>
     </div>
