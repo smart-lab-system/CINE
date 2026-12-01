@@ -331,6 +331,9 @@ importers:
       lucide-react:
         specifier: ^1.34.0
         version: 1.34.0(react@19.2.8)
+      mammoth:
+        specifier: ^1.12.2
+        version: 1.12.2
       next:
         specifier: ^15.0.2
         version: 15.5.23(@playwright/test@1.60.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)

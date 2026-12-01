@@ -1,10 +1,15 @@
 'use client';
 
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, FolderOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/status-pill';
-import { useOpenSubmission } from '@/hooks/useAudit';
+import {
+  SubmissionPreviewModal,
+  type SubmissionPreviewItem,
+} from '@/components/submissions/SubmissionPreviewModal';
+import { getSubmissionDownload } from '@/lib/api/audit';
 import { canOfferPlaygroundFromResult } from '@/lib/playground-offer';
 import { PlaygroundFromSubmissionButton } from '../../../_components/PlaygroundFromSubmissionButton';
 
@@ -28,14 +33,29 @@ export function DossierHeader({
   studentName: string;
   status: string;
   ungradableReason: string | null;
-  /** Bài nộp gốc được mở qua route tải của chính bài này. */
+  /** Bài nộp gốc được mở trực tiếp trong modal xem bài nộp (kèm nút tải về máy bên trong). */
   resultId: string;
   /** Bấm "Chấm tay bài này" - hộp thoại thật do `InvestigatorDossier` giữ, để cả trang chỉ có MỘT hộp. Bỏ trống khi trang đã có DecisionBlock hoặc UngradableView. */
   onOpenManualScore?: () => void;
   deliverableType?: string | null;
   deliverableLanguage?: string | null;
 }) {
-  const openSubmission = useOpenSubmission(resultId);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const openBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const previewItems = useMemo<SubmissionPreviewItem[]>(
+    () => [
+      {
+        id: resultId,
+        resultId,
+        studentMssv: mssv,
+        studentName,
+        resolveDownload: () => getSubmissionDownload(resultId),
+      },
+    ],
+    [resultId, mssv, studentName],
+  );
+
   return (
     <div className="flex flex-col gap-3">
       <nav aria-label="Vị trí" className="flex items-center gap-1.5 text-caption text-muted-foreground">
@@ -65,16 +85,10 @@ export function DossierHeader({
           {canOfferPlaygroundFromResult({ deliverableType, deliverableLanguage }) && (
             <PlaygroundFromSubmissionButton resultId={resultId} sessionId={sessionId} />
           )}
-          <div className="flex flex-col items-end gap-1">
-            <Button variant="outline" loading={openSubmission.isPending} onClick={() => openSubmission.mutate()}>
-              Mở bài nộp
-            </Button>
-            {openSubmission.isError && (
-              <p role="alert" className="text-caption text-danger-strong">
-                {openSubmission.error.message}
-              </p>
-            )}
-          </div>
+          <Button ref={openBtnRef} type="button" variant="outline" onClick={() => setPreviewOpen(true)}>
+            <FolderOpen className="h-4 w-4" aria-hidden="true" />
+            Mở bài nộp
+          </Button>
           {onOpenManualScore && (
             <Button variant="outline" onClick={onOpenManualScore}>
               Chấm tay bài này
@@ -82,6 +96,17 @@ export function DossierHeader({
           )}
         </div>
       </div>
+
+      <SubmissionPreviewModal
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        items={previewItems}
+        activeIndex={0}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          openBtnRef.current?.focus();
+        }}
+      />
     </div>
   );
 }
