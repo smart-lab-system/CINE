@@ -643,3 +643,65 @@ describe('SubmissionStatusTable - thẻ dưới 820px và tiêu đề cột sạ
     }
   });
 });
+
+describe('SubmissionStatusTable - enableInlinePreview (SubmissionPreviewModal)', () => {
+  it('mở SubmissionPreviewModal xem trực tiếp nội dung file và chuyển qua lại giữa các SV', async () => {
+    const deliverables = [{ id: 'd1', requiredFilename: 'main.py' }];
+    const students: SubmissionRowStudent[] = [
+      {
+        studentMssv: 'SV01',
+        fullName: 'Nguyễn Văn An',
+        byDeliverable: {
+          d1: {
+            state: 'collected',
+            filename: 'SV01_main.py',
+            fileSize: '42',
+            submittedAt: '2026-08-29T03:00:00.000Z',
+            downloadUrl: 'https://storage.example/sv01.py',
+          },
+        },
+      },
+      {
+        studentMssv: 'SV02',
+        fullName: 'Trần Thị Bình',
+        byDeliverable: {
+          d1: {
+            state: 'collected',
+            filename: 'SV02_main.py',
+            fileSize: '48',
+            submittedAt: '2026-08-29T03:05:00.000Z',
+            downloadUrl: 'https://storage.example/sv02.py',
+          },
+        },
+      },
+    ];
+
+    const fetchPreviewBlob = vi.fn(async (url: string) => {
+      const text = url.includes('sv01') ? 'print("hello from sv01")' : 'print("hello from sv02")';
+      return new Blob([text], { type: 'text/plain' });
+    });
+
+    render(
+      <SubmissionStatusTable
+        deliverables={deliverables}
+        students={students}
+        enableInlinePreview
+        fetchPreviewBlob={fetchPreviewBlob}
+      />,
+    );
+
+    const viewButtons = screen.getAllByRole('button', { name: 'Xem bài nộp' });
+    fireEvent.click(viewButtons[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText('print("hello from sv01")')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /Tải về/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'SV sau' }));
+    await waitFor(() => {
+      expect(screen.getByText('print("hello from sv02")')).toBeInTheDocument();
+    });
+  });
+});
+
