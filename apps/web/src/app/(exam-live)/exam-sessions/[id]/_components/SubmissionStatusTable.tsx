@@ -72,6 +72,11 @@ interface SubmissionStatusTableProps {
    * không bị ảnh hưởng.
    */
   enableInlinePreview?: boolean;
+  /**
+   * Toàn bộ danh sách SV dùng để duyệt `SV trước` / `SV sau` xuyên qua phân trang
+   * trong SubmissionPreviewModal. Nếu bỏ trống sẽ dùng `students`.
+   */
+  previewStudents?: SubmissionRowStudent[];
   /** Danh sách file bắt buộc bên trong file nén theo từng deliverableId (cho checklist ZIP). */
   requiredEntriesByDeliverable?: Record<string, string[]>;
   /** Tuỳ chọn ghi đè hàm tải blob (dùng cho unit test). */
@@ -148,22 +153,24 @@ export function SubmissionStatusTable({
   focusStudentMssv,
   gradingByMssv,
   enableInlinePreview = false,
+  previewStudents,
   requiredEntriesByDeliverable,
   fetchPreviewBlob,
 }: SubmissionStatusTableProps) {
   const isNarrow = useMediaQuery(NARROW_LIST_QUERY);
   const [selectedStudentMssv, setSelectedStudentMssv] = useState<string | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [activePreviewIndex, setActivePreviewIndex] = useState(0);
+  const [activePreviewId, setActivePreviewId] = useState<string | null>(null);
 
   const selectedStudent = selectedStudentMssv
     ? students.find((student) => student.studentMssv === selectedStudentMssv) ?? null
     : null;
 
+  const previewSourceStudents = previewStudents ?? students;
+
   const previewItems = useMemo<SubmissionPreviewItem[]>(() => {
     if (!enableInlinePreview) return [];
     const list: SubmissionPreviewItem[] = [];
-    for (const student of students) {
+    for (const student of previewSourceStudents) {
       const grade = gradingByMssv?.[student.studentMssv];
       for (const deliverable of deliverables) {
         const cell = student.byDeliverable[deliverable.id];
@@ -194,16 +201,25 @@ export function SubmissionStatusTable({
       }
     }
     return list;
-  }, [enableInlinePreview, students, deliverables, gradingByMssv, requiredEntriesByDeliverable]);
+  }, [
+    enableInlinePreview,
+    previewSourceStudents,
+    deliverables,
+    gradingByMssv,
+    requiredEntriesByDeliverable,
+  ]);
+
+  const activePreviewIndex = activePreviewId
+    ? previewItems.findIndex((item) => item.id === activePreviewId)
+    : -1;
 
   const handleOpenStudent = (mssv: string) => {
     if (enableInlinePreview) {
-      const idx = previewItems.findIndex(
+      const found = previewItems.find(
         (item) => item.studentMssv.toLowerCase() === mssv.toLowerCase(),
       );
-      if (idx >= 0) {
-        setActivePreviewIndex(idx);
-        setPreviewOpen(true);
+      if (found) {
+        setActivePreviewId(found.id);
         return;
       }
     }
@@ -231,12 +247,11 @@ export function SubmissionStatusTable({
 
     appliedFocusRef.current = focusStudentMssv;
     if (enableInlinePreview) {
-      const idx = previewItems.findIndex(
+      const found = previewItems.find(
         (item) => item.studentMssv.toLowerCase() === match.studentMssv.toLowerCase(),
       );
-      if (idx >= 0) {
-        setActivePreviewIndex(idx);
-        setPreviewOpen(true);
+      if (found) {
+        setActivePreviewId(found.id);
       } else {
         setSelectedStudentMssv(match.studentMssv);
       }
@@ -572,21 +587,27 @@ export function SubmissionStatusTable({
 
       {enableInlinePreview && (
         <SubmissionPreviewModal
-          open={previewOpen && previewItems.length > 0}
+          open={activePreviewIndex >= 0}
           onOpenChange={(open) => {
             if (open) return;
-            closingStudentMssvRef.current = previewItems[activePreviewIndex]?.studentMssv ?? null;
-            setPreviewOpen(false);
+            closingStudentMssvRef.current =
+              activePreviewIndex >= 0 ? (previewItems[activePreviewIndex]?.studentMssv ?? null) : null;
+            setActivePreviewId(null);
           }}
           items={previewItems}
-          activeIndex={Math.min(activePreviewIndex, Math.max(0, previewItems.length - 1))}
-          onActiveIndexChange={setActivePreviewIndex}
+          activeIndex={Math.max(0, activePreviewIndex)}
+          onActiveIndexChange={(nextIdx) => {
+            const target = previewItems[nextIdx];
+            setActivePreviewId(target ? target.id : null);
+          }}
           onCloseAutoFocus={(event) => {
             const closing = closingStudentMssvRef.current;
-            if (!closing) return;
-            event.preventDefault();
-            returnFocusToRow(closing);
             closingStudentMssvRef.current = null;
+            if (!closing) return;
+            const btn = document.getElementById(viewButtonDomId(closing));
+            if (!btn) return;
+            event.preventDefault();
+            btn.focus();
           }}
           fetchBlob={fetchPreviewBlob}
         />

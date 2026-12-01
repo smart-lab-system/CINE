@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { ChevronLeft, ChevronRight, Inbox, Search, X } from 'lucide-react';
@@ -154,14 +154,20 @@ function SubmissionSessionDetailContent() {
     });
   }, [rows, deliverables, statusFilter, searchQuery]);
 
-  // Nếu đi từ ?student=<mssv>, nhảy sẵn tới trang chứa sinh viên đó
+  // Nếu đi từ ?student=<mssv>, nhảy sẵn ĐÚNG MỘT LẦN tới trang chứa sinh viên đó
+  const appliedPageFocusRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!focusStudentMssv || filteredRows.length <= PAGE_SIZE) return;
+    if (!focusStudentMssv) return;
+    if (appliedPageFocusRef.current === focusStudentMssv) return;
     const idx = filteredRows.findIndex(
       (r) => r.studentMssv.toLowerCase() === focusStudentMssv.toLowerCase(),
     );
     if (idx >= 0) {
-      setPage(Math.floor(idx / PAGE_SIZE) + 1);
+      appliedPageFocusRef.current = focusStudentMssv;
+      const targetPage = Math.floor(idx / PAGE_SIZE) + 1;
+      if (targetPage !== 1) {
+        setPage(targetPage);
+      }
     }
   }, [focusStudentMssv, filteredRows]);
 
@@ -347,6 +353,7 @@ function SubmissionSessionDetailContent() {
             <SubmissionStatusTable
               deliverables={deliverables}
               students={paginatedRows}
+              previewStudents={filteredRows}
               emptyStudentsDescription="Chưa có sinh viên nào nộp bài trong phiên này."
               focusStudentMssv={focusStudentMssv}
               gradingByMssv={gradingByMssv}

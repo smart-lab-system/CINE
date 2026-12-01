@@ -417,5 +417,14 @@ describe('SubmissionSessionDetailPage - lọc nhanh, tìm kiếm, phân trang & 
 
     expect(screen.getByText('Trang 2 / 2')).toBeInTheDocument();
     expect(screen.getByText('Sinh viên 28')).toBeInTheDocument();
+    expect(
+      (submissionStatusTableProps.previewStudents as unknown[] | undefined)?.length,
+    ).toBe(30);
+
+    // Đóng dialog tự mở của ?student=SV028, rồi bấm Trước phải giữ ở Trang 1 mà không bị kéo ngược lại Trang 2
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Trước' }));
+    expect(screen.getByText('Trang 1 / 2')).toBeInTheDocument();
+    expect(screen.getByText('Sinh viên 1')).toBeInTheDocument();
   });
 });
