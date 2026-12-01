@@ -526,6 +526,36 @@ describe('ExamSessionsListPage - T1-LIST-09 & T1-LIST-10 (Lịch tuần & Mobile
     });
   });
 
+  it('chú giải lịch tuần gắn chấm màu sát nhãn (không dùng bề rộng cố định 12.5rem) và tách ghi chú tiếp cận', () => {
+    switchToCalendar();
+
+    const legend = screen.getByTestId('calendar-legend');
+    expect(within(legend).getByText('Chú giải:')).toBeInTheDocument();
+    expect(
+      within(legend).getByText('Màu chỉ bổ trợ — mỗi thẻ đã mang nhãn chữ riêng.'),
+    ).toBeInTheDocument();
+
+    const expectedLabels = [
+      'Sắp diễn ra',
+      'Đang diễn ra',
+      'Chưa đủ điều kiện',
+      'Không diễn ra',
+      'Đang thi',
+      'Đang thu bài',
+      'Đã kết thúc',
+      'Nháp',
+      'Đã huỷ',
+    ];
+    for (const label of expectedLabels) {
+      const labelEl = within(legend).getByText(label);
+      expect(labelEl.className).not.toContain('w-[12.5rem]');
+      const pill = labelEl.parentElement;
+      expect(pill?.className).toContain('inline-flex');
+      expect(pill?.className).toContain('gap-1.5');
+      expect(pill?.querySelector('[aria-hidden="true"]')?.className).toContain('rounded-full');
+    }
+  });
+
   it('T1-LIST-10: dưới 820px vẽ danh sách thẻ <ul role="list"> thay cho <table>, còn từ 820px giữ <table>', () => {
     const mm = mockMatchMedia(true);
     try {

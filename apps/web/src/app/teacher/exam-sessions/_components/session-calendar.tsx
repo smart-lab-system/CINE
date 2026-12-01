@@ -265,31 +265,44 @@ function SessionCard({
   );
 }
 
-const LEGEND: Array<{ label: string; swatch: string }> = [
-  { label: 'Sắp diễn ra', swatch: 'border-info/30 bg-info-subtle' },
-  { label: 'Đang diễn ra', swatch: 'border-info/60 bg-info-subtle' },
-  { label: 'Chưa đủ điều kiện', swatch: 'border-warning/40 bg-warning-subtle' },
-  { label: 'Không diễn ra', swatch: 'border-danger/30 bg-danger-subtle' },
-  { label: 'Đang thi', swatch: 'border-success/30 bg-success-subtle' },
-  { label: 'Đang thu bài', swatch: 'border-warning/40 bg-warning-subtle' },
-  { label: 'Đã kết thúc', swatch: 'border-border bg-surface-2' },
-  { label: 'Nháp', swatch: 'border-dashed border-border bg-surface' },
-  { label: 'Đã huỷ', swatch: 'border-border bg-surface opacity-55' },
+const LEGEND: Array<{ label: string; dot: string }> = [
+  { label: 'Sắp diễn ra', dot: 'bg-info' },
+  { label: 'Đang diễn ra', dot: 'bg-info-strong ring-2 ring-info/30' },
+  { label: 'Chưa đủ điều kiện', dot: 'bg-warning' },
+  { label: 'Không diễn ra', dot: 'bg-danger' },
+  { label: 'Đang thi', dot: 'bg-success' },
+  { label: 'Đang thu bài', dot: 'bg-warning-strong ring-2 ring-warning/30' },
+  { label: 'Đã kết thúc', dot: 'bg-muted-foreground' },
+  { label: 'Nháp', dot: 'border border-dashed border-muted-foreground bg-surface' },
+  { label: 'Đã huỷ', dot: 'bg-muted-foreground/45' },
 ];
 
 function CalendarLegend() {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-caption text-muted-foreground">
-      <span className="font-semibold text-foreground">Chú giải</span>
-      {LEGEND.map((item) => (
-        <span key={item.label} className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className={cn('h-2.5 w-2.5 rounded-sm border', item.swatch)} />
-          <span className={EXAM_SESSION_STATUS_BADGE_CLASS}>{item.label}</span>
-        </span>
-      ))}
+    <div
+      data-testid="calendar-legend"
+      className="flex flex-col gap-2 rounded-xl border border-border bg-surface px-4 py-3"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-caption font-semibold text-foreground">Chú giải:</span>
+        {LEGEND.map((item) => (
+          <span
+            key={item.label}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-surface-2/60 px-2.5 py-0.5 text-caption font-medium text-foreground"
+          >
+            <span
+              aria-hidden="true"
+              className={cn('h-2.5 w-2.5 shrink-0 rounded-full', item.dot)}
+            />
+            <span>{item.label}</span>
+          </span>
+        ))}
+      </div>
       {/* Nói thẳng ra rằng màu chỉ là bổ trợ - người đọc bằng trình đọc màn
           hình không mất gì, vì nhãn trạng thái đã nằm trong từng thẻ. */}
-      <span className="italic">Màu chỉ bổ trợ - mỗi thẻ đã mang nhãn chữ riêng.</span>
+      <p className="text-caption italic text-muted-foreground">
+        Màu chỉ bổ trợ — mỗi thẻ đã mang nhãn chữ riêng.
+      </p>
     </div>
   );
 }
