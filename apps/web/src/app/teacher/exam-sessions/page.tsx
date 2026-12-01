@@ -30,7 +30,14 @@ import {
 } from './_components/ExamSessionCards';
 import { SessionCalendar } from './_components/session-calendar';
 import { examSessionRowHref } from './_components/session-row-href';
-import { addDays, formatTimeRange, shortDate, startOfWeek, weekRange } from '@/lib/exam-calendar';
+import {
+  addDays,
+  formatTimeRange,
+  sessionVisual,
+  shortDate,
+  startOfWeek,
+  weekRange,
+} from '@/lib/exam-calendar';
 import { cn } from '@/lib/utils';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { EmptyState } from '@/components/layout/empty-state';
@@ -81,17 +88,17 @@ const STATUS_FILTER_LABELS: Record<ExamSessionStatusFilter, string> = {
 const STATUS_FILTER_OPTIONS = Object.keys(STATUS_FILTER_LABELS) as ExamSessionStatusFilter[];
 const EXAM_TYPE_OPTIONS: ExamType[] = ['TK', 'GK', 'CK'];
 
-const STATUS_TAB_DOT: Record<ExamSessionStatusFilter | 'all', string> = {
-  all: 'bg-primary',
-  draft: 'border border-muted-foreground/70 bg-transparent',
-  scheduled: 'bg-info',
-  not_ready: 'bg-warning',
-  missed: 'bg-danger',
-  active: 'bg-success',
-  collecting: 'bg-warning',
-  completed: 'bg-muted-foreground/60',
-  cancelled: 'bg-danger/70',
-};
+/**
+ * Chấm của chip lọc trạng thái. Chip đóng vai chú giải nên chấm lấy đúng màu
+ * của thẻ trên lịch (`sessionVisual`), không có bảng màu riêng để lệch nhau.
+ * Mốc giờ để trống: chip không phụ thuộc giờ thi, và "active" luôn ra "Đang thi".
+ */
+function statusTabDot(value: ExamSessionStatusFilter | 'all'): string {
+  const accent = value === 'all' ? 'text-primary' : sessionVisual(value, '', '').accent;
+  const shape =
+    value === 'draft' ? 'border border-dashed border-current bg-transparent' : 'bg-current';
+  return cn(accent, shape);
+}
 
 const VIEW_OPTIONS = [
   { value: 'table' as const, label: 'Bảng', icon: List },
@@ -281,19 +288,19 @@ export default function ExamSessionsListPage() {
                       <span
                         className={cn(
                           'absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 motion-reduce:animate-none motion-reduce:hidden',
-                          STATUS_TAB_DOT[value],
+                          statusTabDot(value),
                         )}
                       />
                       <span
                         className={cn(
                           'relative inline-flex h-2 w-2 rounded-full',
-                          STATUS_TAB_DOT[value],
+                          statusTabDot(value),
                         )}
                       />
                     </span>
                   ) : (
                     <span
-                      className={cn('h-2 w-2 shrink-0 rounded-full', STATUS_TAB_DOT[value])}
+                      className={cn('h-2 w-2 shrink-0 rounded-full', statusTabDot(value))}
                       aria-hidden="true"
                     />
                   )}

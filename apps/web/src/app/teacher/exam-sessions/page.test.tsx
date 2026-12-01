@@ -526,34 +526,23 @@ describe('ExamSessionsListPage - T1-LIST-09 & T1-LIST-10 (Lịch tuần & Mobile
     });
   });
 
-  it('chú giải lịch tuần gắn chấm màu sát nhãn (không dùng bề rộng cố định 12.5rem) và tách ghi chú tiếp cận', () => {
+  it('không còn khối chú giải dưới lịch; chip lọc trạng thái mang chấm đúng màu thẻ lịch', () => {
     switchToCalendar();
 
-    const legend = screen.getByTestId('calendar-legend');
-    expect(within(legend).getByText('Chú giải:')).toBeInTheDocument();
-    expect(
-      within(legend).getByText('Màu chỉ bổ trợ — mỗi thẻ đã mang nhãn chữ riêng.'),
-    ).toBeInTheDocument();
+    expect(screen.queryByTestId('calendar-legend')).not.toBeInTheDocument();
+    expect(screen.queryByText('Chú giải:')).not.toBeInTheDocument();
 
-    const expectedLabels = [
-      'Sắp diễn ra',
-      'Đang diễn ra',
-      'Chưa đủ điều kiện',
-      'Không diễn ra',
-      'Đang thi',
-      'Đang thu bài',
-      'Đã kết thúc',
-      'Nháp',
-      'Đã huỷ',
-    ];
-    for (const label of expectedLabels) {
-      const labelEl = within(legend).getByText(label);
-      expect(labelEl.className).not.toContain('w-[12.5rem]');
-      const pill = labelEl.parentElement;
-      expect(pill?.className).toContain('inline-flex');
-      expect(pill?.className).toContain('gap-1.5');
-      expect(pill?.querySelector('[aria-hidden="true"]')?.className).toContain('rounded-full');
-    }
+    // Chấm là span tròn trong chip (chip "đang thi" có thêm vòng ping cùng màu); màu lấy từ bảng màu thẻ lịch.
+    const dotOf = (label: string) =>
+      screen.getByRole('tab', { name: label }).querySelector('span.rounded-full');
+    expect(dotOf('Sắp diễn ra')?.className).toContain('text-info-strong');
+    expect(dotOf('Chưa đủ điều kiện')?.className).toContain('text-warning-strong');
+    expect(dotOf('Đang thi')?.className).toContain('text-success-strong');
+    expect(dotOf('Đã kết thúc')?.className).toContain('text-muted-foreground');
+    expect(dotOf('Đã huỷ')?.className).toContain('text-muted-foreground');
+    expect(dotOf('Nháp')?.className).toContain('border-dashed');
+    // Chip không có khung cố định 12.5rem: nhãn và chấm sát nhau.
+    expect(screen.getByRole('tab', { name: 'Sắp diễn ra' }).className).not.toContain('w-[12.5rem]');
   });
 
   it('T1-LIST-10: dưới 820px vẽ danh sách thẻ <ul role="list"> thay cho <table>, còn từ 820px giữ <table>', () => {
