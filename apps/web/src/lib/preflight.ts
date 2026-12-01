@@ -50,8 +50,15 @@ export interface PreflightInput {
 
 export type PreflightStatus = 'ok' | 'warn' | 'block';
 
+/**
+ * D10 — cùng chữ với `QS_ON_INVESTIGATOR_MESSAGE` của máy chủ (apps/api `qs-investigator-guard.ts`): rubric theo câu hỏi
+ * chưa chấm được bằng đường điều tra, vì đường đó nạp mọi tiêu chí của mọi cách giải và ra điểm sai thang.
+ */
+const QS_ON_INVESTIGATOR_TEXT =
+  'Rubric theo câu hỏi chưa chấm được bằng đường điều tra bài code. Dùng rubric chung cho câu này, hoặc đợi tính năng này.';
+
 export interface PreflightRow {
-  key: 'ceiling' | 'question' | 'answer' | 'bundle' | 'blueprint' | 'rules' | 'count' | 'language' | 'reference';
+  key: 'qs_investigator' | 'ceiling' | 'question' | 'answer' | 'bundle' | 'blueprint' | 'rules' | 'count' | 'language' | 'reference';
   label: string;
   status: PreflightStatus;
   text: string;
@@ -108,6 +115,19 @@ export function preflightOf(input: PreflightInput): {
       label: 'Rubric',
       status: 'ok',
       text: `${rubric.name} - phiên bản ${rubric.version}, ${formatVnPoints(rubric.totalPoints)} điểm, ${rubric.criteria.length} tiêu chí`,
+    });
+  }
+
+  // D10: dòng chặn sớm. LƯU Ý giới hạn: `PreflightInput` chỉ có rubric của câu mặc định, không có rubric từng câu của
+  // phiên nhiều câu, nên đây chỉ là gợi ý; máy chủ kiểm theo rubric của TỪNG bài và nêu đúng câu bị chặn khi bấm.
+  if (qs && investigators.length > 0) {
+    rows.push({
+      key: 'qs_investigator',
+      label: 'Rubric theo câu hỏi',
+      status: 'block',
+      text: review
+        ? 'Phiên có bài code chạy bằng đường điều tra mà rubric là rubric theo câu hỏi, nên chưa chấm được.'
+        : QS_ON_INVESTIGATOR_TEXT,
     });
   }
 

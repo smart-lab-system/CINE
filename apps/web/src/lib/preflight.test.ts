@@ -331,3 +331,46 @@ describe('preflightOf - the "Trước khi bắt đầu" column (spec §3.7)', ()
     expect(preflightOf(input).reason).toBe(row(input, 'ceiling').text);
   });
 });
+
+// D10: rubric theo câu hỏi chưa chấm được bằng đường điều tra. Màn này chỉ biết rubric của câu mặc định, nên đây là gợi ý
+// sớm; máy chủ chặn đúng từng câu (apps/api grading-run.service).
+describe('preflightOf - D10: rubric theo câu hỏi + bài chạy bằng đường điều tra', () => {
+  const qsRubric: Rubric = {
+    ...rubric,
+    kind: 'qs',
+    criteria: [],
+    approaches: [{ key: 'a1', name: 'Cách 1', maxPoints: 10, steps: [{ key: 's1', description: 'Bước 1', maxPoints: 10 }] }],
+  };
+  const withQs = (over: Partial<PreflightInput> = {}) =>
+    base({ rubric: qsRubric, deliverables: [codeDeliverable()], bundle: { pinned: true, total: 1, approved: 1 }, ...over });
+
+  it('rubric theo câu hỏi + một bài đi đường điều tra: chặn, và lý do là câu chuẩn', () => {
+    const out = preflightOf(withQs());
+    expect(row(withQs(), 'qs_investigator')).toMatchObject({ status: 'block' });
+    expect(out.canStart).toBe(false);
+    expect(out.reason).toMatch(/Rubric theo câu hỏi chưa chấm được bằng đường điều tra/);
+  });
+
+  it('rubric theo câu hỏi + bài chấm bằng đọc (one_shot): không chặn', () => {
+    const input = withQs({ deliverables: [codeDeliverable({ language: 'java', pipeline: 'one_shot' })] });
+    expect(preflightOf(input).rows.find((r) => r.key === 'qs_investigator')).toBeUndefined();
+    expect(preflightOf(input).canStart).toBe(true);
+  });
+
+  it('rubric chung + bài đi đường điều tra: không có dòng này', () => {
+    const input = base({ deliverables: [codeDeliverable()], bundle: { pinned: true, total: 1, approved: 1 } });
+    expect(preflightOf(input).rows.find((r) => r.key === 'qs_investigator')).toBeUndefined();
+  });
+
+  it('môn chấm tay (usesAiGrading false): không chặn', () => {
+    const input = withQs({ usesAiGrading: false });
+    expect(preflightOf(input).rows.find((r) => r.key === 'qs_investigator')).toBeUndefined();
+  });
+
+  it('màn xem lại: dòng vẫn có nhưng là câu sự thật, không hướng dẫn', () => {
+    const r = row(withQs({ mode: 'review' }), 'qs_investigator');
+    expect(r.status).toBe('block');
+    expect(r.text).toMatch(/chưa chấm được/);
+    expect(r.text).not.toMatch(/Dùng rubric chung/);
+  });
+});
