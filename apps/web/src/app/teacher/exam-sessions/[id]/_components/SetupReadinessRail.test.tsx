@@ -71,6 +71,17 @@ describe('buildReadinessItems', () => {
     expect(byKey(items, 'rubric').ok).toBe(false);
   });
 
+  it('nguồn chưa nạp (null) thì mục là "chưa xác định", không coi là 0 (T1-SETUP-15)', () => {
+    const items = buildReadinessItems(input({ studentCount: null, materialCount: null }));
+    expect(byKey(items, 'roster')).toMatchObject({ ok: false, unknown: true });
+    expect(byKey(items, 'materials')).toMatchObject({ ok: false, unknown: true });
+    // Dữ liệu đã nạp thì không còn unknown, kể cả khi bằng 0.
+    const loaded = buildReadinessItems(input({ studentCount: 0, materialCount: 0 }));
+    expect(byKey(loaded, 'roster')).toMatchObject({ ok: false, unknown: false });
+    expect(byKey(loaded, 'materials')).toMatchObject({ ok: false, unknown: false });
+    expect(items.filter((item) => item.unknown).map((item) => item.key)).toEqual(['roster', 'materials']);
+  });
+
   it('mỗi mục trỏ đúng bước để bấm nhảy tới', () => {
     const items = buildReadinessItems(input());
     expect(items.map((item) => [item.key, item.step])).toEqual([
@@ -125,6 +136,22 @@ describe('SetupReadinessRail', () => {
     );
     expect(screen.getByText('Chưa đủ điều kiện mở phiên. Bấm mục chưa đạt để sửa.')).toBeInTheDocument();
     expect(screen.queryByText(blocked.blockReason!)).not.toBeInTheDocument();
+  });
+
+  it('đang nạp dữ liệu: mục hiện "Chưa xác định" và không kết luận đủ điều kiện (T1-SETUP-16)', () => {
+    render(
+      <SetupReadinessRail
+        items={buildReadinessItems(input({ studentCount: null, materialCount: null }))}
+        checklist={READY}
+        onJump={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Lớp đã có sinh viên/ })).toHaveTextContent('Chưa xác định');
+    expect(screen.getByRole('button', { name: /Đã có đề phát/ })).toHaveTextContent('Chưa xác định');
+    expect(screen.getByText('Đang chờ dữ liệu lớp và đề phát để kết luận sẵn sàng.')).toBeInTheDocument();
+    expect(screen.queryByText('Đủ điều kiện mở phiên.')).not.toBeInTheDocument();
+    // Tiến độ vẫn đếm mục đã biết chắc là đạt.
+    expect(screen.getByText('3/5 đạt')).toBeInTheDocument();
   });
 
   it('phiên không còn sửa được: không hiện tiến độ, chỉ ghi chú (T1-SETUP-09)', () => {

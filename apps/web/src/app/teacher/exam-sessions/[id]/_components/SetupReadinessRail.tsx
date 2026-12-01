@@ -15,6 +15,11 @@ export type ReadinessItem = {
   /** Bước sẽ mở khi bấm mục này. */
   step: SetupStepId;
   ok: boolean;
+  /**
+   * Dữ liệu nguồn chưa nạp xong (null), nên chưa biết mục đạt hay không.
+   * Khi đó `ok` là false nhưng không được hiện "Chưa đạt" hay kết luận sẵn sàng.
+   */
+  unknown: boolean;
 };
 
 export type ReadinessInput = {
@@ -39,27 +44,46 @@ export function buildReadinessItems(input: ReadinessInput): ReadinessItem[] {
   const end = range ? Date.parse(range.endLocal) : Number.NaN;
   const scheduleOk = Number.isFinite(start) && Number.isFinite(end) && end > start && end > now;
 
+  // null = nguồn chưa nạp (lớp, đề phát). Không suy ra "0 sinh viên" từ null.
+  const rosterUnknown = input.studentCount === null;
+  const materialsUnknown = input.materialCount === null;
+
   return [
-    { key: 'schedule', label: 'Lịch thi hợp lệ và chưa qua', step: 'info', ok: scheduleOk },
+    {
+      key: 'schedule',
+      label: 'Lịch thi hợp lệ và chưa qua',
+      step: 'info',
+      ok: scheduleOk,
+      unknown: false,
+    },
     {
       key: 'folder',
       label: 'Đã khai thư mục bài thi',
       step: 'folder',
       ok: input.deliverableCount >= 1,
+      unknown: false,
     },
     {
       key: 'roster',
       label: 'Lớp đã có sinh viên',
       step: 'roster',
-      ok: (input.studentCount ?? 0) > 0,
+      ok: !rosterUnknown && (input.studentCount ?? 0) > 0,
+      unknown: rosterUnknown,
     },
     {
       key: 'materials',
       label: 'Đã có đề phát cho sinh viên',
       step: 'exam',
-      ok: (input.materialCount ?? 0) > 0,
+      ok: !materialsUnknown && (input.materialCount ?? 0) > 0,
+      unknown: materialsUnknown,
     },
-    { key: 'rubric', label: 'Đã gắn rubric', step: 'exam', ok: input.hasRubric },
+    {
+      key: 'rubric',
+      label: 'Đã gắn rubric',
+      step: 'exam',
+      ok: input.hasRubric,
+      unknown: false,
+    },
   ];
 }
 
@@ -139,7 +163,7 @@ export function SetupReadinessRail({ items, checklist, onJump }: Props) {
                     {item.label}
                   </span>
                   <span className="shrink-0 text-caption text-muted-foreground">
-                    {item.ok ? 'Đạt' : 'Chưa đạt'}
+                    {item.unknown ? 'Chưa xác định' : item.ok ? 'Đạt' : 'Chưa đạt'}
                   </span>
                 </button>
               </li>
@@ -150,6 +174,11 @@ export function SetupReadinessRail({ items, checklist, onJump }: Props) {
             // Không lặp lại nguyên văn lý do: lý do đầy đủ đã hiện ở đúng bước.
             <Alert variant="destructive">
               <AlertDescription>Chưa đủ điều kiện mở phiên. Bấm mục chưa đạt để sửa.</AlertDescription>
+            </Alert>
+          ) : items.some((item) => item.unknown) ? (
+            // Checklist coi null là "không cảnh báo", nên không được kết luận "đủ điều kiện" khi còn thiếu dữ liệu.
+            <Alert variant="info">
+              <AlertDescription>Đang chờ dữ liệu lớp và đề phát để kết luận sẵn sàng.</AlertDescription>
             </Alert>
           ) : checklist.warnings.length > 0 ? (
             <Alert variant="warning">
