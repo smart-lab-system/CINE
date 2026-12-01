@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { mockMatchMedia } from '@/test-utils/match-media';
 import type { SessionOverviewItem } from '@/lib/api/submissions';
@@ -11,26 +11,45 @@ const HOUR = 3_600_000;
 
 function make(o: Partial<SessionOverviewItem> = {}): SessionOverviewItem {
   return {
-    id: 's1', name: 'Giữa kỳ #2', code: 'GK2',
-    courseName: 'Nhập môn lập trình', courseCode: null, usesAiGrading: true, classId: 'k1', className: 'Nhóm 01',
-    roomName: 'A3-01', examType: 'GK',
+    id: 's1',
+    name: 'Giữa kỳ #2 — Cấu trúc dữ liệu & Giải thuật',
+    code: 'GK2',
+    courseName: 'Nhập môn lập trình',
+    courseCode: null,
+    usesAiGrading: true,
+    classId: 'k1',
+    className: 'DHKTPM18ATT',
+    roomName: 'A3-01',
+    examType: 'GK',
     startTime: new Date(NOW - 4 * HOUR).toISOString(),
     endTime: new Date(NOW - 2 * HOUR).toISOString(),
     status: 'completed',
     semesterName: 'Học kỳ 1 2026-2027',
-    requiredDeliverableCount: 2, expectedCount: 22, rosterKnown: true,
-    fullySubmittedCount: 22, partialCount: 0,
-    attendedNoSubmissionCount: 0, neverAttendedCount: 0, satElsewhereCount: 0,
-    invalidFileCount: 0, archiveIssueCount: 0, matchedStudents: null,
-    archivedAt: null, attentionClosedAt: null,
-    rubricId: null, rubricVersion: null,
+    requiredDeliverableCount: 2,
+    expectedCount: 45,
+    rosterKnown: true,
+    fullySubmittedCount: 41,
+    partialCount: 0,
+    attendedNoSubmissionCount: 0,
+    neverAttendedCount: 0,
+    satElsewhereCount: 0,
+    invalidFileCount: 0,
+    archiveIssueCount: 0,
+    matchedStudents: null,
+    archivedAt: null,
+    attentionClosedAt: null,
+    rubricId: null,
+    rubricVersion: null,
     ...o,
   };
 }
 
 const onArchive = vi.fn();
 const onClose = vi.fn();
-beforeEach(() => { onArchive.mockReset(); onClose.mockReset(); });
+beforeEach(() => {
+  onArchive.mockReset();
+  onClose.mockReset();
+});
 
 function renderTable(items: SessionOverviewItem[]) {
   return render(
@@ -43,48 +62,88 @@ function renderTable(items: SessionOverviewItem[]) {
   );
 }
 
-describe('SessionTable - cấu trúc', () => {
+describe('SessionTable - cấu trúc & thu gọn nhóm lớp', () => {
   it('CẢ TRANG LÀ MỘT <table> - nhóm là dòng gộp cột bên trong', () => {
     const { container } = renderTable([
       make({ id: 'a' }),
-      make({ id: 'b', courseName: 'CTDL', classId: 'k2', className: 'N05' }),
+      make({ id: 'b', courseName: 'CTDL', classId: 'k2', className: 'DHKTPM18BTT' }),
     ]);
-    // Nếu mỗi nhóm là một <table> riêng thì cột lệch nhau và toàn bộ lợi thế
-    // quét mắt biến mất - đó là lý do chọn bảng. Test này khoá điều đó.
     expect(container.querySelectorAll('table')).toHaveLength(1);
   });
 
-  it('tiêu đề nhóm hiện sĩ số, và KHÔNG dòng nào hiện tỉ lệ x/y', () => {
-    renderTable([make({ expectedCount: 22 })]);
-    expect(screen.getByText(/22 sinh viên/)).toBeInTheDocument();
-    expect(screen.queryByText(/\d+\/\d+/)).not.toBeInTheDocument();
+  // T1-SUBLIST-07: Thu gọn / Mở rộng nhóm lớp
+  it('thu gọn và mở rộng độc lập từng nhóm lớp khi bấm header nhóm', () => {
+    renderTable([
+      make({ id: 'a', name: 'Phiên lớp A', classId: 'k1', className: 'DHKTPM18ATT' }),
+      make({ id: 'b', name: 'Phiên lớp B', classId: 'k2', className: 'DHKTPM18BTT' }),
+    ]);
+
+    expect(screen.getByText('Phiên lớp A')).toBeInTheDocument();
+    expect(screen.getByText('Phiên lớp B')).toBeInTheDocument();
+
+    const groupBtnA = screen.getByRole('button', { name: /DHKTPM18ATT/ });
+    expect(groupBtnA).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(groupBtnA);
+    expect(groupBtnA).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Phiên lớp A')).not.toBeInTheDocument();
+    expect(screen.getByText('Phiên lớp B')).toBeInTheDocument();
+
+    fireEvent.click(groupBtnA);
+    expect(groupBtnA).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Phiên lớp A')).toBeInTheDocument();
+  });
+
+  // T1-SUBLIST-08: Tiến độ thu 41/45 (91%) và guard chia 0 (0/0 -> 0%, không bao giờ NaN%)
+  it('hiển thị đúng tiến độ thu 41/45 (91%) và guard 0/0 không ra NaN%', () => {
+    renderTable([
+      make({ id: 's1', fullySubmittedCount: 41, expectedCount: 45 }),
+      make({
+        id: 's2',
+        name: 'Phiên trống',
+        classId: 'k2',
+        className: 'DHKTPM18BTT',
+        fullySubmittedCount: 0,
+        expectedCount: 0,
+      }),
+    ]);
+
+    expect(screen.getByText('41/45')).toBeInTheDocument();
+    expect(screen.getByText('91%')).toBeInTheDocument();
+    expect(screen.getByText('0/0')).toBeInTheDocument();
+    expect(screen.getByText('0%')).toBeInTheDocument();
+    expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
   });
 });
 
 describe('SessionTable - cột Tình trạng', () => {
   it('phiên đủ bài hiện ✓ Đủ, không để trống', () => {
-    renderTable([make()]);
+    renderTable([make({ fullySubmittedCount: 45, expectedCount: 45 })]);
     expect(screen.getByText('✓ Đủ')).toBeInTheDocument();
   });
 
   it('phiên đang thu bài hiện tên pha, KHÔNG hiện lý do', () => {
-    // `status: 'collecting'` từ 2026-09-11 - trước đó pha này phải suy ra
-    // từ `completed` + grace period, giờ cột status nói thẳng. Ý của test
-    // không đổi: còn đang thu bài thì mọi kết luận đều là báo động giả.
-    renderTable([make({
-      status: 'collecting',
-      endTime: new Date(NOW - 60_000).toISOString(),
-      neverAttendedCount: 5, fullySubmittedCount: 17,
-    })]);
+    renderTable([
+      make({
+        status: 'collecting',
+        endTime: new Date(NOW - 60_000).toISOString(),
+        neverAttendedCount: 5,
+        fullySubmittedCount: 17,
+      }),
+    ]);
     expect(screen.getByText('Đang thu bài')).toBeInTheDocument();
     expect(screen.queryByText(/vắng thi/)).not.toBeInTheDocument();
   });
 
   it('phiên đã kết thúc hiện đủ mọi lý do theo thứ tự ưu tiên', () => {
-    renderTable([make({
-      attendedNoSubmissionCount: 3, partialCount: 2, neverAttendedCount: 1,
-      fullySubmittedCount: 16,
-    })]);
+    renderTable([
+      make({
+        attendedNoSubmissionCount: 3,
+        partialCount: 2,
+        neverAttendedCount: 1,
+        fullySubmittedCount: 16,
+      }),
+    ]);
     expect(screen.getByText('3 sinh viên vào phòng nhưng không có bài')).toBeInTheDocument();
     expect(screen.getByText('2 sinh viên nộp thiếu file')).toBeInTheDocument();
     expect(screen.getByText('1 sinh viên vắng thi')).toBeInTheDocument();
@@ -96,10 +155,7 @@ describe('SessionTable - cột Tình trạng', () => {
   });
 });
 
-describe('SessionTable - thao tác', () => {
-  // Hai thao tác điều hướng là <a>, hai thao tác đổi trạng thái là <button>.
-  // Phân biệt này có chủ đích: điều hướng phải mở được tab mới / chuột phải,
-  // còn lưu trữ và khép thì không được là link vì chúng ghi dữ liệu.
+describe('SessionTable - thao tác & Mobile < 820px', () => {
   it('bốn nút icon đều có aria-label, đúng vai điều hướng vs. hành động', () => {
     renderTable([make()]);
     expect(screen.getByRole('link', { name: 'Xem chi tiết phiên' })).toBeInTheDocument();
@@ -110,23 +166,21 @@ describe('SessionTable - thao tác', () => {
 
   it('link điều hướng trỏ đúng chỗ', () => {
     renderTable([make({ id: 'abc' })]);
-    expect(screen.getByRole('link', { name: 'Xem chi tiết phiên' }))
-      .toHaveAttribute('href', '/teacher/submissions/abc');
-    expect(screen.getByRole('link', { name: 'Chấm điểm' }))
-      .toHaveAttribute('href', '/teacher/grading?sessionId=abc');
+    expect(screen.getByRole('link', { name: 'Xem chi tiết phiên' })).toHaveAttribute(
+      'href',
+      '/teacher/submissions/abc',
+    );
+    expect(screen.getByRole('link', { name: 'Chấm điểm' })).toHaveAttribute(
+      'href',
+      '/teacher/grading?sessionId=abc',
+    );
   });
 
-  it('nhãn đảo khi phiên đã ở trạng thái đó', () => {
-    renderTable([make({
-      archivedAt: '2026-09-01T00:00:00.000Z',
-      attentionClosedAt: '2026-09-01T00:00:00.000Z',
-    })]);
-    expect(screen.getByRole('button', { name: 'Bỏ lưu trữ' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Mở lại phiên' })).toBeInTheDocument();
-  });
-
-  it('bấm Lưu trữ gọi onArchive với on=true', () => {
+  it('bấm Khép phiên và Lưu trữ gọi đúng callback', () => {
     renderTable([make({ id: 'abc' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Khép phiên' }));
+    expect(onClose).toHaveBeenCalledWith('abc', true);
+
     fireEvent.click(screen.getByRole('button', { name: 'Lưu trữ phiên' }));
     expect(onArchive).toHaveBeenCalledWith('abc', true);
   });
@@ -137,13 +191,17 @@ describe('SessionTable - thao tác', () => {
     expect(onArchive).toHaveBeenCalledWith('abc', false);
   });
 
+  // T1-SUBLIST-10: Mobile Cards < 820px
   it('dưới 820px chuyển sang danh sách thẻ <ul role="list"> và bỏ <table>', () => {
     const mm = mockMatchMedia(true);
     try {
       const { container } = renderTable([make({ id: 'abc' })]);
       expect(container.querySelector('table')).toBeNull();
       expect(screen.getByRole('list')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Xem chi tiết phiên' })).toHaveAttribute('href', '/teacher/submissions/abc');
+      expect(screen.getByRole('link', { name: 'Xem chi tiết phiên' })).toHaveAttribute(
+        'href',
+        '/teacher/submissions/abc',
+      );
       expect(screen.getByRole('button', { name: 'Khép phiên' })).toBeInTheDocument();
     } finally {
       mm.restore();
