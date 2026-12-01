@@ -236,7 +236,7 @@ export default function ExamSessionsListPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Quản lý kỳ thi"
+        title="Phiên thi"
         description="Các phiên thi bạn đã tạo, mã để sinh viên tham gia và trạng thái theo thời gian thực."
         actions={
           <div className="flex shrink-0 items-center gap-2.5">

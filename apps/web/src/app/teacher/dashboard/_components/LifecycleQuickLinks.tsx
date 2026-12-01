@@ -30,7 +30,7 @@ const LIFECYCLE_STEPS: LifecycleStep[] = [
   },
   {
     step: 'B2',
-    title: 'Quản lý kỳ thi',
+    title: 'Phiên thi',
     description: 'Tạo phiên thi, gắn Rubric và theo dõi phòng máy trực tiếp.',
     href: '/teacher/exam-sessions',
     icon: CalendarClock,
@@ -38,7 +38,7 @@ const LIFECYCLE_STEPS: LifecycleStep[] = [
   },
   {
     step: 'B3',
-    title: 'Quản lý bài thu',
+    title: 'Bài thu',
     description: 'Kiểm tra tiến độ nộp bài, xử lý bài thiếu và lỗi file nén.',
     href: '/teacher/submissions',
     icon: Inbox,

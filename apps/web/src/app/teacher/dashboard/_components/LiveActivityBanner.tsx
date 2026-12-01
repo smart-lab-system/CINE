@@ -114,7 +114,7 @@ export function LiveActivityBanner({ liveSessions }: LiveActivityBannerProps) {
             className="shrink-0 self-start sm:self-center"
           >
             <Link href="/teacher/exam-sessions">
-              Quản lý kỳ thi
+              Phiên thi
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </Button>

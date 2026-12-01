@@ -298,7 +298,7 @@ export function SessionInfoStep({
           <Button asChild variant="outline">
             <Link href="/teacher/submissions">
               <ClipboardList className="h-4 w-4" aria-hidden="true" />
-              Quản lý bài thu
+              Bài thu
             </Link>
           </Button>
           <Button asChild variant="outline">
