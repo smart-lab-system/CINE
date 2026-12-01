@@ -18,6 +18,7 @@ import { AnchorService } from './anchor.service';
 import { GRADING_ANCHORS_ENABLED } from './grading.types';
 import { usesAiGrading } from './ai-grading-courses';
 import { pipelineFor } from './pipeline';
+import type { GradingPipeline } from './grading-model.types';
 import { isQsOnInvestigator, qsOnInvestigatorMessage, type BlockedCell } from './qs-investigator-guard';
 import { ensureDefaultProblem, resolveProblemConfig } from './problem/resolve-problem-config';
 
@@ -523,13 +524,41 @@ export class GradingRunService {
     const stuck = await this.results
       .createQueryBuilder('g')
       .innerJoin('submission', 's', 's.id = g.submission_id')
-      .select(['g.id AS id', 'g.submission_id AS submission_id', 'g.rubric_id_version AS rubric_id'])
+      .innerJoin('rubric', 'r', 'r.id = g.rubric_id_version')
+      .select([
+        'g.id AS id',
+        'g.submission_id AS submission_id',
+        'g.rubric_id_version AS rubric_id',
+        'g.pipeline AS pipeline',
+        'r.kind AS rubric_kind',
+        'r.name AS rubric_name',
+      ])
       .where('s.exam_session_id = :sessionId', { sessionId: session.id })
       .andWhere('g.status = :status', { status: 'ai_grading' })
-      .getRawMany<{ id: string; submission_id: string; rubric_id: string }>();
+      .getRawMany<{
+        id: string;
+        submission_id: string;
+        rubric_id: string;
+        pipeline: GradingPipeline;
+        rubric_kind: 'qa' | 'qs';
+        rubric_name: string;
+      }>();
 
     if (stuck.length === 0) {
       return { stuck: 0, requeued: 0 };
+    }
+
+    // D10: dòng đã tồn tại từ trước chốt chặn (hoặc dữ liệu dựng tay) mà đi đường điều tra với rubric theo câu hỏi thì
+    // xếp lại sẽ chấm sai thang. Một dòng bị chặn thì KHÔNG xếp lại dòng nào: không xếp lại một nửa.
+    const blocked = new Map<string, BlockedCell>();
+    for (const row of stuck) {
+      if (!isQsOnInvestigator({ pipeline: row.pipeline, rubricKind: row.rubric_kind })) continue;
+      const cell = blocked.get(row.rubric_id) ?? { problemLabel: 'Bài treo', rubricName: row.rubric_name, submissions: 0 };
+      cell.submissions += 1;
+      blocked.set(row.rubric_id, cell);
+    }
+    if (blocked.size > 0) {
+      throw new BadRequestException(qsOnInvestigatorMessage([...blocked.values()]));
     }
 
     // Chỉ xếp lại những bài KHÔNG còn job sống. Một bài đang được worker
