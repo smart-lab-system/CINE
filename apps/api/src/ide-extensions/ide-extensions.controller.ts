@@ -168,7 +168,8 @@ export class IdeExtensionsController {
 
   /**
    * Demo JPlag: luôn chạy 2 profile (text + language) rồi trả comparison parse sẵn.
-   * multipart: language, archive? (zip), files? (webkitdirectory).
+   * multipart: archive? (zip), files? (webkitdirectory). Ngôn ngữ auto-detect từ đuôi file.
+   * Body `language` (nếu gửi) bị bỏ qua - giữ để tương thích client cũ.
    */
   @Post('versions/:versionId/jplag-demo')
   @Roles('admin', 'teacher')
@@ -186,22 +187,19 @@ export class IdeExtensionsController {
   )
   jplagDemo(
     @Param('versionId', ParseUUIDPipe) versionId: string,
-    @Body('language') language: string,
+    @Body('language') _language: string | undefined,
     @UploadedFiles()
     uploaded?: {
       archive?: Express.Multer.File[];
       files?: Express.Multer.File[];
     },
   ) {
-    if (!language?.trim()) {
-      throw new BadRequestException('Thiếu language (javascript|typescript|cpp|python3|java).');
-    }
     const archive = uploaded?.archive?.[0] ?? null;
     const files = uploaded?.files ?? [];
     if (!archive && files.length === 0) {
       throw new BadRequestException('Cần upload ZIP (archive) hoặc chọn thư mục (files).');
     }
-    return this.jplagDemoService.runDemo(versionId, language.trim(), {
+    return this.jplagDemoService.runDemo(versionId, {
       archive: archive
         ? {
             originalname: archive.originalname,
@@ -308,9 +306,10 @@ export class IdeExtensionsController {
   getJplagComparison(
     @Param('runId', ParseUUIDPipe) runId: string,
     @Query('profile') profile?: string,
+    @Query('lang') lang?: string,
   ) {
     const p = profile === 'language' ? 'language' : 'text';
-    return this.jplagExamService.getRunComparison(runId, p);
+    return this.jplagExamService.getRunComparison(runId, p, lang);
   }
 
   @Post('jplag/sessions/:examSessionId/runs/:runId/retry-vs-model')

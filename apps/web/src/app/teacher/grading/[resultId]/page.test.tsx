@@ -403,7 +403,7 @@ describe('GradingDetailPage', () => {
     };
     await page();
 
-    expect(await screen.findByText('Lỗi chẩn đoán được')).toBeInTheDocument();
+    expect(await screen.findByText('Lỗi hệ thống tìm thấy')).toBeInTheDocument();
     // Không có bàn chấm theo tiêu chí của đường one_shot.
     expect(screen.queryByRole('button', { name: /Lưu duyệt/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Thang chấm & giải trình')).not.toBeInTheDocument();

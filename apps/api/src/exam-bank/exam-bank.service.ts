@@ -67,6 +67,17 @@ function normalizeDescription(raw: string | undefined | null): string | null {
   return t.length > 0 ? t : null;
 }
 
+/** Tên file .docx tải về = tiêu đề đề; bỏ ký tự cấm trên Windows/macOS. */
+export function courseExamDownloadFilename(title: string): string {
+  const base =
+    title
+      .replace(/[\\/:*?"<>|\u0000-\u001F\u007F]+/g, '_')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 180) || 'de-thi';
+  return base.toLowerCase().endsWith('.docx') ? base : `${base}.docx`;
+}
+
 export interface TeachingCourseView {
   id: string;
   code: string;
@@ -299,11 +310,7 @@ export class ExamBankService {
         title: q.title,
       })),
     });
-    const safeType = detail.examType.toLowerCase();
-    const filename = `de-thi-${safeType}-${detail.courseCode}.docx`.replace(
-      /[^\w.\-]+/g,
-      '_',
-    );
+    const filename = courseExamDownloadFilename(detail.title);
     return { buffer, filename };
   }
 

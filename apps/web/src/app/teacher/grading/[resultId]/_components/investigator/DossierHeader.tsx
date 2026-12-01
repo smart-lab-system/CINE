@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/status-pill';
 import { useOpenSubmission } from '@/hooks/useAudit';
+import { canOfferPlaygroundFromResult } from '@/lib/playground-offer';
 import { PlaygroundFromSubmissionButton } from '../../../_components/PlaygroundFromSubmissionButton';
 
 export function DossierHeader({
@@ -17,6 +18,8 @@ export function DossierHeader({
   status,
   ungradableReason,
   onOpenManualScore,
+  deliverableType,
+  deliverableLanguage,
 }: {
   sessionId: string;
   sessionName: string;
@@ -29,6 +32,8 @@ export function DossierHeader({
   resultId: string;
   /** Bấm "Chấm tay bài này" - hộp thoại thật do `InvestigatorDossier` giữ, để cả trang chỉ có MỘT hộp. Bỏ trống khi trang đã có DecisionBlock hoặc UngradableView. */
   onOpenManualScore?: () => void;
+  deliverableType?: string | null;
+  deliverableLanguage?: string | null;
 }) {
   const openSubmission = useOpenSubmission(resultId);
   return (
@@ -57,7 +62,9 @@ export function DossierHeader({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <PlaygroundFromSubmissionButton resultId={resultId} sessionId={sessionId} />
+          {canOfferPlaygroundFromResult({ deliverableType, deliverableLanguage }) && (
+            <PlaygroundFromSubmissionButton resultId={resultId} sessionId={sessionId} />
+          )}
           <div className="flex flex-col items-end gap-1">
             <Button variant="outline" loading={openSubmission.isPending} onClick={() => openSubmission.mutate()}>
               Mở bài nộp

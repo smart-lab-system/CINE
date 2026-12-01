@@ -146,7 +146,7 @@ function SectionEditDialog({
     ) {
       items.unshift({
         value: section.nominalClassId,
-        label: section.nominalClassName.split(' - ')[0] ?? section.nominalClassName,
+        label: section.nominalClassName.split(' — ')[0] ?? section.nominalClassName,
         keywords: section.nominalClassName,
       });
     }
@@ -278,7 +278,7 @@ function SectionEditDialog({
               />
             ) : (
               <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-small">
-                {section.nominalClassName?.split(' - ')[0] ?? '-'}
+                {section.nominalClassName?.split(' — ')[0] ?? '-'}
               </p>
             )}
           </div>

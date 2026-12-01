@@ -45,6 +45,24 @@ vi.mock('@/hooks/useRules', () => ({
   useSetWaiver: () => h.setWaiver,
   useRevokeWaiver: () => h.revokeWaiver,
 }));
+vi.mock('@/hooks/useTeaching', () => ({
+  useTeachingClasses: () => ({
+    data: [
+      {
+        id: 'k1',
+        name: 'CTDL001',
+        courseId: 'course-ctdl',
+        courseName: 'Cấu trúc dữ liệu',
+        semesterId: null,
+        semesterName: null,
+        nominalClassId: null,
+        nominalClassName: null,
+        studentCount: 30,
+      },
+    ],
+    isLoading: false,
+  }),
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const GK = overview({
@@ -156,11 +174,11 @@ describe('Bảng lỗi - các trạng thái của trang', () => {
     expect(screen.getByText(/Không tải được Bảng lỗi - Máy chủ không trả lời/)).toBeInTheDocument();
   });
 
-  it('chưa có rubric nào: màn hình lần đầu; "Tạo rubric đầu tiên" mở hộp thoại; nút "Thêm lỗi" khoá', () => {
+  it('chưa có rubric nào: màn hình lần đầu; "Tạo rubric đầu tiên" mở hộp thoại', () => {
     h.overview.data = [];
     render(<RulesPage />);
     expect(screen.getByRole('heading', { name: 'Bắt đầu với một rubric' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Thêm lỗi' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Thêm lỗi' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Tạo rubric đầu tiên' }));
     expect(screen.getByRole('heading', { name: 'Tạo rubric mới' })).toBeInTheDocument();
   });
@@ -263,9 +281,12 @@ describe('Bảng lỗi - nhiều rubric và học kỳ (T-RBE-UI-10)', () => {
     fireEvent.change(screen.getByLabelText('Lọc theo học kỳ'), { target: { value: 'HK1 2026-2027' } });
     expect(screen.getByText(/Học kỳ: HK1 2026-2027/)).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: /Rubric mới/ })[0]);
-    fireEvent.click(screen.getByRole('button', { name: /^Tạo trống/ }));
+    fireEvent.change(screen.getByLabelText('Bắt đầu từ'), { target: { value: 'blank' } });
     fireEvent.change(screen.getByLabelText('Tên rubric'), { target: { value: 'Rubric mới tạo' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Chọn môn học' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Cấu trúc dữ liệu' }));
     fireEvent.change(screen.getByLabelText('Tiêu chí 1'), { target: { value: 'Tính đúng' } });
+    fireEvent.change(screen.getAllByLabelText('Điểm tối đa')[0], { target: { value: '10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Tạo rubric' }));
     expect(replace).toHaveBeenCalledWith(rulesHref('Rubric mới tạo'), { scroll: false });
     expect(screen.queryByText(/Học kỳ: HK1 2026-2027/)).not.toBeInTheDocument();

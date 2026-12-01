@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { usesAiGrading } from '../grading/ai-grading-courses';
 import type { MatchedStudent, SessionOverviewItem } from './submission-overview.types';
 
 /** Hàng thô từ Postgres: mọi COUNT/SUM về đây dưới dạng string. */
@@ -8,6 +9,7 @@ interface OverviewRawRow {
   name: string;
   code: string;
   course_name: string;
+  course_code: string | null;
   class_id: string;
   class_name: string | null;
   room_name: string;
@@ -228,6 +230,7 @@ export class SubmissionOverviewService {
              -- sắp không còn tồn tại, và một bảng điểm không được đổi nghĩa
              -- vì ai đó đổi tên phòng sáu tháng sau.
              s.course_name,
+             c.code AS course_code,
              s.room_name,
              s.semester_name,
              s.class_id,  cl.name AS class_name,
@@ -244,6 +247,7 @@ export class SubmissionOverviewService {
              m.matched_students
       FROM ${schema}.exam_session s
       JOIN      ${schema}.class  cl ON cl.id = s.class_id
+      LEFT JOIN ${schema}.course c  ON c.id = cl.course_id
       -- LEFT, không phải JOIN: phiên chưa gắn rubric PHẢI còn trong kết quả.
       -- Đổi thành JOIN thường là âm thầm giấu mất bài thi thật (§5.3).
       LEFT JOIN ${schema}.exam_problem dp ON dp.exam_session_id = s.id AND dp.ordinal = 1
@@ -260,39 +264,44 @@ export class SubmissionOverviewService {
       [teacherId, toLikePattern(student)],
     );
 
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      code: row.code,
-      courseName: row.course_name,
-      classId: row.class_id,
-      className: row.class_name,
-      roomName: row.room_name,
-      examType: row.exam_type as SessionOverviewItem['examType'],
-      startTime: new Date(row.start_time).toISOString(),
-      endTime: new Date(row.end_time).toISOString(),
-      status: row.status as SessionOverviewItem['status'],
-      rubricId: row.rubric_id,
-      // Number(): node-postgres trả integer dạng string ở một số kiểu, theo
-      // đúng quy ước đã áp dụng cho mọi con số khác trong file này.
-      rubricVersion: row.rubric_version === null ? null : Number(row.rubric_version),
-      requiredDeliverableCount: toCount(row.required_count),
-      expectedCount: toCount(row.expected_count),
-      rosterKnown: toCount(row.roster_size) > 0,
-      fullySubmittedCount: toCount(row.fully_submitted),
-      partialCount: toCount(row.partial),
-      attendedNoSubmissionCount: toCount(row.attended_no_submission),
-      neverAttendedCount: toCount(row.never_attended),
-      satElsewhereCount: toCount(row.sat_elsewhere),
-      matchedStudents: row.matched_students ?? null,
-      invalidFileCount: toCount(row.invalid_file_count),
-      archiveIssueCount: toCount(row.archive_issue_count),
-      semesterName: row.semester_name,
-      archivedAt: row.archived_at ? new Date(row.archived_at).toISOString() : null,
-      attentionClosedAt: row.attention_closed_at
-        ? new Date(row.attention_closed_at).toISOString()
-        : null,
-    }));
+    return rows.map((row) => {
+      const courseCode = row.course_code ?? null;
+      return {
+        id: row.id,
+        name: row.name,
+        code: row.code,
+        courseName: row.course_name,
+        courseCode,
+        usesAiGrading: usesAiGrading(courseCode),
+        classId: row.class_id,
+        className: row.class_name,
+        roomName: row.room_name,
+        examType: row.exam_type as SessionOverviewItem['examType'],
+        startTime: new Date(row.start_time).toISOString(),
+        endTime: new Date(row.end_time).toISOString(),
+        status: row.status as SessionOverviewItem['status'],
+        rubricId: row.rubric_id,
+        // Number(): node-postgres trả integer dạng string ở một số kiểu, theo
+        // đúng quy ước đã áp dụng cho mọi con số khác trong file này.
+        rubricVersion: row.rubric_version === null ? null : Number(row.rubric_version),
+        requiredDeliverableCount: toCount(row.required_count),
+        expectedCount: toCount(row.expected_count),
+        rosterKnown: toCount(row.roster_size) > 0,
+        fullySubmittedCount: toCount(row.fully_submitted),
+        partialCount: toCount(row.partial),
+        attendedNoSubmissionCount: toCount(row.attended_no_submission),
+        neverAttendedCount: toCount(row.never_attended),
+        satElsewhereCount: toCount(row.sat_elsewhere),
+        matchedStudents: row.matched_students ?? null,
+        invalidFileCount: toCount(row.invalid_file_count),
+        archiveIssueCount: toCount(row.archive_issue_count),
+        semesterName: row.semester_name,
+        archivedAt: row.archived_at ? new Date(row.archived_at).toISOString() : null,
+        attentionClosedAt: row.attention_closed_at
+          ? new Date(row.attention_closed_at).toISOString()
+          : null,
+      };
+    });
   }
 }
 

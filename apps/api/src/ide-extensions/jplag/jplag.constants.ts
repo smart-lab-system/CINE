@@ -14,7 +14,8 @@ export type JplagDemoLanguage = (typeof JPLAG_DEMO_LANGUAGES)[number];
 /**
  * Internal staging/CLI profile.
  * - `text`: no SWC, `-l text` + `-p`
- * - `swc`: JS/TS SWC transform + real `-l`; other langs = native parser (no transform)
+ * - `swc`: real `-l`; JS/TS SWC transform only when compare sources include `.jsx`/`.tsx`;
+ *   plain `.js`/`.ts` (and other langs) = native parser, no transform
  */
 export const JPLAG_DEMO_PROFILES = ['swc', 'text'] as const;
 
@@ -34,6 +35,51 @@ export const JPLAG_DEMO_EXT_BY_LANGUAGE: Record<JplagDemoLanguage, string[]> = {
   python3: ['.py'],
   java: ['.java'],
 };
+
+/**
+ * Languages auto-detected from compare source extensions (exam + demo).
+ * C/C++ share `cpp`. Python is out of scope for auto-detect.
+ */
+export const JPLAG_AUTO_DETECT_LANGUAGES = [
+  'java',
+  'cpp',
+  'javascript',
+  'typescript',
+] as const satisfies readonly JplagDemoLanguage[];
+
+export type JplagAutoDetectLanguage = (typeof JPLAG_AUTO_DETECT_LANGUAGES)[number];
+
+/** Flat allowlist of extensions for auto-detect extraction. */
+export function jplagAutoDetectAllowedExts(): string[] {
+  const out: string[] = [];
+  for (const lang of JPLAG_AUTO_DETECT_LANGUAGES) {
+    out.push(...JPLAG_DEMO_EXT_BY_LANGUAGE[lang]);
+  }
+  return out;
+}
+
+/** Map a relative path to an auto-detect language, or null if unsupported. */
+export function jplagLanguageFromPath(filePath: string): JplagAutoDetectLanguage | null {
+  const lower = filePath.replace(/\\/g, '/').toLowerCase();
+  for (const lang of JPLAG_AUTO_DETECT_LANGUAGES) {
+    if (JPLAG_DEMO_EXT_BY_LANGUAGE[lang].some((ext) => lower.endsWith(ext))) {
+      return lang;
+    }
+  }
+  return null;
+}
+
+/** Stable unique languages present in paths (order follows JPLAG_AUTO_DETECT_LANGUAGES). */
+export function detectJplagLanguagesFromPaths(
+  paths: Iterable<string>,
+): JplagAutoDetectLanguage[] {
+  const found = new Set<JplagAutoDetectLanguage>();
+  for (const p of paths) {
+    const lang = jplagLanguageFromPath(p);
+    if (lang) found.add(lang);
+  }
+  return JPLAG_AUTO_DETECT_LANGUAGES.filter((l) => found.has(l));
+}
 
 export function isJsTsLanguage(language: JplagDemoLanguage): boolean {
   return language === 'javascript' || language === 'typescript';
@@ -80,6 +126,27 @@ export function jplagCliSuffixes(
     java: 'java',
   };
   return map[language];
+}
+
+/** Combined `-p` for text profile across multiple detected languages. */
+export function jplagCliSuffixesForLanguages(
+  languages: readonly JplagDemoLanguage[],
+  profile: JplagDemoProfile,
+): string | null {
+  if (profile !== 'text' || languages.length === 0) return null;
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const lang of languages) {
+    const raw = jplagCliSuffixes(lang, 'text');
+    if (!raw) continue;
+    for (const part of raw.split(',')) {
+      const p = part.trim();
+      if (!p || seen.has(p)) continue;
+      seen.add(p);
+      parts.push(p);
+    }
+  }
+  return parts.length > 0 ? parts.join(',') : null;
 }
 
 export const JPLAG_DEMO_MAX_ARCHIVE_BYTES = 20 * 1024 * 1024;

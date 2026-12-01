@@ -28,9 +28,11 @@ export default function NewExamBankPage() {
 function NewExamBankInner() {
   const router = useRouter();
   const search = useSearchParams();
-  const courseId = search.get("courseId");
   const courses = useExamBankCourses();
   const mutations = useExamBankMutations();
+  const [selectedCourseId, setSelectedCourseId] = useState(
+    () => search.get("courseId") ?? "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [formKey, setFormKey] = useState(0);
@@ -43,44 +45,59 @@ function NewExamBankInner() {
     questions: [{ statement: "", points: "10", rubricId: null }],
   });
 
-  const course = useMemo(
-    () => (courses.data ?? []).find((c) => c.id === courseId) ?? null,
-    [courses.data, courseId],
+  const courseList = courses.data ?? [];
+
+  const courseOptions = useMemo(
+    () =>
+      courseList
+        .map((c) => ({
+          value: c.id,
+          label: `${c.code} - ${c.name}`,
+          keywords: `${c.code} ${c.name}`,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label, "vi")),
+    [courseList],
   );
 
-  if (!courseId) {
-    return (
-      <div className="flex flex-col gap-4">
-        <PageHeader title="Tạo đề nháp" description="Thiếu môn học." />
-        <Button asChild variant="outline">
-          <Link href="/teacher/exam-bank">Quay lại kho đề</Link>
-        </Button>
-      </div>
-    );
-  }
+  const course = useMemo(
+    () => courseList.find((c) => c.id === selectedCourseId) ?? null,
+    [courseList, selectedCourseId],
+  );
 
   if (courses.isLoading) return <Skeleton className="h-64 w-full" />;
 
-  if (!course) {
+  if (courses.isError) {
     return (
       <Alert variant="destructive">
-        <AlertDescription>
-          Không tìm thấy môn hoặc bạn không được phân công dạy môn này.
-        </AlertDescription>
+        <AlertDescription>Không tải được danh sách môn.</AlertDescription>
       </Alert>
+    );
+  }
+
+  if (courseList.length === 0) {
+    return (
+      <div className="flex flex-col gap-4">
+        <PageHeader
+          title="Tạo đề"
+          description="Bạn cần được phân công dạy ít nhất một môn để tạo đề."
+        />
+        <Button asChild variant="outline">
+          <Link href="/teacher/exam-bank">Quay lại ngân hàng đề</Link>
+        </Button>
+      </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
-        title="Tạo đề nháp"
-        description="Lưu đề vào kho môn - chưa gắn phiên thi. Có thể tải Word theo mẫu FORMAT-DE-THI rồi kiểm tra trước khi lưu."
+        title="Tạo đề"
+        description="Chọn môn học rồi soạn đề. Có thể tải Word theo mẫu FORMAT-DE-THI rồi kiểm tra trước khi lưu."
         actions={
           <div className="flex flex-wrap gap-2">
             <ExamBankUploadDocxButton
-              courseId={courseId}
-              disabled={mutations.create.isPending}
+              courseId={selectedCourseId}
+              disabled={!course || mutations.create.isPending}
               onError={(msg) => {
                 setWarnings([]);
                 setError(msg);
@@ -110,6 +127,14 @@ function NewExamBankInner() {
         }
       />
 
+      {selectedCourseId && !course ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            Không tìm thấy môn hoặc bạn không được phân công dạy môn này.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       {warnings.length > 0 ? (
         <Alert>
           <AlertDescription>
@@ -124,13 +149,25 @@ function NewExamBankInner() {
 
       <ExamBankForm
         key={formKey}
-        courseName={course.name}
-        courseLabel={`${course.code} - ${course.name}`}
-        submitLabel="Lưu nháp"
+        courseName={course?.name ?? ""}
+        courseLabel={
+          course ? `${course.code} - ${course.name}` : "Chưa chọn môn"
+        }
+        courseId={selectedCourseId}
+        courseOptions={courseOptions}
+        onCourseChange={(id) => {
+          setSelectedCourseId(id);
+          setError(null);
+        }}
+        submitLabel="Lưu đề"
         busy={mutations.create.isPending}
         error={error}
         initial={initial}
         onSubmit={(values) => {
+          if (!course) {
+            setError("Vui lòng chọn môn học.");
+            return;
+          }
           const parsed = parseQuestions(values.questions);
           if (typeof parsed === "string") {
             setError(parsed);
@@ -152,7 +189,7 @@ function NewExamBankInner() {
           setError(null);
           mutations.create.mutate(
             {
-              courseId,
+              courseId: course.id,
               examType: values.examType,
               language: values.language,
               totalPoints: total,

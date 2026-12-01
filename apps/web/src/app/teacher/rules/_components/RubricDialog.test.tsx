@@ -208,13 +208,51 @@ describe('RubricDialog - tạo rubric mới', () => {
     it('hỏi tên, môn học, tổng điểm mặc định 10; bắt đầu với một tiêu chí trống; không có lựa chọn "bắt đầu từ"', () => {
       render(<RubricDialog {...create()} />);
       expect(screen.getByRole('heading', { name: 'Tạo rubric mới' })).toBeInTheDocument();
-      expect(screen.queryByRole('group', { name: 'Bắt đầu từ' })).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Bắt đầu từ')).not.toBeInTheDocument();
       expect(screen.getByLabelText('Tên rubric')).toHaveValue('');
       expect(screen.getByRole('combobox', { name: 'Chọn môn học' })).toBeInTheDocument();
       expect(screen.getByLabelText('Tổng điểm')).toHaveValue('10');
       expect(screen.getByLabelText('Tiêu chí 1')).toHaveValue('');
       expect(caps()[0]).toBeInTheDocument();
       expect(saveButton()).toBeDisabled();
+    });
+
+    it('có 3 loại: tiêu chí chung, theo câu hỏi nhiều cách giải, theo tiêu chí chấm', () => {
+      render(<RubricDialog {...create()} />);
+      const kinds = screen.getByRole('group', { name: 'Loại rubric' });
+      expect(within(kinds).getByRole('button', { name: /^Theo tiêu chí chung/ })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      expect(
+        within(kinds).getByRole('button', { name: /^Theo câu hỏi \(nhiều cách giải\)/ }),
+      ).toBeInTheDocument();
+      expect(
+        within(kinds).getByRole('button', { name: /^Theo tiêu chí chấm/ }),
+      ).toBeInTheDocument();
+    });
+
+    it('chọn theo tiêu chí chấm: form QS không hiện cách giải; bước hiện là tiêu chí', () => {
+      render(<RubricDialog {...create()} />);
+      fireEvent.click(screen.getByRole('button', { name: /^Theo tiêu chí chấm/ }));
+      expect(
+        screen.getByRole('heading', { name: 'Tạo rubric theo tiêu chí chấm' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Thêm cách giải/ })).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Tên cách giải/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Cách giải$/)).not.toBeInTheDocument();
+      expect(screen.getByText('Các tiêu chí chấm')).toBeInTheDocument();
+      expect(screen.getByLabelText('Tiêu chí 1')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Thêm tiêu chí/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Thêm bước/ })).not.toBeInTheDocument();
+    });
+
+    it('chọn theo câu hỏi (nhiều cách giải): vẫn có nút Thêm cách giải', () => {
+      render(<RubricDialog {...create()} />);
+      fireEvent.click(
+        screen.getByRole('button', { name: /^Theo câu hỏi \(nhiều cách giải\)/ }),
+      );
+      expect(screen.getByRole('button', { name: /Thêm cách giải/ })).toBeInTheDocument();
     });
 
     it('ô môn học gõ để lọc và chọn', () => {
@@ -261,7 +299,7 @@ describe('RubricDialog - tạo rubric mới', () => {
   describe('đã có rubric khác: sao chép (D3)', () => {
     it('mặc định là "Một rubric đã có"; ô nguồn KHÔNG chọn sẵn; chưa chọn thì nút tạo khoá và nói vì sao', () => {
       render(<RubricDialog {...create({ overviews: [source] })} />);
-      expect(screen.getByRole('button', { name: /^Một rubric đã có/ })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByLabelText('Bắt đầu từ')).toHaveValue('copy');
       expect(screen.getByLabelText('Sao chép từ')).toHaveValue('');
       expect(screen.getByRole('option', { name: 'Nguồn - 5 lỗi' })).toBeInTheDocument();
       expect(screen.getByText(/Chọn rubric ở trên để xem các tiêu chí sẽ được sao chép/)).toBeInTheDocument();
@@ -337,7 +375,7 @@ describe('RubricDialog - tạo rubric mới', () => {
 
     it('chọn "Tạo trống": bỏ ô nguồn, bảng tiêu chí trống, hiện chọn môn học', () => {
       render(<RubricDialog {...create({ overviews: [source] })} />);
-      fireEvent.click(screen.getByRole('button', { name: /^Tạo trống/ }));
+      fireEvent.change(screen.getByLabelText('Bắt đầu từ'), { target: { value: 'blank' } });
       expect(screen.queryByLabelText('Sao chép từ')).not.toBeInTheDocument();
       expect(screen.getByLabelText('Tiêu chí 1')).toHaveValue('');
       expect(screen.getByRole('combobox', { name: 'Chọn môn học' })).toBeInTheDocument();

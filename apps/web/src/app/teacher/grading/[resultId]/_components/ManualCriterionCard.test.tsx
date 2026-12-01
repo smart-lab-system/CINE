@@ -53,4 +53,21 @@ describe('ManualCriterionCard', () => {
     expect(screen.getByText('Chiến lược chịu lỗi')).toBeInTheDocument();
     expect(screen.getByText(/Tối đa 10 điểm/)).toBeInTheDocument();
   });
+
+  it('ô điểm tự nhập chấp nhận số trong khoảng [0, max]', () => {
+    const onChange = vi.fn();
+    card({ maxPoints: 4, onChange });
+
+    const input = screen.getByLabelText(/Điểm tiêu chí 1/);
+    fireEvent.change(input, { target: { value: '2.5' } });
+    fireEvent.blur(input);
+
+    expect(onChange).toHaveBeenCalledWith({ points: 2.5, verdict: 'partially_met' });
+  });
+
+  it('badgeLabel tùy chỉnh thay câu AI mặc định', () => {
+    card({ badgeLabel: 'Nhập điểm theo rubric' });
+    expect(screen.getByText('Nhập điểm theo rubric')).toBeInTheDocument();
+    expect(screen.queryByText(/AI chưa chấm tiêu chí này/i)).not.toBeInTheDocument();
+  });
 });

@@ -15,6 +15,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { AutoTextarea } from "@/components/ui/auto-textarea";
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from "@/components/ui/searchable-select";
 import { useRubrics } from "@/hooks/useGrading";
 import {
   buildCourseExamTitle,
@@ -71,6 +75,10 @@ interface Props {
   allowDelete?: boolean;
   busy?: boolean;
   error?: string | null;
+  /** Khi có: hiện select chọn môn (trang tạo đề). */
+  courseOptions?: SearchableSelectOption[];
+  courseId?: string;
+  onCourseChange?: (courseId: string) => void;
   onSubmit: (values: ExamBankFormValues) => void;
   onDelete?: () => void;
 }
@@ -83,6 +91,9 @@ export function ExamBankForm({
   allowDelete,
   busy,
   error,
+  courseOptions,
+  courseId,
+  onCourseChange,
   onSubmit,
   onDelete,
 }: Props) {
@@ -182,7 +193,9 @@ export function ExamBankForm({
     onSubmit({ examType, language, status, totalPoints, description, questions });
   }
 
-  const blockSave = mismatch || hasNonPositive;
+  const needsCourse = Boolean(courseOptions && onCourseChange);
+  const missingCourse = needsCourse && !courseId;
+  const blockSave = mismatch || hasNonPositive || missingCourse;
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
@@ -212,7 +225,23 @@ export function ExamBankForm({
           <CardTitle className="text-base">Thông tin đề</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <p className="text-sm text-muted-foreground">Môn: {courseLabel}</p>
+          {courseOptions && onCourseChange ? (
+            <div className="grid gap-2">
+              <Label>Môn học</Label>
+              <SearchableSelect
+                value={courseId ?? ""}
+                onValueChange={onCourseChange}
+                options={courseOptions}
+                placeholder="Chọn môn học"
+                searchPlaceholder="Gõ mã hoặc tên môn…"
+                emptyText="Không có môn phù hợp."
+                ariaLabel="Chọn môn học"
+                disabled={busy}
+              />
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Môn: {courseLabel}</p>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-2">
               <Label>Loại đề</Label>

@@ -301,25 +301,34 @@ export interface JplagRunView {
   } | null;
 }
 
+export interface JplagDemoLanguageBreakdownEntry {
+  similarity: number;
+  weight: number;
+  cliLanguage: string;
+}
+
 export interface JplagDemoResult {
   language: JplagDemoLanguage;
   runs: JplagRunView[];
+  languageBreakdown: {
+    weightedSimilarity: number;
+    primaryLanguage: string;
+    byLanguage: Record<string, JplagDemoLanguageBreakdownEntry>;
+  } | null;
   reportExpiresIn: number | null;
   message: string;
 }
 
-/** Demo JPlag - always runs text + language; multipart ZIP/folder + language. */
+/** Demo JPlag - text + language; languages auto-detected from uploaded paths. */
 export async function postVersionJplagDemo(
   versionId: string,
   opts: {
-    language: JplagDemoLanguage;
     archive?: File | null;
     files?: File[];
   },
 ): Promise<JplagDemoResult> {
   const token = await getAccessToken();
   const body = new FormData();
-  body.append('language', opts.language);
   if (opts.archive) body.append('archive', opts.archive);
   for (const file of opts.files ?? []) {
     const rel =
@@ -388,6 +397,20 @@ export function removeItem(id: string) {
 export type IdeExtensionJplagRunKind = 'vs_model' | 'vs_student';
 export type IdeExtensionJplagRunStatus = 'pending' | 'running' | 'completed' | 'failed';
 
+export interface JplagLanguageBreakdownEntry {
+  similarity: number;
+  weight: number;
+  cliLanguage: string;
+  reportKey: string;
+  comparisonKey: string;
+}
+
+export interface JplagLanguageBreakdown {
+  weightedSimilarity: number;
+  primaryLanguage: string;
+  byLanguage: Record<string, JplagLanguageBreakdownEntry>;
+}
+
 export interface IdeExtensionJplagRun {
   id: string;
   examSessionId: string;
@@ -404,6 +427,7 @@ export interface IdeExtensionJplagRun {
   submissionId: string | null;
   similarityText: number | null;
   similarityLanguage: number | null;
+  languageBreakdown: JplagLanguageBreakdown | null;
   error: string | null;
   createdAt: string;
   updatedAt: string;
@@ -421,6 +445,7 @@ export interface IdeExtensionJplagComparisonPayload {
     matches: JplagParsedMatch[];
   } | null;
   reportUrl: string | null;
+  selectedLanguage: string | null;
 }
 
 export function listSessionJplagRuns(examSessionId: string) {
@@ -432,9 +457,12 @@ export function listSessionJplagRuns(examSessionId: string) {
 export function getJplagRunComparison(
   runId: string,
   profile: JplagDemoRunProfile = 'text',
+  lang?: string | null,
 ) {
+  const q = new URLSearchParams({ profile });
+  if (lang?.trim()) q.set('lang', lang.trim());
   return ideFetch<IdeExtensionJplagComparisonPayload>(
-    `/ide-extensions/jplag/runs/${runId}/comparison?profile=${profile}`,
+    `/ide-extensions/jplag/runs/${runId}/comparison?${q.toString()}`,
   );
 }
 

@@ -78,6 +78,9 @@ async function bootstrap() {
   app.enableCors({
     origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000',
     credentials: true,
+    // Cho web đọc tên file tải về (exam-bank export.docx, …). Không expose thì
+    // fetch() chỉ thấy null và client fallback thành de-thi-<uuid>.
+    exposedHeaders: ['Content-Disposition'],
   });
 
   const port = process.env.PORT ?? 4000;

@@ -98,6 +98,8 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
       status={status}
       ungradableReason={ungradableReason}
       onOpenManualScore={showManualScore ? () => setOpenManual(true) : undefined}
+      deliverableType={result.deliverableType ?? 'code_project'}
+      deliverableLanguage={result.deliverableLanguage ?? null}
     />
   );
   const dialog = (currentScore: number | null, status: string) => (

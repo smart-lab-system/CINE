@@ -29,6 +29,8 @@ function makeSession(overrides: Partial<SessionOverviewItem> = {}): SessionOverv
     name: 'Thực hành Lập trình C',
     code: 'LTC-01',
     courseName: 'Lập trình C',
+    courseCode: null,
+    usesAiGrading: true,
     classId: 'cls-1',
     className: 'DHKHMT19A',
     roomName: 'H3.01',

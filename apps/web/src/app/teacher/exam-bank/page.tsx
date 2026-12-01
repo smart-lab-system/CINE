@@ -104,7 +104,10 @@ export default function ExamBankPage() {
     [rows, debouncedSearch, courseId, examType, academicYearId, semesterId],
   );
 
-  const createCourseId = courseId ?? courseList[0]?.id ?? null;
+  const createHref = courseId
+    ? `/teacher/exam-bank/new?courseId=${courseId}`
+    : '/teacher/exam-bank/new';
+  const canCreate = courseList.length > 0;
 
   const hasActiveFilters =
     search.trim() !== '' ||
@@ -130,14 +133,14 @@ export default function ExamBankPage() {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
-        title="Kho đề"
+        title="Ngân hàng đề"
         description="Đề thi thuộc môn học - dùng chung giữa các giảng viên được phân công dạy môn đó. Đề chưa gắn phiên thi có thể xóa."
         actions={
-          createCourseId ? (
+          canCreate ? (
             <Button asChild>
-              <Link href={`/teacher/exam-bank/new?courseId=${createCourseId}`}>
+              <Link href={createHref}>
                 <Plus className="mr-2 h-4 w-4" />
-                Tạo đề nháp
+                Tạo đề
               </Link>
             </Button>
           ) : null
@@ -155,8 +158,8 @@ export default function ExamBankPage() {
       ) : courseList.length === 0 ? (
         <EmptyState
           icon={BookMarked}
-          title="Chưa có môn để mở kho đề"
-          description="Kho đề theo môn học. Bạn cần được quản trị viên phân công một lớp thuộc môn học này để tạo đề."
+          title="Chưa có môn để mở ngân hàng đề"
+          description="Ngân hàng đề theo môn học. Bạn cần được quản trị viên phân công một lớp thuộc môn học này để tạo đề."
         />
       ) : (
         <>
@@ -250,13 +253,11 @@ export default function ExamBankPage() {
             <EmptyState
               icon={BookMarked}
               title="Chưa có đề trong kho"
-              description="Tạo đề nháp với một hoặc nhiều câu. Có thể đánh dấu sẵn sàng khi nội dung ổn định."
+              description="Tạo đề với một hoặc nhiều câu. Có thể đánh dấu sẵn sàng khi nội dung ổn định."
               action={
-                createCourseId ? (
+                canCreate ? (
                   <Button asChild>
-                    <Link href={`/teacher/exam-bank/new?courseId=${createCourseId}`}>
-                      Tạo đề nháp
-                    </Link>
+                    <Link href={createHref}>Tạo đề</Link>
                   </Button>
                 ) : undefined
               }
@@ -322,6 +323,7 @@ export default function ExamBankPage() {
                           <TableCell className="text-right">
                             <ExamBankRowActions
                               examId={exam.id}
+                              examTitle={exam.title}
                               onPreview={() => setPreviewExamId(exam.id)}
                             />
                           </TableCell>

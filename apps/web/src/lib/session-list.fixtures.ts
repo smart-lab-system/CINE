@@ -11,6 +11,8 @@ export function session(over: Partial<SessionOverviewItem> = {}): SessionOvervie
     name: 'Kiểm tra giữa kỳ',
     code: 'GK-01',
     courseName: 'CTDL&GT',
+    courseCode: '4220001611',
+    usesAiGrading: true,
     classId: 'c1',
     className: 'DHKTPM18ATT',
     roomName: 'Phòng máy A1',

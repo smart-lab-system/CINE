@@ -21,6 +21,7 @@ import {
   CreatePlaygroundRunDto,
   ExecutePlaygroundRunDto,
 } from './dto/create-playground-run.dto';
+import { PLAYGROUND_MAX_BYTES } from './playground.constants';
 import { PlaygroundService } from './playground.service';
 
 @ApiTags('playground')
@@ -108,7 +109,7 @@ export class PlaygroundController {
   @UseInterceptors(
     FilesInterceptor('files', 200, {
       storage: memoryStorage(),
-      limits: { fileSize: 8 * 1024 * 1024 },
+      limits: { fileSize: PLAYGROUND_MAX_BYTES },
     }),
   )
   createUpload(

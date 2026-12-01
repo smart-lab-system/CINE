@@ -5,13 +5,15 @@ export interface SessionOverviewItem {
   id: string;
   name: string;
   code: string;
-  /**
-   * HẰNG SỐ ở mọi phiên - hệ thống phục vụ đúng một môn. ĐỪNG đưa trường
-   * này vào khoá gộp nhóm hay vào một bộ lọc: nó không tách được gì, và
-   * `detectRoomFailure` từng chết âm thầm vì đúng lỗi đó (nó đòi ">=2 môn
-   * khác nhau" nên không bao giờ kêu). Muốn phân biệt thì dùng `classId`.
-   */
+  /** Tên môn chụp lúc tạo phiên. Phân biệt môn bằng `courseCode` / `classId`. */
   courseName: string;
+  /** Mã môn catalog; null nếu lớp legacy chưa gắn. */
+  courseCode: string | null;
+  /**
+   * `true` = luồng AI (CTDLGT hoặc lớp chưa gắn mã).
+   * `false` = chấm tay theo rubric.
+   */
+  usesAiGrading: boolean;
   classId: string;
   className: string | null;
   roomName: string;

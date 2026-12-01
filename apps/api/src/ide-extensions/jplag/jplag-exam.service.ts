@@ -11,9 +11,7 @@ import { Queue } from 'bullmq';
 import JSZip from 'jszip';
 import { In, Repository } from 'typeorm';
 import type { DeclaredLanguage } from '../../exam-session/declared-language';
-import { RequiredDeliverableEntity } from '../../exam-session/entities/required-deliverable.entity';
 import { GradingReferenceService } from '../../grading/grading-reference.service';
-import { sourceFilesOf } from '../../grading/pipeline/source-files';
 import { StorageService } from '../../storage/storage.service';
 import { IDE_EXTENSION_KEY_PREFIX } from '../../storage/storage.types';
 import { detectArchiveFormat } from '../../submission/archive-check/archive-reader';
@@ -22,23 +20,29 @@ import { IdeExtensionEntity } from '../entities/ide-extension.entity';
 import {
   IdeExtensionJplagRunEntity,
   type IdeExtensionJplagRunTrigger,
+  type JplagLanguageBreakdown,
+  type JplagLanguageBreakdownEntry,
 } from '../entities/ide-extension-jplag-run.entity';
 import { IdeExtensionVersionEntity } from '../entities/ide-extension-version.entity';
 import { IdeExtensionsService } from '../ide-extensions.service';
 import {
-  JPLAG_DEMO_EXT_BY_LANGUAGE,
+  jplagAutoDetectAllowedExts,
+  jplagLanguageFromPath,
   type JplagDemoLanguage,
   isJplagDemoLanguage,
 } from './jplag.constants';
 import {
   IDE_EXTENSION_JPLAG_JOB_OPTIONS,
   IDE_EXTENSION_JPLAG_QUEUE,
+  JPLAG_ERROR_NO_NORMALIZED_SNIPPET_MESSAGE,
   type JplagExamVsModelJob,
   type JplagExamVsStudentJob,
 } from './jplag-exam.constants';
 import {
   type JplagCompareFile,
+  type JplagDualComparisonResult,
   JplagRunnerService,
+  jplagErrorMessage,
   sanitizeRelativePath,
 } from './jplag-runner.service';
 
@@ -65,8 +69,6 @@ export class JplagExamService {
     private readonly extensions: Repository<IdeExtensionEntity>,
     @InjectRepository(IdeExtensionVersionEntity)
     private readonly versions: Repository<IdeExtensionVersionEntity>,
-    @InjectRepository(RequiredDeliverableEntity)
-    private readonly deliverables: Repository<RequiredDeliverableEntity>,
     @InjectRepository(SubmissionEntity)
     private readonly submissions: Repository<SubmissionEntity>,
   ) {}
@@ -163,7 +165,6 @@ export class JplagExamService {
       }
     }
 
-    const language = await this.resolveJplagLanguage(opts.examSessionId);
     const run = await this.runs.save(
       this.runs.create({
         examSessionId: opts.examSessionId,
@@ -174,7 +175,8 @@ export class JplagExamService {
         kind: 'vs_model',
         status: 'pending',
         trigger: opts.trigger,
-        language,
+        // Filled after compare auto-detect (winning language).
+        language: null,
       }),
     );
 
@@ -220,11 +222,6 @@ export class JplagExamService {
       }
     }
 
-    const language = await this.resolveJplagLanguage(
-      opts.examSessionId,
-      opts.requiredDeliverableId,
-    );
-
     const run = await this.runs.save(
       this.runs.create({
         examSessionId: opts.examSessionId,
@@ -235,7 +232,8 @@ export class JplagExamService {
         kind: 'vs_student',
         status: 'pending',
         trigger: opts.trigger,
-        language,
+        // Filled after compare auto-detect (winning language).
+        language: null,
         studentMssv: opts.studentMssv,
         requiredDeliverableId: opts.requiredDeliverableId,
         submissionId: opts.submissionId,
@@ -334,10 +332,9 @@ export class JplagExamService {
         return;
       }
 
-      const language = await this.resolveRunLanguage(run);
       const normalized = await this.ideExtensions.getNormalizedSources(run.versionId);
       if (normalized.mode === 'none' || normalized.items.length === 0) {
-        throw new BadRequestException('Extension không có snippet đã chuẩn hóa.');
+        throw new BadRequestException(JPLAG_ERROR_NO_NORMALIZED_SNIPPET_MESSAGE);
       }
 
       const answer = await this.gradingReference.getAnswerCompareObject(run.examSessionId);
@@ -352,23 +349,21 @@ export class JplagExamService {
       const compareFiles = await loadCompareFilesFromBytes(
         answer.bytes,
         answer.filename,
-        language,
       );
       if (compareFiles.length === 0) {
         throw new BadRequestException(
-          'Đáp án mẫu không có file mã nguồn phù hợp ngôn ngữ.',
+          'Đáp án mẫu không có file mã nguồn java / c·c++ / js / ts.',
         );
       }
 
       const dual = await this.jplagRunner.runDualComparison({
-        language,
         extensionItems: normalized.items,
         compareFiles,
       });
-      await this.persistDualResult(run, dual.runs);
+      await this.persistDualResult(run, dual);
     } catch (error) {
       run.status = 'failed';
-      run.error = (error instanceof Error ? error.message : String(error)).slice(0, 2000);
+      run.error = jplagErrorMessage(error).slice(0, 2000);
       await this.runs.save(run);
       this.logger.warn(`vs_model run ${runId} failed: ${run.error}`);
     }
@@ -423,13 +418,9 @@ export class JplagExamService {
       if (!run.submissionId) {
         throw new BadRequestException('Thiếu submissionId.');
       }
-      const language = await this.resolveRunLanguage(
-        run,
-        run.requiredDeliverableId,
-      );
       const normalized = await this.ideExtensions.getNormalizedSources(run.versionId);
       if (normalized.mode === 'none' || normalized.items.length === 0) {
-        throw new BadRequestException('Extension không có snippet đã chuẩn hóa.');
+        throw new BadRequestException(JPLAG_ERROR_NO_NORMALIZED_SNIPPET_MESSAGE);
       }
 
       const submission = await this.submissions.findOne({ where: { id: run.submissionId } });
@@ -440,21 +431,21 @@ export class JplagExamService {
       const compareFiles = await loadCompareFilesFromBytes(
         bytes,
         submission.storageKey.split('/').pop() ?? 'submission.zip',
-        language,
       );
       if (compareFiles.length === 0) {
-        throw new BadRequestException('Bài nộp không có file mã nguồn phù hợp ngôn ngữ.');
+        throw new BadRequestException(
+          'Bài nộp không có file mã nguồn java / c·c++ / js / ts.',
+        );
       }
 
       const dual = await this.jplagRunner.runDualComparison({
-        language,
         extensionItems: normalized.items,
         compareFiles,
       });
-      await this.persistDualResult(run, dual.runs);
+      await this.persistDualResult(run, dual);
     } catch (error) {
       run.status = 'failed';
-      run.error = (error instanceof Error ? error.message : String(error)).slice(0, 2000);
+      run.error = jplagErrorMessage(error).slice(0, 2000);
       await this.runs.save(run);
       this.logger.warn(`vs_student run ${runId} failed: ${run.error}`);
     }
@@ -476,6 +467,7 @@ export class JplagExamService {
   async getRunComparison(
     runId: string,
     profile: 'text' | 'language',
+    lang?: string | null,
   ): Promise<{
     run: IdeExtensionJplagRunEntity;
     profile: 'text' | 'language';
@@ -488,10 +480,26 @@ export class JplagExamService {
       matches: unknown[];
     } | null;
     reportUrl: string | null;
+    selectedLanguage: string | null;
   }> {
     const run = await this.getRun(runId);
-    const key = profile === 'text' ? run.comparisonTextKey : run.comparisonLanguageKey;
-    const reportKey = profile === 'text' ? run.reportTextKey : run.reportLanguageKey;
+    let key = profile === 'text' ? run.comparisonTextKey : run.comparisonLanguageKey;
+    let reportKey = profile === 'text' ? run.reportTextKey : run.reportLanguageKey;
+    let selectedLanguage: string | null =
+      profile === 'language' ? (run.languageBreakdown?.primaryLanguage ?? run.language) : null;
+
+    if (profile === 'language' && lang?.trim()) {
+      const entry = run.languageBreakdown?.byLanguage[lang.trim()];
+      if (!entry) {
+        throw new BadRequestException(
+          `Chưa có comparison language cho ngôn ngữ ${lang.trim()}.`,
+        );
+      }
+      key = entry.comparisonKey;
+      reportKey = entry.reportKey;
+      selectedLanguage = lang.trim();
+    }
+
     if (!key) {
       throw new BadRequestException(`Chưa có comparison cho profile ${profile}.`);
     }
@@ -507,8 +515,9 @@ export class JplagExamService {
     };
     let reportUrl: string | null = null;
     if (reportKey) {
+      const suffix = selectedLanguage ? `${profile}-${selectedLanguage}` : profile;
       const { downloadUrl } = await this.storage.generateDownloadUrl(reportKey, {
-        filename: `jplag-${run.kind}-${profile}.jplag`,
+        filename: `jplag-${run.kind}-${suffix}.jplag`,
       });
       reportUrl = downloadUrl;
     }
@@ -521,7 +530,7 @@ export class JplagExamService {
     return {
       run,
       profile,
-      cliLanguage: stored.cliLanguage ?? run.language ?? profile,
+      cliLanguage: stored.cliLanguage ?? selectedLanguage ?? run.language ?? profile,
       similarity,
       firstSubmission: stored.firstSubmission ?? null,
       secondSubmission: stored.secondSubmission ?? null,
@@ -530,6 +539,7 @@ export class JplagExamService {
           ? { files: stored.files ?? [], matches: stored.matches ?? [] }
           : null,
       reportUrl,
+      selectedLanguage,
     };
   }
 
@@ -551,10 +561,11 @@ export class JplagExamService {
 
   private async persistDualResult(
     run: IdeExtensionJplagRunEntity,
-    dualRuns: Awaited<ReturnType<JplagRunnerService['runDualComparison']>>['runs'],
+    dual: JplagDualComparisonResult,
   ): Promise<void> {
+    const dualRuns = dual.runs;
     const text = dualRuns.find((r) => r.profile === 'text');
-    const language = dualRuns.find((r) => r.profile === 'language');
+    const languageHeadline = dualRuns.find((r) => r.profile === 'language');
     const prefix = [
       IDE_EXTENSION_KEY_PREFIX,
       run.extensionPk ?? 'unknown',
@@ -562,6 +573,8 @@ export class JplagExamService {
       'jplag-exam',
       run.id,
     ].join('/');
+
+    run.language = dual.language;
 
     if (text) {
       run.similarityText = text.similarity;
@@ -584,34 +597,90 @@ export class JplagExamService {
         'application/json',
       );
     }
-    if (language) {
-      run.similarityLanguage = language.similarity;
-      run.reportLanguageKey = `${prefix}/language.jplag`;
-      run.comparisonLanguageKey = `${prefix}/language-comparison.json`;
+
+    const byLanguage: Record<string, JplagLanguageBreakdownEntry> = {};
+    for (const langRun of dual.languageRuns) {
+      const langKey = langRun.cliLanguage || 'unknown';
+      const reportKey = `${prefix}/language-${langKey}.jplag`;
+      const comparisonKey = `${prefix}/language-${langKey}-comparison.json`;
+      await this.storage.putObject(reportKey, langRun.reportBuffer, 'application/octet-stream');
       await this.storage.putObject(
-        run.reportLanguageKey,
-        language.reportBuffer,
-        'application/octet-stream',
-      );
-      await this.storage.putObject(
-        run.comparisonLanguageKey,
+        comparisonKey,
         Buffer.from(
           JSON.stringify({
-            ...(language.comparison ?? { files: [], matches: [] }),
-            firstSubmission: language.firstSubmission,
-            secondSubmission: language.secondSubmission,
-            similarity: language.similarity,
-            cliLanguage: language.cliLanguage,
+            ...(langRun.comparison ?? { files: [], matches: [] }),
+            firstSubmission: langRun.firstSubmission,
+            secondSubmission: langRun.secondSubmission,
+            similarity: langRun.similarity,
+            cliLanguage: langRun.cliLanguage,
             profile: 'language',
           }),
           'utf8',
         ),
         'application/json',
       );
+      byLanguage[langKey] = {
+        similarity: langRun.similarity,
+        weight: langRun.compareFileCount,
+        cliLanguage: langRun.cliLanguage,
+        reportKey,
+        comparisonKey,
+      };
     }
 
-    run.status = 'completed';
-    run.error = null;
+    if (dual.languageRuns.length > 0 && dual.weightedSimilarity != null) {
+      const primaryEntry = byLanguage[dual.language];
+      const breakdown: JplagLanguageBreakdown = {
+        weightedSimilarity: dual.weightedSimilarity,
+        primaryLanguage: dual.language,
+        byLanguage,
+      };
+      run.languageBreakdown = breakdown;
+      run.similarityLanguage = dual.weightedSimilarity;
+      if (primaryEntry) {
+        run.reportLanguageKey = primaryEntry.reportKey;
+        run.comparisonLanguageKey = primaryEntry.comparisonKey;
+      } else if (languageHeadline) {
+        // Fallback when primary key missing from map.
+        run.reportLanguageKey = `${prefix}/language.jplag`;
+        run.comparisonLanguageKey = `${prefix}/language-comparison.json`;
+        await this.storage.putObject(
+          run.reportLanguageKey,
+          languageHeadline.reportBuffer,
+          'application/octet-stream',
+        );
+        await this.storage.putObject(
+          run.comparisonLanguageKey,
+          Buffer.from(
+            JSON.stringify({
+              ...(languageHeadline.comparison ?? { files: [], matches: [] }),
+              firstSubmission: languageHeadline.firstSubmission,
+              secondSubmission: languageHeadline.secondSubmission,
+              similarity: languageHeadline.similarity,
+              cliLanguage: languageHeadline.cliLanguage,
+              profile: 'language',
+            }),
+            'utf8',
+          ),
+          'application/json',
+        );
+      }
+    } else {
+      run.languageBreakdown = null;
+    }
+
+    const hasUsableSimilarity =
+      run.similarityText != null || run.similarityLanguage != null;
+    run.status = hasUsableSimilarity ? 'completed' : 'failed';
+    run.error =
+      dual.profileErrors.length > 0
+        ? dual.profileErrors
+            .map((e) => `${e.profile}: ${e.message}`)
+            .join(' | ')
+            .slice(0, 2000)
+        : hasUsableSimilarity
+          ? null
+          : 'Không có profile JPlag nào cho điểm tương đồng.';
     await this.runs.save(run);
   }
 
@@ -626,68 +695,6 @@ export class JplagExamService {
     });
     if (!ver) return null;
     return { extensionPk: ext.id, versionId: ver.id };
-  }
-
-  /**
-   * Lúc chạy job: nếu run còn thiếu language (gắn đề kho sau khi enqueue, hoặc
-   * enqueue lúc chưa có language), resolve lại từ đề / deliverable rồi ghi run.
-   */
-  private async resolveRunLanguage(
-    run: IdeExtensionJplagRunEntity,
-    requiredDeliverableId?: string | null,
-  ): Promise<JplagDemoLanguage> {
-    const fresh = await this.resolveJplagLanguage(
-      run.examSessionId,
-      requiredDeliverableId ?? run.requiredDeliverableId,
-    );
-    const chosen = fresh ?? run.language;
-    if (fresh && fresh !== run.language) {
-      run.language = fresh;
-      await this.runs.save(run);
-    }
-    return requireJplagLanguage(chosen);
-  }
-
-  /**
-   * JPlag language: ưu tiên đề (`exam_problem`), thiếu thì fallback gói nộp
-   * `code_project`. Không đổi đường chấm / sandbox.
-   */
-  private async resolveJplagLanguage(
-    examSessionId: string,
-    requiredDeliverableId?: string | null,
-  ): Promise<string | null> {
-    const problems: Array<{
-      ordinal: number;
-      language: string | null;
-      required_deliverable_id: string | null;
-    }> = await this.runs.manager.query(
-      `
-      SELECT ordinal, language, required_deliverable_id
-        FROM examcollect.exam_problem
-       WHERE exam_session_id = $1
-       ORDER BY ordinal ASC
-      `,
-      [examSessionId],
-    );
-
-    const deliverableRows = await this.deliverables.find({
-      where: { examSessionId },
-      order: { createdAt: 'ASC' },
-    });
-
-    return pickJplagLanguage({
-      problems: problems.map((p) => ({
-        ordinal: p.ordinal,
-        language: p.language,
-        requiredDeliverableId: p.required_deliverable_id,
-      })),
-      deliverables: deliverableRows.map((d) => ({
-        id: d.id,
-        deliverableType: d.deliverableType,
-        language: d.language,
-      })),
-      requiredDeliverableId: requiredDeliverableId ?? null,
-    });
   }
 
   private async findBlockedExtensionsForStudent(
@@ -716,36 +723,24 @@ export class JplagExamService {
 }
 
 /**
- * Bytes bài nộp / đáp án mẫu → file so JPlag. Nhận .zip (lọc đuôi theo ngôn ngữ)
- * hoặc một file nguồn đơn. Zip hợp lệ nhưng không có mã phù hợp → lỗi, không
- * nhét cả archive nhị phân vào một file giả.
+ * Bytes bài nộp / đáp án mẫu → file so JPlag.
+ * Auto-detect allowlist: java / c·c++ / js / ts (không theo ngôn ngữ đề).
+ * Nhận .zip hoặc một file nguồn đơn. Zip hợp lệ nhưng không có mã phù hợp → lỗi.
  */
 export async function loadCompareFilesFromBytes(
   bytes: Buffer,
   filename: string,
-  language: JplagDemoLanguage,
 ): Promise<JplagCompareFile[]> {
-  if (language === 'cpp' || language === 'python3') {
-    const extracted = await sourceFilesOf(
-      bytes,
-      filename,
-      language === 'python3' ? 'python' : 'cpp',
-    );
-    if (extracted.kind !== 'ok') {
-      throw new BadRequestException(extracted.reason);
-    }
-    return extracted.files;
-  }
-
-  // JS/TS/Java: unzip allowed suffixes (or treat as single text file).
   const format = detectArchiveFormat(bytes);
   if (format === 'rar') {
     throw new BadRequestException(
       'Gói RAR chưa hỗ trợ cho JPlag - hãy dùng .zip hoặc file mã nguồn.',
     );
   }
+
+  const allowed = jplagAutoDetectAllowedExts();
+
   if (format === 'zip') {
-    const allowed = JPLAG_DEMO_EXT_BY_LANGUAGE[language];
     const zip = await JSZip.loadAsync(bytes);
     const out: JplagCompareFile[] = [];
     for (const name of Object.keys(zip.files)) {
@@ -759,13 +754,20 @@ export async function loadCompareFilesFromBytes(
     }
     if (out.length === 0) {
       throw new BadRequestException(
-        'Gói nén không có file mã nguồn phù hợp ngôn ngữ.',
+        'Gói nén không có file mã nguồn java / c·c++ / js / ts.',
       );
     }
     return out;
   }
 
-  return [{ path: guessSourcePath(filename, language), content: bytes.toString('utf8') }];
+  const base = filename.split(/[/\\]/).pop() ?? 'source';
+  const rel = sanitizeRelativePath(base) ?? base;
+  if (!jplagLanguageFromPath(rel)) {
+    throw new BadRequestException(
+      'File không có đuôi mã nguồn được hỗ trợ (java, c/c++, js, ts).',
+    );
+  }
+  return [{ path: rel, content: bytes.toString('utf8') }];
 }
 
 export function mapDeclaredToJplag(
@@ -798,8 +800,8 @@ export type JplagLanguageDeliverableHint = {
 };
 
 /**
- * Ưu tiên ngôn ngữ đề (`exam_problem`), thiếu thì fallback gói nộp code_project.
- * Pure - dùng cho unit test và `resolveJplagLanguage`.
+ * Legacy helper: ưu tiên ngôn ngữ đề, thiếu thì fallback code_project.
+ * JPlag exam/demo no longer use this for staging (auto-detect from files).
  */
 export function pickJplagLanguage(input: {
   problems: JplagLanguageProblemHint[];
@@ -856,25 +858,6 @@ function isRetryableVsModelError(error: string | null): boolean {
   return /chờ|catalog|vsix|giải nén|extract|chưa có bản|đáp án mẫu|model_answer/i.test(
     error,
   );
-}
-
-function requireJplagLanguage(lang: string | null): JplagDemoLanguage {
-  const mapped = mapDeclaredToJplag(lang);
-  if (!mapped) {
-    throw new BadRequestException(
-      'Chưa xác định ngôn ngữ JPlag (cần exam_problem.language hoặc required_deliverable.code_project.language).',
-    );
-  }
-  return mapped;
-}
-
-function guessSourcePath(storageKey: string, language: JplagDemoLanguage): string {
-  const base = storageKey.split('/').pop() ?? 'model';
-  if (/\.(cpp|cc|cxx|h|hpp|py|java|js|jsx|ts|tsx)$/i.test(base)) return base;
-  if (language === 'python3') return 'main.py';
-  if (language === 'java') return 'Main.java';
-  if (language === 'javascript' || language === 'typescript') return 'main.js';
-  return 'main.cpp';
 }
 
 /** Stable short id for job keys (unused currently but handy). */

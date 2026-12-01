@@ -95,7 +95,7 @@ export const TEACHER_NAV: NavEntry[] = [
   // Đứng TRƯỚC "Rubric" và "Chấm điểm": soạn đề là việc đầu tiên trong vòng đời
   // một kỳ thi, và thứ tự menu nên đọc ra được vòng đời đó.
   { label: 'Soạn đề', href: '/teacher/exam-authoring', icon: Sparkles },
-  { label: 'Kho đề', href: '/teacher/exam-bank', icon: BookMarked },
+  { label: 'Ngân hàng đề', href: '/teacher/exam-bank', icon: BookMarked },
   // Rubric accordion: QA (tạm dashboard), QS (danh sách), Bảng lỗi.
   {
     label: 'Rubric',

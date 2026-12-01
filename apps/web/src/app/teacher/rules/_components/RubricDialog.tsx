@@ -42,6 +42,28 @@ import { QsRubricForm } from './QsRubricForm';
  *
  * Môn học bắt buộc khi tạo (gửi `courseId`). Tổng điểm chỉ ràng buộc UI.
  */
+export type RubricCreateKind = 'qa' | 'qs-multi' | 'qs-single';
+
+const ALL_CREATE_KINDS: RubricCreateKind[] = ['qa', 'qs-multi', 'qs-single'];
+
+const CREATE_KIND_COPY: Record<
+  RubricCreateKind,
+  { title: string; text: string }
+> = {
+  qa: {
+    title: 'Theo tiêu chí chung',
+    text: 'Dùng chung nhiều câu; trừ điểm theo bảng lỗi.',
+  },
+  'qs-multi': {
+    title: 'Theo câu hỏi (nhiều cách giải)',
+    text: 'Nhiều cách giải; điểm tối đa tính theo cách giải cao nhất.',
+  },
+  'qs-single': {
+    title: 'Theo tiêu chí chấm',
+    text: 'Các tiêu chí chấm cho một câu hỏi; không thêm cách giải.',
+  },
+};
+
 export function RubricDialog({
   open,
   onOpenChange,
@@ -51,6 +73,7 @@ export function RubricDialog({
   overviews,
   rubrics = [],
   defaultKind = 'qa',
+  allowedCreateKinds = ALL_CREATE_KINDS,
   onSaved,
 }: {
   open: boolean;
@@ -64,14 +87,18 @@ export function RubricDialog({
   overviews: RubricOverview[];
   /** Bản đầy đủ (có approaches) để sao chép QS. */
   rubrics?: Rubric[];
-  /** Mặc định loại khi tạo (exam bank → qs). */
-  defaultKind?: 'qa' | 'qs';
+  /** Mặc định loại khi tạo (exam bank / trang QS → qs). */
+  defaultKind?: 'qa' | 'qs' | RubricCreateKind;
+  /** Loại hiện khi tạo - ví dụ trang Rubric theo câu hỏi chỉ QS. */
+  allowedCreateKinds?: RubricCreateKind[];
   onSaved: (saved: Rubric) => void;
 }) {
   const close = () => onOpenChange(false);
+  const kinds =
+    allowedCreateKinds.length > 0 ? allowedCreateKinds : ALL_CREATE_KINDS;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="flex h-[75vh] max-h-[75vh] w-[75vw] max-w-[75vw] flex-col gap-4 overflow-y-auto">
         {rubric ? (
           (rubric.kind ?? 'qa') === 'qs' ? (
             <QsRubricForm
@@ -95,6 +122,7 @@ export function RubricDialog({
             overviews={overviews}
             rubrics={rubrics}
             defaultKind={defaultKind}
+            allowedCreateKinds={kinds}
             onSaved={onSaved}
             onClose={close}
           />
@@ -104,27 +132,42 @@ export function RubricDialog({
   );
 }
 
+function toCreateKind(
+  defaultKind: 'qa' | 'qs' | RubricCreateKind,
+  allowed: RubricCreateKind[],
+): RubricCreateKind {
+  const mapped: RubricCreateKind =
+    defaultKind === 'qs' ? 'qs-multi' : defaultKind;
+  return allowed.includes(mapped) ? mapped : (allowed[0] ?? 'qa');
+}
+
 function CreateBody({
   existingNames,
   overviews,
   rubrics,
   defaultKind,
+  allowedCreateKinds,
   onSaved,
   onClose,
 }: {
   existingNames: string[];
   overviews: RubricOverview[];
   rubrics: Rubric[];
-  defaultKind: 'qa' | 'qs';
+  defaultKind: 'qa' | 'qs' | RubricCreateKind;
+  allowedCreateKinds: RubricCreateKind[];
   onSaved: (saved: Rubric) => void;
   onClose: () => void;
 }) {
-  const [kind, setKind] = useState<'qa' | 'qs'>(defaultKind);
+  const [kind, setKind] = useState<RubricCreateKind>(() =>
+    toCreateKind(defaultKind, allowedCreateKinds),
+  );
+  const qsMode = kind === 'qs-multi' || kind === 'qs-single';
+  const singleApproach = kind === 'qs-single';
   const qaOverviews = overviews; // overview hiện chủ yếu phục vụ QA / bảng lỗi
   const qsSources = rubrics.filter(
     (r) => (r.kind ?? 'qa') === 'qs' && r.isActive && !r.isArchived,
   );
-  const hasAny = kind === 'qs' ? qsSources.length > 0 : qaOverviews.length > 0;
+  const hasAny = qsMode ? qsSources.length > 0 : qaOverviews.length > 0;
   const [mode, setMode] = useState<'copy' | 'blank'>(hasAny ? 'copy' : 'blank');
   const [source, setSource] = useState('');
   const srcOverview =
@@ -132,22 +175,59 @@ function CreateBody({
       ? qaOverviews.find((o) => o.rubricName === source)
       : undefined;
   const srcQs =
-    kind === 'qs' && mode === 'copy' ? qsSources.find((r) => r.id === source) : undefined;
+    qsMode && mode === 'copy' ? qsSources.find((r) => r.id === source) : undefined;
 
-  const option = (id: 'copy' | 'blank', title: string, text: string) => (
-    <button
-      type="button"
-      aria-pressed={mode === id}
-      onClick={() => setMode(id)}
-      className={cn(
-        'flex flex-col gap-1 rounded-lg border p-3 text-left',
-        mode === id ? 'border-primary bg-primary-subtle' : 'border-border hover:bg-surface-2',
-      )}
-    >
-      <b className="text-small font-semibold">{title}</b>
-      <span className="text-caption text-muted-foreground">{text}</span>
-    </button>
-  );
+  const selectKind = (next: RubricCreateKind) => {
+    setKind(next);
+    setSource('');
+    const nextQs = next === 'qs-multi' || next === 'qs-single';
+    setMode((nextQs ? qsSources.length > 0 : qaOverviews.length > 0) ? 'copy' : 'blank');
+  };
+
+  const kindOption = (id: RubricCreateKind) => {
+    const copy = CREATE_KIND_COPY[id];
+    return (
+      <button
+        key={id}
+        type="button"
+        aria-pressed={kind === id}
+        onClick={() => selectKind(id)}
+        className={cn(
+          'flex flex-col gap-1 rounded-lg border p-3 text-left',
+          kind === id ? 'border-primary bg-primary-subtle' : 'border-border hover:bg-surface-2',
+        )}
+      >
+        <b className="text-small font-semibold">{copy.title}</b>
+        <span className="text-caption text-muted-foreground">{copy.text}</span>
+      </button>
+    );
+  };
+
+  const seedApproaches = srcQs
+    ? (() => {
+        const all = approachesFromRubric(srcQs);
+        return singleApproach ? all.slice(0, 1) : all;
+      })()
+    : undefined;
+
+  const kindCols =
+    allowedCreateKinds.length >= 3
+      ? 'sm:grid-cols-3'
+      : allowedCreateKinds.length === 2
+        ? 'sm:grid-cols-2'
+        : 'sm:grid-cols-1';
+
+  const startFromHint = qsMode
+    ? singleApproach
+      ? mode === 'copy'
+        ? 'Sao chép các tiêu chí chấm.'
+        : 'Tự nhập các tiêu chí chấm.'
+      : mode === 'copy'
+        ? 'Sao chép cách giải và các bước chấm.'
+        : 'Tự nhập cách giải và các bước chấm.'
+    : mode === 'copy'
+      ? 'Sao chép tiêu chí, điểm tối đa, lỗi và điểm trừ.'
+      : 'Tự nhập tiêu chí và điểm tối đa; thêm lỗi sau.';
 
   return (
     <>
@@ -155,62 +235,29 @@ function CreateBody({
         <DialogTitle>Tạo rubric mới</DialogTitle>
       </DialogHeader>
 
-      <div role="group" aria-label="Loại rubric" className="grid gap-2.5 sm:grid-cols-2">
-        <button
-          type="button"
-          aria-pressed={kind === 'qa'}
-          onClick={() => {
-            setKind('qa');
-            setSource('');
-            setMode(qaOverviews.length > 0 ? 'copy' : 'blank');
-          }}
-          className={cn(
-            'flex flex-col gap-1 rounded-lg border p-3 text-left',
-            kind === 'qa' ? 'border-primary bg-primary-subtle' : 'border-border hover:bg-surface-2',
-          )}
-        >
-          <b className="text-small font-semibold">Theo tiêu chí chung</b>
-          <span className="text-caption text-muted-foreground">
-            Dùng chung nhiều câu; trừ điểm theo bảng lỗi.
-          </span>
-        </button>
-        <button
-          type="button"
-          aria-pressed={kind === 'qs'}
-          onClick={() => {
-            setKind('qs');
-            setSource('');
-            setMode(qsSources.length > 0 ? 'copy' : 'blank');
-          }}
-          className={cn(
-            'flex flex-col gap-1 rounded-lg border p-3 text-left',
-            kind === 'qs' ? 'border-primary bg-primary-subtle' : 'border-border hover:bg-surface-2',
-          )}
-        >
-          <b className="text-small font-semibold">Theo câu hỏi (nhiều cách giải)</b>
-          <span className="text-caption text-muted-foreground">
-            Nhiều cách giải; điểm tối đa tính theo cách giải cao nhất.
-          </span>
-        </button>
-      </div>
+      {allowedCreateKinds.length > 1 ? (
+        <div role="group" aria-label="Loại rubric" className={cn('grid gap-2.5', kindCols)}>
+          {allowedCreateKinds.map((id) => kindOption(id))}
+        </div>
+      ) : null}
 
       {hasAny && (
-        <div role="group" aria-label="Bắt đầu từ" className="grid gap-2.5 sm:grid-cols-2">
-          {option(
-            'copy',
-            'Một rubric đã có (khuyên dùng)',
-            kind === 'qs'
-              ? 'Sao chép cách giải và các bước chấm.'
-              : 'Sao chép tiêu chí, điểm tối đa, lỗi và điểm trừ.',
-          )}
-          {option(
-            'blank',
-            'Tạo trống',
-            kind === 'qs'
-              ? 'Tự nhập cách giải và các bước chấm.'
-              : 'Tự nhập tiêu chí và điểm tối đa; thêm lỗi sau.',
-          )}
-        </div>
+        <FormField id="rubric-start-from" label="Bắt đầu từ" hint={startFromHint}>
+          <select
+            id="rubric-start-from"
+            aria-label="Bắt đầu từ"
+            value={mode}
+            onChange={(e) => {
+              const next = e.target.value === 'blank' ? 'blank' : 'copy';
+              setMode(next);
+              if (next === 'blank') setSource('');
+            }}
+            className="h-10 w-full rounded-md border border-input bg-surface px-3 text-body"
+          >
+            <option value="copy">Một rubric đã có (khuyên dùng)</option>
+            <option value="blank">Tạo trống</option>
+          </select>
+        </FormField>
       )}
 
       {mode === 'copy' && kind === 'qa' && (
@@ -231,7 +278,7 @@ function CreateBody({
         </FormField>
       )}
 
-      {mode === 'copy' && kind === 'qs' && (
+      {mode === 'copy' && qsMode && (
         <FormField id="rubric-source-qs" label="Sao chép từ">
           <select
             id="rubric-source-qs"
@@ -249,31 +296,34 @@ function CreateBody({
         </FormField>
       )}
 
-      {kind === 'qs' ? (
+      {qsMode ? (
         mode === 'copy' && !srcQs ? (
           <>
             <p className="text-small text-muted-foreground">
-              Chọn rubric theo câu hỏi để sao chép cách giải/bước, hoặc chọn Tạo trống.
+              {singleApproach
+                ? 'Chọn rubric theo câu hỏi để sao chép tiêu chí chấm, hoặc chọn Tạo trống.'
+                : 'Chọn rubric theo câu hỏi để sao chép cách giải/bước, hoặc chọn Tạo trống.'}
             </p>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={onClose}>
                 Huỷ
               </Button>
               <Button type="button" disabled>
-                Tạo rubric theo câu hỏi
+                {singleApproach ? 'Tạo rubric theo tiêu chí chấm' : 'Tạo rubric theo câu hỏi'}
               </Button>
             </DialogFooter>
           </>
         ) : (
           <QsRubricForm
-            key={`qs:${mode}:${source}`}
+            key={`qs:${kind}:${mode}:${source}`}
             existingNames={existingNames}
             onSaved={onSaved}
             onClose={onClose}
             requireCourse
+            singleApproach={singleApproach}
             seedCourseId={srcQs?.courseId ?? undefined}
             seedName={srcQs ? `${srcQs.name} - bản sao` : undefined}
-            seedApproaches={srcQs ? approachesFromRubric(srcQs) : undefined}
+            seedApproaches={seedApproaches}
           />
         )
       ) : mode === 'copy' && !srcOverview ? (

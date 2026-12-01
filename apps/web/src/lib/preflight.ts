@@ -41,6 +41,11 @@ export interface PreflightInput {
    * Vắng mặt thì là màn chuẩn bị (nút bắt đầu).
    */
   mode?: 'prepare' | 'review';
+  /**
+   * `false` = môn chấm tay: không đòi gói test investigator / không nhấn AI
+   * trên đáp án mẫu.
+   */
+  usesAiGrading?: boolean;
 }
 
 export type PreflightStatus = 'ok' | 'warn' | 'block';
@@ -62,9 +67,12 @@ export function preflightOf(input: PreflightInput): {
   const rows: PreflightRow[] = [];
   const review = input.mode === 'review';
   const { rubric, readiness } = input;
+  const aiGrading = input.usesAiGrading !== false;
   const codeDeliverables = input.deliverables.filter((d) => d.deliverableType === 'code_project');
-  const investigators = codeDeliverables.filter((d) => d.pipeline === 'investigator');
-  const readByReading = codeDeliverables.length - investigators.length;
+  const investigators = aiGrading
+    ? codeDeliverables.filter((d) => d.pipeline === 'investigator')
+    : [];
+  const readByReading = aiGrading ? codeDeliverables.length - investigators.length : codeDeliverables.length;
   const undeclared = codeDeliverables.filter((d) => d.language === null).length;
 
   // Rubric - QA: điểm theo tiêu chí; QS: max một cách giải, AI chọn cách giải lúc chấm (UC33).
@@ -126,8 +134,12 @@ export function preflightOf(input: PreflightInput): {
       label: 'Đáp án mẫu',
       status: 'warn',
       text: review
-        ? 'Có mã đáp án để chạy thử. Chưa có tài liệu đáp án để AI đọc.'
-        : 'Có mã đáp án để chạy thử, nhưng AI chấm chưa có tài liệu đáp án để đọc. Thêm ghi chú hoặc tài liệu nếu muốn AI đối chiếu.',
+        ? aiGrading
+          ? 'Có mã đáp án để chạy thử. Chưa có tài liệu đáp án để AI đọc.'
+          : 'Có mã đáp án để chạy thử.'
+        : aiGrading
+          ? 'Có mã đáp án để chạy thử, nhưng AI chấm chưa có tài liệu đáp án để đọc. Thêm ghi chú hoặc tài liệu nếu muốn AI đối chiếu.'
+          : 'Có mã đáp án để chạy thử - không bắt buộc khi chấm tay theo rubric.',
     });
   } else {
     rows.push({
@@ -136,12 +148,21 @@ export function preflightOf(input: PreflightInput): {
       status: 'warn',
       text: review
         ? 'Chưa có đáp án mẫu.'
-        : 'Chưa có - không bắt buộc. Tải mã đáp án (.cpp, .py) để chạy thử, hoặc sinh đáp án mẫu từ đề ở khối "Gói test".',
+        : aiGrading
+          ? 'Chưa có - không bắt buộc. Tải mã đáp án (.cpp, .py) để chạy thử, hoặc sinh đáp án mẫu từ đề ở khối "Gói test".'
+          : 'Chưa có - không bắt buộc khi chấm tay theo rubric.',
     });
   }
 
-  // Gói test - server đòi gói ĐÃ GHIM cho bài code đi đường điều tra
-  if (investigators.length === 0) {
+  // Gói test - server đòi gói ĐÃ GHIM cho bài code đi đường điều tra (chỉ môn AI)
+  if (!aiGrading) {
+    rows.push({
+      key: 'bundle',
+      label: 'Gói test',
+      status: 'ok',
+      text: 'Môn này chấm tay theo rubric - không cần gói test AI.',
+    });
+  } else if (investigators.length === 0) {
     rows.push({ key: 'bundle', label: 'Gói test', status: 'ok', text: 'Phiên không có bài code chạy trong môi trường chạy bài - không cần gói test.' });
   } else if (input.bundle.pinned) {
     rows.push({ key: 'bundle', label: 'Gói test', status: 'ok', text: 'Đã ghim một gói test đã duyệt.' });

@@ -6,6 +6,7 @@ import { DataSource } from 'typeorm';
 import { GradingResultEntity, type GradingResultStatus } from './entities/grading-result.entity';
 import type { UngradableClass } from './grading-model.types';
 import { GRADE_JOB_OPTIONS, GRADING_QUEUE, type GradeSubmissionJob } from './grading.queue';
+import { usesAiGrading } from './ai-grading-courses';
 import { lockTeacherScoring } from './scoring/score-inputs';
 
 /**
@@ -35,6 +36,7 @@ export const REGRADE_MESSAGES = {
   force_not_allowed:
     'Không ép chấm lại bằng AI được ở trạng thái này (đã chốt / đang chấm / chưa có điểm AI).',
   force_published: 'Bài đã chốt điểm - không ép chấm lại bằng AI. Sửa tay nếu cần.',
+  not_ai_course: 'Môn này chấm tay theo rubric - không chấm lại bằng AI.',
 } as const;
 
 export type RegradeRefusal =
@@ -43,7 +45,8 @@ export type RegradeRefusal =
   | { code: 'submission_class'; status: 400; message: string }
   | { code: 'not_ungradable'; status: 400; message: string }
   | { code: 'force_not_allowed'; status: 400; message: string }
-  | { code: 'force_published'; status: 400; message: string };
+  | { code: 'force_published'; status: 400; message: string }
+  | { code: 'not_ai_course'; status: 400; message: string };
 
 /**
  * Bài này có được chấm lại không — và nếu không thì vì sao.
@@ -76,7 +79,11 @@ export function regradeRefusal(row: {
 export function forceRegradeAiRefusal(row: {
   status: GradingResultStatus;
   aiTotalScore: string | null;
+  courseCode?: string | null;
 }): RegradeRefusal | null {
+  if (!usesAiGrading(row.courseCode)) {
+    return { code: 'not_ai_course', status: 400, message: REGRADE_MESSAGES.not_ai_course };
+  }
   if (row.status === 'ai_grading' || row.status === 'ai_graded') {
     return { code: 'in_progress', status: 409, message: REGRADE_MESSAGES.in_progress };
   }
@@ -92,13 +99,17 @@ export function forceRegradeAiRefusal(row: {
   return null;
 }
 
-/** Dòng cần để quyết định và để xếp job — một câu SQL, ba bảng. */
+/** Dòng cần để quyết định và để xếp job — một câu SQL, kèm mã môn. */
 export const REGRADE_ROW_SQL = `
   SELECT g.id, g.status, g.ai_total_score, g.ungradable_class, g.ungradable_reason,
-         g.submission_id, g.rubric_id_version, rd.required_filename, rd.deliverable_type
+         g.submission_id, g.rubric_id_version, rd.required_filename, rd.deliverable_type,
+         c.code AS course_code
     FROM examcollect.grading_result g
     JOIN examcollect.submission s ON s.id = g.submission_id
-    JOIN examcollect.required_deliverable rd ON rd.id = s.required_deliverable_id`;
+    JOIN examcollect.required_deliverable rd ON rd.id = s.required_deliverable_id
+    JOIN examcollect.exam_session es ON es.id = s.exam_session_id
+    JOIN examcollect.class cl ON cl.id = es.class_id
+    LEFT JOIN examcollect.course c ON c.id = cl.course_id`;
 
 interface RegradeRow {
   id: string;
@@ -109,6 +120,7 @@ interface RegradeRow {
   rubricId: string;
   requiredFilename: string;
   deliverableType: GradeSubmissionJob['deliverableType'];
+  courseCode: string | null;
 }
 
 function toRow(raw: Record<string, unknown>): RegradeRow {
@@ -121,6 +133,7 @@ function toRow(raw: Record<string, unknown>): RegradeRow {
     rubricId: raw.rubric_id_version as string,
     requiredFilename: raw.required_filename as string,
     deliverableType: raw.deliverable_type as GradeSubmissionJob['deliverableType'],
+    courseCode: (raw.course_code as string | null) ?? null,
   };
 }
 
@@ -139,6 +152,9 @@ export class RegradeService {
     if (!raw) throw new NotFoundException('Grading result not found');
     const row = toRow(raw);
 
+    if (!usesAiGrading(row.courseCode)) {
+      throw new BadRequestException(REGRADE_MESSAGES.not_ai_course);
+    }
     const refusal = regradeRefusal(row);
     if (refusal) {
       throw refusal.status === 409
@@ -177,6 +193,18 @@ export class RegradeService {
    * lý do dù có trùng chữ.
    */
   async regradeUngradable(teacherId: string, examSessionId: string, reason: string | null): Promise<RegradeOutcome> {
+    const [course] = await this.ds.query(
+      `SELECT c.code AS course_code
+         FROM examcollect.exam_session es
+         JOIN examcollect.class cl ON cl.id = es.class_id
+         LEFT JOIN examcollect.course c ON c.id = cl.course_id
+        WHERE es.id = $1`,
+      [examSessionId],
+    );
+    if (!usesAiGrading(course?.course_code ?? null)) {
+      throw new BadRequestException(REGRADE_MESSAGES.not_ai_course);
+    }
+
     const rows: Record<string, unknown>[] = await this.ds.query(
       `${REGRADE_ROW_SQL}
         WHERE s.exam_session_id = $1

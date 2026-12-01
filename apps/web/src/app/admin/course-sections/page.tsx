@@ -341,8 +341,11 @@ function CourseSectionsInner() {
                       <TableCell>
                         {formatShortSemesterLabel(row.semesterName)}
                       </TableCell>
-                      <TableCell className="max-w-[14rem] truncate" title={row.nominalClassName ?? undefined}>
-                        {row.nominalClassName ?? '-'}
+                      <TableCell
+                        className="max-w-[14rem] truncate"
+                        title={row.nominalClassName ?? undefined}
+                      >
+                        {row.nominalClassName?.split(' — ')[0] ?? '-'}
                       </TableCell>
                       <TableCell>
                         {row.teacherName ?? (

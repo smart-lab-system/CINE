@@ -12,13 +12,12 @@ import { IDE_EXTENSION_KEY_PREFIX } from '../../storage/storage.types';
 import { IdeExtensionVersionEntity } from '../entities/ide-extension-version.entity';
 import { IdeExtensionsService } from '../ide-extensions.service';
 import {
-  JPLAG_DEMO_EXT_BY_LANGUAGE,
   JPLAG_DEMO_MAX_ARCHIVE_BYTES,
   JPLAG_DEMO_MAX_FILE_BYTES,
   JPLAG_DEMO_MAX_FILES,
+  jplagAutoDetectAllowedExts,
   type JplagDemoLanguage,
   type JplagDemoRunProfile,
-  isJplagDemoLanguage,
 } from './jplag.constants';
 import type { JplagParsedComparison } from './jplag-report-parse';
 import {
@@ -51,9 +50,20 @@ export type JplagRunView = {
   } | null;
 };
 
+export type JplagDemoLanguageBreakdownEntry = {
+  similarity: number;
+  weight: number;
+  cliLanguage: string;
+};
+
 export type JplagDemoResult = {
   language: JplagDemoLanguage;
   runs: JplagRunView[];
+  languageBreakdown: {
+    weightedSimilarity: number;
+    primaryLanguage: string;
+    byLanguage: Record<string, JplagDemoLanguageBreakdownEntry>;
+  } | null;
   reportExpiresIn: number | null;
   message: string;
 };
@@ -70,16 +80,10 @@ export class IdeExtensionJplagDemoService {
 
   async runDemo(
     versionId: string,
-    languageRaw: string,
     uploads: { archive?: JplagDemoUpload | null; files?: JplagDemoUpload[] },
+    /** @deprecated Ignored - languages auto-detected from uploaded paths. */
+    _languageRaw?: string,
   ): Promise<JplagDemoResult> {
-    if (!isJplagDemoLanguage(languageRaw)) {
-      throw new BadRequestException(
-        `Ngôn ngữ không hỗ trợ: ${languageRaw}. Dùng: javascript, typescript, cpp, python3, java.`,
-      );
-    }
-    const language = languageRaw;
-
     await this.jplagRunner.assertRuntime();
 
     const version = await this.versions.findOne({ where: { id: versionId } });
@@ -92,15 +96,14 @@ export class IdeExtensionJplagDemoService {
       );
     }
 
-    const compareFiles = await this.collectCompareFiles(uploads, language);
+    const compareFiles = await this.collectCompareFiles(uploads);
     if (compareFiles.length === 0) {
       throw new BadRequestException(
-        'Không có file mã nguồn hợp lệ trong ZIP/folder upload (đúng đuôi ngôn ngữ đã chọn).',
+        'Không có file mã nguồn java / c·c++ / js / ts trong ZIP/folder upload.',
       );
     }
 
     const dual = await this.jplagRunner.runDualComparison({
-      language,
       extensionItems: normalized.items,
       compareFiles,
     });
@@ -140,20 +143,48 @@ export class IdeExtensionJplagDemoService {
     }
 
     const textSim = runs.find((r) => r.profile === 'text')?.similarity ?? 0;
-    const langSim = runs.find((r) => r.profile === 'language')?.similarity ?? 0;
+    const langSim =
+      dual.weightedSimilarity ?? runs.find((r) => r.profile === 'language')?.similarity ?? 0;
+    const languageBreakdown =
+      dual.languageRuns.length > 0 && dual.weightedSimilarity != null
+        ? {
+            weightedSimilarity: dual.weightedSimilarity,
+            primaryLanguage: dual.language,
+            byLanguage: Object.fromEntries(
+              dual.languageRuns.map((r) => [
+                r.cliLanguage,
+                {
+                  similarity: r.similarity,
+                  weight: r.compareFileCount,
+                  cliLanguage: r.cliLanguage,
+                },
+              ]),
+            ),
+          }
+        : null;
+    const parts =
+      languageBreakdown == null
+        ? dual.language
+        : Object.entries(languageBreakdown.byLanguage)
+            .map(
+              ([k, v]) =>
+                `${k} ${(v.similarity * 100).toFixed(0)}% (${v.weight})`,
+            )
+            .join(', ');
     return {
-      language,
+      language: dual.language,
       runs,
+      languageBreakdown,
       reportExpiresIn,
-      message: `JPlag dual demo xong — text ${(textSim * 100).toFixed(1)}% / language ${(langSim * 100).toFixed(1)}%.`,
+      message: `JPlag dual demo xong - text ${(textSim * 100).toFixed(1)}% / language ${(langSim * 100).toFixed(1)}% weighted (${parts}).`,
     };
   }
 
-  private async collectCompareFiles(
-    uploads: { archive?: JplagDemoUpload | null; files?: JplagDemoUpload[] },
-    language: JplagDemoLanguage,
-  ): Promise<JplagCompareFile[]> {
-    const allowed = new Set(JPLAG_DEMO_EXT_BY_LANGUAGE[language]);
+  private async collectCompareFiles(uploads: {
+    archive?: JplagDemoUpload | null;
+    files?: JplagDemoUpload[];
+  }): Promise<JplagCompareFile[]> {
+    const allowed = jplagAutoDetectAllowedExts();
     const out: JplagCompareFile[] = [];
 
     if (uploads.archive) {
@@ -170,7 +201,7 @@ export class IdeExtensionJplagDemoService {
         const rel = sanitizeRelativePath(name);
         if (!rel) continue;
         const lower = rel.toLowerCase();
-        if (![...allowed].some((e) => lower.endsWith(e))) continue;
+        if (!allowed.some((e) => lower.endsWith(e))) continue;
         const data = await entry.async('nodebuffer');
         if (data.length > JPLAG_DEMO_MAX_FILE_BYTES) continue;
         out.push({ path: rel, content: data.toString('utf8') });
@@ -183,7 +214,7 @@ export class IdeExtensionJplagDemoService {
       const rel = sanitizeRelativePath(file.originalname);
       if (!rel) continue;
       const lower = rel.toLowerCase();
-      if (![...allowed].some((e) => lower.endsWith(e))) continue;
+      if (!allowed.some((e) => lower.endsWith(e))) continue;
       out.push({ path: rel, content: file.buffer.toString('utf8') });
     }
 

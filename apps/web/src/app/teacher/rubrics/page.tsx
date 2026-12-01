@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ListChecks, Search, X } from 'lucide-react';
+import { ListChecks, Plus, Search, X } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { EmptyState } from '@/components/layout/empty-state';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -27,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { RubricDialog } from '@/app/teacher/rules/_components/RubricDialog';
 import { useCurrentAccount } from '@/hooks/useCurrentAccount';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useRubrics } from '@/hooks/useGrading';
@@ -50,6 +51,7 @@ export default function QsRubricsPage() {
   /** Toàn bộ kỳ - dùng suy thời điểm tạo + map năm; filter dropdown lọc client. */
   const allSemestersQuery = useSemesters({ page: 1, pageSize: 100 });
   const [academicYearId, setAcademicYearId] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const [search, setSearch] = useState('');
   const [courseId, setCourseId] = useState<string | null>(null);
@@ -150,11 +152,23 @@ export default function QsRubricsPage() {
     setSemesterId(null);
   }
 
+  const existingNames = useMemo(
+    () =>
+      [...new Set((rubrics.data ?? []).map((r) => r.name).filter(Boolean))],
+    [rubrics.data],
+  );
+
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Rubric theo câu hỏi"
-        description="Rubric theo câu hỏi với nhiều cách giải. Lọc theo môn, năm học và học kỳ (theo lớp bạn đang dạy)."
+        description="Rubric theo câu hỏi với nhiều hoặc một cách giải. Lọc theo môn, năm học và học kỳ (theo lớp bạn đang dạy)."
+        actions={
+          <Button type="button" onClick={() => setCreateOpen(true)}>
+            <Plus className="size-4" aria-hidden="true" />
+            Tạo rubric
+          </Button>
+        }
       />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -241,8 +255,14 @@ export default function QsRubricsPage() {
             <EmptyState
               icon={ListChecks}
               title="Chưa có rubric theo câu hỏi"
-              description="Tạo rubric theo câu hỏi từ Kho đề hoặc khi soạn thang điểm theo từng bước giải."
+              description="Tạo rubric theo câu hỏi với nhiều cách giải hoặc một cách giải."
               tone="muted"
+              action={
+                <Button type="button" onClick={() => setCreateOpen(true)}>
+                  <Plus className="size-4" aria-hidden="true" />
+                  Tạo rubric
+                </Button>
+              }
             />
           ) : visible.length === 0 ? (
             <EmptyState
@@ -312,6 +332,21 @@ export default function QsRubricsPage() {
           )}
         </CardContent>
       </Card>
+
+      <RubricDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        existingNames={existingNames}
+        errorCounts={{}}
+        overviews={[]}
+        rubrics={rubrics.data ?? []}
+        defaultKind="qs-multi"
+        allowedCreateKinds={['qs-multi', 'qs-single']}
+        onSaved={(saved) => {
+          setCreateOpen(false);
+          router.push(`/teacher/rubrics/${saved.id}`);
+        }}
+      />
     </div>
   );
 }

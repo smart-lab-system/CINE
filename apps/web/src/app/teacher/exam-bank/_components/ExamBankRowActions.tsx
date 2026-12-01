@@ -46,9 +46,11 @@ function IconAction({
 
 export function ExamBankRowActions({
   examId,
+  examTitle,
   onPreview,
 }: {
   examId: string;
+  examTitle?: string;
   onPreview: () => void;
 }) {
   const [downloading, setDownloading] = useState(false);
@@ -63,7 +65,9 @@ export function ExamBankRowActions({
         onClick={async () => {
           setDownloading(true);
           try {
-            await downloadCourseExamDocx(examId);
+            await downloadCourseExamDocx(examId, {
+              preferredFilename: examTitle,
+            });
           } catch (err) {
             toast.error(
               err instanceof ExamBankHttpError

@@ -9,6 +9,12 @@ export const IDE_EXTENSION_JPLAG_JOB_OPTIONS: JobsOptions = {
   removeOnFail: 50,
 };
 
+/** Stable token when VSIX has no contributes.snippets / empty normalize. */
+export const JPLAG_ERROR_NO_NORMALIZED_SNIPPET = 'no_normalized_snippet';
+
+export const JPLAG_ERROR_NO_NORMALIZED_SNIPPET_MESSAGE =
+  `${JPLAG_ERROR_NO_NORMALIZED_SNIPPET}: Extension không có snippet đã chuẩn hóa.`;
+
 export type JplagExamJobName = 'vs-model' | 'vs-student';
 
 export type JplagExamVsModelJob = {

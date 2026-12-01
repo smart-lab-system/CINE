@@ -121,6 +121,25 @@ describe('PreparePanel - start button (spec §3.7)', () => {
     expect(startButton()).toBeEnabled();
   });
 
+  it('môn chấm tay: nút "chấm tay", không đòi gói test, copy không nói AI chạy trên máy chủ', () => {
+    h.detail = detail({
+      requiredDeliverables: [
+        {
+          id: 'd',
+          requiredFilename: 'a.zip',
+          deliverableType: 'code_project',
+          entries: [],
+          language: 'python',
+          pipeline: 'investigator',
+        },
+      ],
+    });
+    renderPanel({ usesAiGrading: false, courseCode: '4220002399' });
+    expect(screen.getByRole('button', { name: /Bắt đầu chấm tay 32 bài/ })).toBeEnabled();
+    expect(screen.getByText(/không dùng AI/)).toBeInTheDocument();
+    expect(screen.queryByText(/đóng trang không dừng việc chấm/)).not.toBeInTheDocument();
+  });
+
   it('shows the language picker for a session with a code deliverable', () => {
     h.detail = detail({ requiredDeliverables: [{ id: 'd', requiredFilename: 'a.zip', deliverableType: 'code_project', entries: [], language: null, pipeline: 'one_shot' }] });
     renderPanel();

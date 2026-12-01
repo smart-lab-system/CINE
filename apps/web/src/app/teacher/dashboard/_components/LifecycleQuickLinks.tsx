@@ -22,8 +22,8 @@ interface LifecycleStep {
 const LIFECYCLE_STEPS: LifecycleStep[] = [
   {
     step: 'B1',
-    title: 'Soạn đề & Kho đề',
-    description: 'Soạn đề mới với trợ lý AI hoặc tái sử dụng đề thi từ kho.',
+    title: 'Soạn đề & Ngân hàng đề',
+    description: 'Soạn đề mới với trợ lý AI hoặc tái sử dụng đề thi từ ngân hàng đề.',
     href: '/teacher/exam-authoring',
     icon: Sparkles,
     chipClass: 'bg-primary-subtle text-primary',
@@ -65,7 +65,7 @@ export function LifecycleQuickLinks() {
           href="/teacher/exam-bank"
           className="text-caption font-medium text-accent-strong hover:underline"
         >
-          Mở Kho đề
+          Mở Ngân hàng đề
         </Link>
       </div>
 

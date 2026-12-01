@@ -33,6 +33,17 @@ import {
 const DOCX_MIME =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
+/** RFC 6266: ASCII fallback + filename* UTF-8 (tiêu đề đề tiếng Việt). */
+function attachmentContentDisposition(filename: string): string {
+  const asciiFallback =
+    filename
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[\r\n"]/g, '')
+      .replace(/[^\x20-\x7e]/g, '_') || 'file.docx';
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
+}
+
 @Controller('exam-bank')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('teacher')
@@ -99,7 +110,7 @@ export class ExamBankController {
     const { buffer, filename } = await this.bank.exportDocx(req.user!.sub, id);
     return new StreamableFile(buffer, {
       type: DOCX_MIME,
-      disposition: `attachment; filename="${filename}"`,
+      disposition: attachmentContentDisposition(filename),
     });
   }
 
