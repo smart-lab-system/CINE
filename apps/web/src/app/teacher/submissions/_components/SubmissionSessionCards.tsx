@@ -6,6 +6,7 @@ import type { SessionGroup } from '@/lib/submission-attention';
 import { EXAM_TYPE_LABELS } from '@/lib/exam-session-display';
 import { cn } from '@/lib/utils';
 import { SessionStatusCell, formatShortDateTime } from './SessionStatusCell';
+import { computeSubmissionProgress } from './SessionTable';
 
 interface SubmissionSessionCardsProps {
   groups: SessionGroup[];
@@ -19,8 +20,7 @@ const ACTION_CLASS =
 
 /**
  * Danh sách thẻ bài thu nhóm theo lớp cho viewport hẹp (< 820px), giữ đủ
- * tình trạng và bốn thao tác (hai điều hướng `<a>`, hai hành động `<button>`)
- * với vùng chạm >= 40px thay cho bảng bị cắt cột trên màn 390px.
+ * tiến độ thu, tình trạng và bốn thao tác với vùng chạm >= 40px.
  */
 export function SubmissionSessionCards({
   groups,
@@ -47,12 +47,13 @@ export function SubmissionSessionCards({
               const archived = item.archivedAt !== null;
               const CloseIcon = closed ? RotateCcw : CircleCheck;
               const ArchiveIcon = archived ? ArchiveRestore : Archive;
+              const progress = computeSubmissionProgress(item);
 
               return (
                 <li
                   key={item.id}
                   className={cn(
-                    'flex flex-col gap-2.5 rounded-xl border border-border bg-surface p-4 shadow-sm',
+                    'flex flex-col gap-2.5 rounded-xl border border-border bg-card p-4 shadow-sm',
                     closed && 'opacity-60',
                   )}
                 >
@@ -66,7 +67,22 @@ export function SubmissionSessionCards({
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
                     <span className="tabular-nums">{formatShortDateTime(item.startTime)}</span>
                     <span aria-hidden="true">·</span>
-                    <span>{item.roomName}</span>
+                    <span>Phòng {item.roomName}</span>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-baseline justify-between text-caption">
+                      <span className="font-medium text-foreground tabular-nums">
+                        {progress.submitted}/{progress.expected}
+                      </span>
+                      <span className="text-muted-foreground tabular-nums">{progress.percent}%</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className={cn('h-full rounded-full', progress.barToneClass)}
+                        style={{ width: `${progress.percent}%` }}
+                      />
+                    </div>
                   </div>
 
                   <div className="text-small">
