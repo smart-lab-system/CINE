@@ -129,7 +129,10 @@ describe('SubmissionPreviewModal', () => {
     fireEvent.click(wrapBtn);
     expect(wrapBtn).toHaveAttribute('aria-pressed', 'true');
 
+    const codeTable = screen.getByTestId('code-viewer-body').querySelector('table');
+    expect(codeTable).toHaveStyle({ fontSize: '13px' });
     fireEvent.click(screen.getByLabelText('Tăng cỡ chữ'));
+    expect(codeTable).toHaveStyle({ fontSize: '14px' });
     fireEvent.click(screen.getByRole('button', { name: /Sao chép/ }));
 
     await waitFor(() => {
@@ -383,5 +386,48 @@ describe('SubmissionPreviewModal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Thử lại/ }));
     expect(await screen.findByText('recovered = True')).toBeInTheDocument();
+  });
+
+  // .rar server-browse flow when resultId is available
+  it('browses .rar archive via submission-browse API when resultId is provided', async () => {
+    mockGetSubmissionBrowse.mockResolvedValue({
+      status: 'ready',
+      entryCount: 1,
+      error: null,
+      fileName: 'project.rar',
+      tree: {
+        root: [{ name: 'main.c', type: 'file', size: 24 }],
+      },
+    });
+    mockGetSubmissionBrowseFile.mockResolvedValue({
+      downloadUrl: 'https://example.test/extracted/main.c',
+      expiresIn: 60,
+      path: 'main.c',
+      size: 24,
+    });
+
+    const rarItem: SubmissionPreviewItem = {
+      id: 'sub-rar-ok',
+      resultId: 'res-rar-1',
+      studentMssv: 'HS2410088',
+      studentName: 'Lê Văn Rar',
+      fileName: 'project.rar',
+      downloadUrl: 'https://example.test/project.rar',
+    };
+
+    render(
+      <SubmissionPreviewModal
+        open
+        onOpenChange={vi.fn()}
+        items={[rarItem]}
+        activeIndex={0}
+        fetchBlob={async () => new Blob(['#include <stdio.h>\nint main(){return 0;}'], { type: 'text/plain' })}
+      />,
+    );
+
+    expect(await screen.findByText('Cấu trúc gói nộp')).toBeInTheDocument();
+    expect(await screen.findByText('#include <stdio.h>')).toBeInTheDocument();
+    expect(mockGetSubmissionBrowse).toHaveBeenCalledWith('res-rar-1');
+    expect(mockGetSubmissionBrowseFile).toHaveBeenCalledWith('res-rar-1', 'main.c');
   });
 });

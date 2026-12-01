@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useMemo, useState } from 'react';
+import { use, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, FolderOpen } from 'lucide-react';
@@ -83,6 +83,7 @@ export default function GradingDetailPage({
   // sang teacher_reviewed - tới khi giảng viên bấm "Mở hồ sơ" (D19).
   const [audited, setAudited] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const openSubmissionBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const previewItems = useMemo<SubmissionPreviewItem[]>(
     () =>
@@ -286,7 +287,13 @@ export default function GradingDetailPage({
           }) && (
             <PlaygroundFromSubmissionButton resultId={result.id} sessionId={sessionId || undefined} />
           )}
-          <Button type="button" variant="outline" size="sm" onClick={() => setPreviewOpen(true)}>
+          <Button
+            ref={openSubmissionBtnRef}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setPreviewOpen(true)}
+          >
             <FolderOpen className="h-4 w-4" aria-hidden="true" />
             Mở bài nộp
           </Button>
@@ -298,6 +305,10 @@ export default function GradingDetailPage({
         onOpenChange={setPreviewOpen}
         items={previewItems}
         activeIndex={0}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          openSubmissionBtnRef.current?.focus();
+        }}
       />
 
       {readOnly && (

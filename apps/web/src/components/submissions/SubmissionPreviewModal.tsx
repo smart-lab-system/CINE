@@ -89,7 +89,7 @@ type LeafContent =
   | { kind: 'pdf'; fileName: string; blobUrl: string; size: number }
   | { kind: 'docx'; fileName: string; html: string; size: number }
   | { kind: 'image'; fileName: string; blobUrl: string; size: number }
-  | { kind: 'fallback'; fileName: string; size: number | null; reason: string; downloadUrl?: string | null };
+  | { kind: 'fallback'; fileName: string; size: number | null; reason: string; downloadUrl?: string | null; canRetry?: boolean };
 
 async function defaultFetchBlob(url: string): Promise<Blob> {
   const res = await fetch(url);
@@ -401,12 +401,14 @@ function FallbackCard({
   reason,
   downloadUrl,
   onDownload,
+  onRetry,
 }: {
   fileName: string;
   size: number | null;
   reason: string;
   downloadUrl?: string | null;
   onDownload?: () => void;
+  onRetry?: () => void;
 }) {
   return (
     <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-3 p-6 text-center">
@@ -420,23 +422,31 @@ function FallbackCard({
         )}
         <p className="mt-1 text-body text-muted-foreground">{reason}</p>
       </div>
-      {(onDownload || downloadUrl) && (
-        <Button
-          type="button"
-          variant="default"
-          size="sm"
-          onClick={() => {
-            if (onDownload) {
-              onDownload();
-            } else if (downloadUrl) {
-              triggerFileDownload(downloadUrl, fileName);
-            }
-          }}
-        >
-          <Download className="h-4 w-4" aria-hidden="true" />
-          Tải về máy để kiểm tra
-        </Button>
-      )}
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        {onRetry && (
+          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Thử lại
+          </Button>
+        )}
+        {(onDownload || downloadUrl) && (
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={() => {
+              if (onDownload) {
+                onDownload();
+              } else if (downloadUrl) {
+                triggerFileDownload(downloadUrl, fileName);
+              }
+            }}
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Tải về máy để kiểm tra
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -709,16 +719,18 @@ export function SubmissionPreviewModal({
                 setLoadingRoot(false);
                 return;
               }
+              const isExtracting = browse.status === 'pending' || browse.status === 'extracting';
               setLeafContent({
                 kind: 'fallback',
                 fileName,
                 size: item.fileSizeBytes ?? null,
                 reason:
                   browse.error ||
-                  (browse.status === 'pending' || browse.status === 'extracting'
+                  (isExtracting
                     ? 'Máy chủ đang giải nén tệp .rar, vui lòng thử lại sau giây lát hoặc tải về máy.'
                     : 'Không thể xem trực tiếp nội dung tệp .rar này.'),
                 downloadUrl,
+                canRetry: isExtracting,
               });
               setLoadingRoot(false);
               return;
@@ -760,6 +772,18 @@ export function SubmissionPreviewModal({
             fileName,
             size: item.fileSizeBytes,
             reason: `Tệp vượt quá giới hạn xem trước trực tiếp (${formatPreviewFileSize(MAX_TEXT_PREVIEW_BYTES)}). Vui lòng tải về máy để mở.`,
+            downloadUrl,
+          });
+          setLoadingRoot(false);
+          return;
+        }
+
+        if (kind === 'zip' && item.fileSizeBytes != null && item.fileSizeBytes > MAX_ZIP_PREVIEW_BYTES) {
+          setLeafContent({
+            kind: 'fallback',
+            fileName,
+            size: item.fileSizeBytes,
+            reason: `Gói .zip vượt giới hạn giải nén trực tiếp (${formatPreviewFileSize(MAX_ZIP_PREVIEW_BYTES)}). Vui lòng tải về máy.`,
             downloadUrl,
           });
           setLoadingRoot(false);
@@ -875,7 +899,19 @@ export function SubmissionPreviewModal({
     const loadInner = async () => {
       try {
         if (archiveMode === 'zip' && zipData?.zip) {
-          const zipObj = zipData.zip.file(selectedArchivePath);
+          const rawKey = zipData.rawPathByNormalized[selectedArchivePath] ?? selectedArchivePath;
+          const entryMeta = zipData.entries.find((e) => e.path === selectedArchivePath);
+          if (entryMeta && entryMeta.size > MAX_ZIP_PREVIEW_BYTES) {
+            setLeafContent({
+              kind: 'fallback',
+              fileName: selectedArchivePath,
+              size: entryMeta.size,
+              reason: `Tệp bên trong gói .zip vượt giới hạn giải nén (${formatPreviewFileSize(MAX_ZIP_PREVIEW_BYTES)}). Vui lòng tải gói về máy.`,
+              downloadUrl: resolvedUrl,
+            });
+            return;
+          }
+          const zipObj = zipData.zip.file(rawKey);
           if (!zipObj) {
             setLeafContent({
               kind: 'fallback',
@@ -940,7 +976,8 @@ export function SubmissionPreviewModal({
 
   const handleDownloadSelectedZipLeaf = useCallback(async () => {
     if (archiveMode !== 'zip' || !zipData?.zip || !selectedArchivePath) return;
-    const file = zipData.zip.file(selectedArchivePath);
+    const rawKey = zipData.rawPathByNormalized[selectedArchivePath] ?? selectedArchivePath;
+    const file = zipData.zip.file(rawKey);
     if (!file) return;
     const blob = await file.async('blob');
     const url = URL.createObjectURL(blob);
@@ -1051,6 +1088,7 @@ export function SubmissionPreviewModal({
         reason={leafContent.reason}
         downloadUrl={leafContent.downloadUrl ?? resolvedUrl}
         onDownload={resolvedUrl ? handleDownloadPrimary : undefined}
+        onRetry={leafContent.canRetry ? () => setReloadNonce((n) => n + 1) : undefined}
       />
     );
   };

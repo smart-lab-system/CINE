@@ -32,6 +32,7 @@ export interface ZipInspectionResult {
   totalEntryCount: number;
   exceededLimit: 'entries' | 'size' | null;
   zip: JSZip | null;
+  rawPathByNormalized: Record<string, string>;
 }
 
 const CODE_EXTENSIONS = new Set([
@@ -266,11 +267,12 @@ export async function inspectZipBlob(
       totalEntryCount: 0,
       exceededLimit: 'size',
       zip: null,
+      rawPathByNormalized: {},
     };
   }
 
   const zip = await JSZip.loadAsync(blob);
-  const rawFiles: Array<{ path: string; size: number }> = [];
+  const rawFiles: Array<{ path: string; rawPath: string; size: number }> = [];
 
   zip.forEach((relativePath, file) => {
     if (file.dir) return;
@@ -279,7 +281,7 @@ export async function inspectZipBlob(
     if (!normalized) return;
     const internal = file as unknown as { _data?: { uncompressedSize?: number } };
     const size = internal._data?.uncompressedSize ?? 0;
-    rawFiles.push({ path: normalized, size });
+    rawFiles.push({ path: normalized, rawPath: relativePath, size });
   });
 
   if (rawFiles.length > maxEntries) {
@@ -290,7 +292,13 @@ export async function inspectZipBlob(
       totalEntryCount: rawFiles.length,
       exceededLimit: 'entries',
       zip: null,
+      rawPathByNormalized: {},
     };
+  }
+
+  const rawPathByNormalized: Record<string, string> = {};
+  for (const f of rawFiles) {
+    rawPathByNormalized[f.path] = f.rawPath;
   }
 
   const { matchedPaths, missingRequired } = matchRequiredEntries(
@@ -314,6 +322,7 @@ export async function inspectZipBlob(
     totalEntryCount: entries.length,
     exceededLimit: null,
     zip,
+    rawPathByNormalized,
   };
 }
 
