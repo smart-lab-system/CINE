@@ -30,15 +30,19 @@ import type {
 import { sendAccessRequest, type AccessErrorCode } from './access-request';
 import { restoreBackup, startSnapshotLoop } from './backup';
 import { downloadMaterials, writeInstructions } from './exam-materials';
+import { ARCHIVE_VERDICT_POLL_MS, ARCHIVE_VERDICT_TIMEOUT_MS } from './archive-verdict';
 import { packSubmissionArchives } from './pack-submission-archive';
 import {
   formatSummary,
   uploadAllDeliverables,
+  waitForArchiveVerdicts,
   type ExamFinalizePayload,
   type RequiredDeliverable,
   type UploadSummary,
 } from './submission-uploader';
+import { decideWorkspaceRemoval, type ArchiveDeliverableOutcome } from './workspace-cleanup';
 import {
+  archiveKindOf,
   createSubmissionFiles,
   isSafeForPathSegment,
   makeWorkspaceReader,
@@ -198,6 +202,10 @@ export interface SessionControllerOptions {
    *  keeps this class testable without Electron: a test passes a tmp dir,
    *  `electron/main/index.ts` passes `app.getPath('documents')`. */
   workspaceRoot: string;
+  /** Chỉ test ghi đè. Mặc định 15 phút (đã duyệt). */
+  archiveVerdictTimeoutMs?: number;
+  /** Chỉ test ghi đè. Mặc định 5 giây. */
+  archiveVerdictPollMs?: number;
 }
 
 /**
@@ -238,11 +246,18 @@ export class SessionController extends EventEmitter {
   private examSessionId: string | null = null;
   private requiredDeliverables: RequiredDeliverable[] = [];
   private workspaceDir: string | null = null;
+  private readonly archiveVerdictTimeoutMs: number;
+  private readonly archiveVerdictPollMs: number;
+  /** Tăng mỗi lần `collectAll` bắt đầu. Lượt cũ đang chờ kết luận so với
+   *  giá trị này trước khi xoá thư mục (xem `settleWorkspace`). */
+  private collectGeneration = 0;
 
   constructor(options: SessionControllerOptions) {
     super();
     this.backendUrl = options.backendUrl;
     this.workspaceRoot = options.workspaceRoot;
+    this.archiveVerdictTimeoutMs = options.archiveVerdictTimeoutMs ?? ARCHIVE_VERDICT_TIMEOUT_MS;
+    this.archiveVerdictPollMs = options.archiveVerdictPollMs ?? ARCHIVE_VERDICT_POLL_MS;
     // Without this, the renderer's join form never appears: main.ts's
     // `webContents.on('did-finish-load', ...)` only replays a state if
     // `latestState` is already set, which only happens once this class
@@ -878,6 +893,7 @@ export class SessionController extends EventEmitter {
     }
 
     this.finalizing = true;
+    const generation = ++this.collectGeneration;
     // Idempotent, và với `recollect` thì snapshot đã dừng từ lượt chốt
     // bài trước đó - gọi lại ở đây là để đường đi này đúng một mình, chứ
     // không phải vì nó còn việc để làm.
@@ -886,6 +902,7 @@ export class SessionController extends EventEmitter {
     this.patch({ submission: { ...this.state.submission, finalizing: true } });
     this.notify(announcement.title, announcement.body);
 
+    let summary: UploadSummary;
     try {
       // Deliverable .zip/.rar: đóng gói workspace (ignore node_modules/target/…)
       // trước khi đọc file upload - SV không cần tự nén.
@@ -906,7 +923,7 @@ export class SessionController extends EventEmitter {
       }
 
       const baseReader = makeWorkspaceReader(this.workspaceDir!);
-      const summary = await uploadAllDeliverables({
+      summary = await uploadAllDeliverables({
         socket: this.socket!,
         examSessionId: this.examSessionId,
         studentId: this.state.studentId,
@@ -928,25 +945,90 @@ export class SessionController extends EventEmitter {
           .map((r) => `${r.deliverable.requiredFilename} (${r.reason})`)
           .join(', ');
         this.notify('Còn file chưa nộp được', `${stragglers}. Hãy báo giám thị ngay.`);
-      } else {
-        // QA-reported gap (point 6): the folder must survive every OTHER
-        // event in this app's life - a dropped connection, a reconnect, an
-        // exam simply running long - because a student mid-exam has no way
-        // to know they're disconnected and would lose unsaved work the
-        // moment it's deleted out from under them. The ONLY safe trigger is
-        // "every required file is confirmed collected, right here" - never
-        // disconnect, never time-up on its own - the socket 'disconnect'
-        // handler and quit() elsewhere in this class both deliberately
-        // never touch the filesystem, only in-memory/socket state.
-        this.removeWorkspaceAfterCollection();
+        // Còn file chưa vào server: giữ thư mục để "Thu lại" còn dùng được.
+        return;
       }
     } catch (error) {
       // uploadAllDeliverables catches every per-deliverable failure itself,
       // so reaching here means something outside the loop broke.
       this.patch({ submission: { ...this.state.submission, finalizing: false } });
       this.log(`Lỗi không mong muốn khi nộp bài: ${describeError(error)}`);
+      return;
     } finally {
+      // Chỉ giai đoạn upload giữ cờ này. Chờ kết luận (tối đa 15 phút) không
+      // giữ, nếu không "Thu lại" sẽ bị bỏ qua đúng lúc giảng viên cần nó.
       this.finalizing = false;
+    }
+
+    await this.settleWorkspace(generation, summary);
+  }
+
+  /**
+   * Chờ server kết luận kiểm file nén, rồi quyết định có xoá thư mục làm bài
+   * không. Chỉ gọi khi mọi deliverable của lượt này đã nộp đủ.
+   *
+   * Xoá chỉ khi server xác nhận mọi file nén đạt (spec
+   * 2026-12-01-workspace-cleanup-after-archive-verdict §5). Hai điều tránh:
+   *  - Không giữ `finalizing` trong lúc chờ: chờ có thể tới 15 phút, và
+   *    "Thu lại" phải vào được trong khoảng đó.
+   *  - Kết luận của lượt cũ không được xoá thư mục của lượt mới: nếu bộ đếm
+   *    thế hệ đã đổi, lượt này dừng và để lượt mới tự quyết.
+   *
+   * Không bao giờ ném ra ngoài: `handleFinalize` gọi qua `void`, nên một
+   * rejection ở đây sẽ thành unhandled rejection trong tiến trình Electron.
+   */
+  private async settleWorkspace(generation: number, summary: UploadSummary): Promise<void> {
+    try {
+      const socket = this.socket;
+      const examSessionId = this.examSessionId;
+      const studentId = this.state.studentId;
+      if (!socket || !examSessionId || !studentId) {
+        this.log('Giữ thư mục làm bài: chưa đủ thông tin để hỏi kết quả kiểm bài nén.');
+        return;
+      }
+      const archives = this.requiredDeliverables.filter(
+        (d) => archiveKindOf(d.requiredFilename) !== null,
+      );
+      const wait = await waitForArchiveVerdicts({
+        socket,
+        examSessionId,
+        studentId,
+        requiredDeliverableIds: archives.map((d) => d.id),
+        timeoutMs: this.archiveVerdictTimeoutMs,
+        pollMs: this.archiveVerdictPollMs,
+        isCancelled: () => this.shuttingDown || generation !== this.collectGeneration,
+        log: (message) => this.log(message),
+      });
+
+      if (this.shuttingDown || generation !== this.collectGeneration) {
+        this.log('Có lượt nộp mới hơn hoặc đã thoát - giữ nguyên thư mục làm bài.');
+        return;
+      }
+
+      const outcomes: ArchiveDeliverableOutcome[] = archives.map((d) => {
+        const result = summary.results.find((r) => r.deliverable.id === d.id);
+        const verdict = wait.verdicts.get(d.id);
+        return {
+          requiredDeliverableId: d.id,
+          requiredFilename: d.requiredFilename,
+          uploaded: result?.outcome === 'uploaded',
+          status: verdict?.archiveCheckStatus ?? null,
+          missingEntries: verdict?.archiveMissingEntries ?? null,
+        };
+      });
+      const decision = decideWorkspaceRemoval(outcomes, wait.outcome);
+
+      if (decision.remove) {
+        this.removeWorkspaceAfterCollection();
+        return;
+      }
+      this.log(`Giữ thư mục làm bài: ${decision.reason}.`);
+      this.notify(
+        'Bài nộp chưa đạt kiểm tra',
+        `${decision.reason}. Thư mục làm bài được giữ trên máy; giảng viên có thể yêu cầu nộp lại.`,
+      );
+    } catch (error) {
+      this.log(`Lỗi khi chờ kết quả kiểm bài nén, giữ thư mục làm bài: ${describeError(error)}`);
     }
   }
 
@@ -983,12 +1065,13 @@ export class SessionController extends EventEmitter {
   }
 
   /**
-   * Deletes the student's workspace folder - called ONLY from
-   * `handleFinalize`, and only once every required file has already been
-   * confirmed uploaded (see the caller). A failure here is a disk-hygiene
-   * nit, not a data-loss risk (the submission is already safely on the
-   * server by the time this runs), so it never escalates to the student as
-   * an error - logged and swallowed.
+   * Xoá thư mục làm bài. Chỉ gọi từ `settleWorkspace`, và chỉ khi mọi file
+   * đã nộp và server đã xác nhận các file nén đạt.
+   *
+   * Không bao giờ được gọi từ socket 'disconnect' hay `quit()`: một sinh
+   * viên đang thi không biết mình vừa mất kết nối, và sẽ mất bài chưa lưu
+   * nếu thư mục bị xoá lúc đó. Lỗi xoá chỉ là vấn đề vệ sinh đĩa (bài đã an
+   * toàn trên server), nên chỉ ghi log, không báo sinh viên.
    */
   private removeWorkspaceAfterCollection(): void {
     if (!this.workspaceDir) return;

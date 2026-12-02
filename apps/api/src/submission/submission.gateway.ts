@@ -14,7 +14,9 @@ import { AgentSocketIdentity, isPlainObject, readAgentIdentity } from '../common
 import { SubmissionService } from './submission.service';
 import { RequestUploadUrlDto } from './dto/request-upload-url.dto';
 import { ConfirmSubmissionDto } from './dto/confirm-submission.dto';
+import { ArchiveStatusDto } from './dto/archive-status.dto';
 import {
+  ArchiveStatusAck,
   ConfirmSubmissionAck,
   RequestUploadUrlAck,
   SubmissionAckError,
@@ -112,6 +114,35 @@ export class SubmissionGateway {
         error instanceof Error ? error.stack : String(error),
       );
       return fail('STORAGE_UNAVAILABLE', 'Could not record the submission. Please retry.');
+    }
+  }
+
+  /**
+   * Agent -> Server. Reads the archive-check verdicts for the requested
+   * deliverables of THIS student. Read-only, so an agent can ask again after
+   * a reconnect without changing anything.
+   */
+  @SubscribeMessage('submission:archive-status')
+  async handleArchiveStatus(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() body: unknown,
+  ): Promise<ArchiveStatusAck> {
+    const parsed = await this.authorize(client, body, ArchiveStatusDto);
+    if (!parsed.ok) {
+      return parsed.error;
+    }
+
+    try {
+      return await this.submissions.getArchiveStatuses(
+        parsed.identity,
+        parsed.dto.requiredDeliverableIds,
+      );
+    } catch (error) {
+      this.logger.error(
+        `submission:archive-status failed for ${parsed.identity.studentId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      return fail('STORAGE_UNAVAILABLE', 'Could not read archive status. Please retry.');
     }
   }
 

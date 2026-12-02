@@ -1,4 +1,4 @@
-import { SubmissionStatus } from './entities/submission.entity';
+import { ArchiveCheckStatus, SubmissionStatus } from './entities/submission.entity';
 
 /**
  * How long after `end_time` an agent may still upload.
@@ -65,6 +65,25 @@ export interface ConfirmSubmissionAckSuccess {
 }
 
 export type ConfirmSubmissionAck = ConfirmSubmissionAckSuccess | SubmissionAckError;
+
+/**
+ * One deliverable's archive verdict, as `submission:archive-status` reports
+ * it. `archiveCheckStatus: null` means the server has no submission row for
+ * this student and deliverable yet. That is not "no check needed": the agent
+ * treats it as no verdict and keeps its work folder.
+ */
+export interface ArchiveStatusRow {
+  requiredDeliverableId: string;
+  archiveCheckStatus: ArchiveCheckStatus | null;
+  archiveMissingEntries: string[] | null;
+}
+
+export interface ArchiveStatusAckSuccess {
+  ok: true;
+  results: ArchiveStatusRow[];
+}
+
+export type ArchiveStatusAck = ArchiveStatusAckSuccess | SubmissionAckError;
 
 /**
  * Server -> teacher room. Only the two terminal collection states are

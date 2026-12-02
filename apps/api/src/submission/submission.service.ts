@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
-import { DataSource, EntityManager, QueryFailedError, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, QueryFailedError, Repository } from 'typeorm';
 import { AgentSocketIdentity } from '../common/exam-live-socket';
 import { ExamSessionService } from '../exam-session/exam-session.service';
 import { ExamSessionEntity } from '../exam-session/entities/exam-session.entity';
@@ -15,6 +15,7 @@ import { ClassEntity } from '../course/entities/class.entity';
 import { ConfirmSubmissionDto } from './dto/confirm-submission.dto';
 import { SearchSubmissionsDto } from './dto/search-submissions.dto';
 import {
+  ArchiveStatusAck,
   ConfirmSubmissionAck,
   LobbySubmissionStatus,
   RequestUploadUrlAck,
@@ -442,6 +443,58 @@ export class SubmissionService {
     );
 
     return { items, total };
+  }
+
+  /**
+   * Kết luận kiểm file nén của ĐÚNG sinh viên trong identity, cho các
+   * deliverable được hỏi. Chỉ đọc.
+   *
+   * Không kiểm cửa sổ nhận bài (`isAcceptingUploads`): agent còn kết nối sau
+   * grace period vẫn phải biết kết luận, nếu không sẽ giữ thư mục mãi.
+   * MSSV lấy từ identity, không lấy từ payload.
+   */
+  async getArchiveStatuses(
+    identity: AgentSocketIdentity,
+    requiredDeliverableIds: string[],
+  ): Promise<ArchiveStatusAck> {
+    const deliverables = await Promise.all(
+      requiredDeliverableIds.map((id) =>
+        this.examSessions.findDeliverable(identity.examSessionId, id),
+      ),
+    );
+    if (deliverables.some((deliverable) => !deliverable)) {
+      return error(
+        'DELIVERABLE_NOT_FOUND',
+        'No required deliverable with that id belongs to this exam session.',
+      );
+    }
+
+    const rows = await this.submissions.find({
+      where: {
+        examSessionId: identity.examSessionId,
+        studentMssv: identity.studentId,
+        requiredDeliverableId: In(requiredDeliverableIds),
+      },
+      select: {
+        requiredDeliverableId: true,
+        archiveCheckStatus: true,
+        archiveMissingEntries: true,
+      },
+    });
+    const byDeliverable = new Map(rows.map((row) => [row.requiredDeliverableId, row]));
+
+    return {
+      ok: true,
+      results: requiredDeliverableIds.map((id) => {
+        const row = byDeliverable.get(id);
+        return {
+          requiredDeliverableId: id,
+          // Không có dòng ≠ không cần kiểm. Agent coi `null` là chưa có kết luận.
+          archiveCheckStatus: row?.archiveCheckStatus ?? null,
+          archiveMissingEntries: row?.archiveMissingEntries ?? null,
+        };
+      }),
+    };
   }
 
   /**

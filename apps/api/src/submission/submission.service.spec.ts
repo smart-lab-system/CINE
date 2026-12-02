@@ -561,3 +561,99 @@ describe('SubmissionService.listForTeacher', () => {
     expect(result.items[0].requiredFilename).toBe(`${MSSV}.cpp`);
   });
 });
+
+describe('SubmissionService.getArchiveStatuses', () => {
+  const OTHER_MSSV = 'SV20120999';
+  const OTHER_DELIVERABLE_ID = '66666666-6666-4666-8666-666666666666';
+
+  it('chỉ truy vấn dòng của đúng sinh viên trong identity, trong đúng phiên', async () => {
+    // Ca 7 trong Review Focus. MSSV lấy từ socket, không từ payload: một
+    // agent không thể đọc kết luận của bạn cùng lớp bằng cách đổi payload.
+    const { service, submissions } = createHarness();
+
+    await service.getArchiveStatuses(identity, [DELIVERABLE_ID]);
+
+    expect(submissions.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          examSessionId: SESSION_ID,
+          studentMssv: MSSV,
+        }),
+      }),
+    );
+  });
+
+  it('trả đúng kết luận và danh sách thiếu của từng deliverable', async () => {
+    const { service, submissions } = createHarness();
+    (submissions.find as jest.Mock).mockResolvedValueOnce([
+      {
+        requiredDeliverableId: DELIVERABLE_ID,
+        archiveCheckStatus: 'failed',
+        archiveMissingEntries: ['Main.java'],
+      },
+    ]);
+
+    const ack = await service.getArchiveStatuses(identity, [DELIVERABLE_ID]);
+
+    expect(ack).toEqual({
+      ok: true,
+      results: [
+        {
+          requiredDeliverableId: DELIVERABLE_ID,
+          archiveCheckStatus: 'failed',
+          archiveMissingEntries: ['Main.java'],
+        },
+      ],
+    });
+  });
+
+  it('deliverable chưa có dòng → archiveCheckStatus null, không phải "không cần kiểm"', async () => {
+    // Ca 3 trong Review Focus, phía server. Agent sẽ coi null là chưa có kết
+    // luận và giữ thư mục.
+    const { service } = createHarness();
+
+    const ack = await service.getArchiveStatuses(identity, [DELIVERABLE_ID]);
+
+    expect(ack).toEqual({
+      ok: true,
+      results: [
+        { requiredDeliverableId: DELIVERABLE_ID, archiveCheckStatus: null, archiveMissingEntries: null },
+      ],
+    });
+  });
+
+  it('refuses a deliverable that does not belong to this session', async () => {
+    // Ca 7 trong Review Focus: deliverable của phiên khác được coi như không tồn tại.
+    const { service, submissions } = createHarness({ deliverable: null });
+
+    const ack = await service.getArchiveStatuses(identity, [OTHER_DELIVERABLE_ID]);
+
+    expect(ack).toMatchObject({ ok: false, code: 'DELIVERABLE_NOT_FOUND' });
+    expect(submissions.find).not.toHaveBeenCalled();
+  });
+
+  it('vẫn trả kết quả sau grace period, và không kiểm cửa sổ nhận bài', async () => {
+    // Ca 8 trong Review Focus. Agent còn kết nối sau khi hết hạn nộp vẫn
+    // phải biết kết luận, nếu không sẽ giữ thư mục mãi.
+    const { service, examSessions } = createHarness({
+      session: session({
+        status: 'completed',
+        endTime: new Date(Date.now() - SUBMISSION_GRACE_PERIOD_MS - 60_000),
+      }),
+    });
+
+    const ack = await service.getArchiveStatuses(identity, [DELIVERABLE_ID]);
+
+    expect(ack).toMatchObject({ ok: true });
+    expect(examSessions.findById).not.toHaveBeenCalled();
+  });
+
+  it('không đụng storage', async () => {
+    const { service, storage } = createHarness();
+
+    await service.getArchiveStatuses(identity, [DELIVERABLE_ID]);
+
+    expect(storage.generateDownloadUrl).not.toHaveBeenCalled();
+    expect(storage.generateUploadUrl).not.toHaveBeenCalled();
+  });
+});
