@@ -3,11 +3,9 @@ import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildExecRequest, RunnableCase } from '../../grading/test-bundle/run-source';
-import { ExecResult, JAVA_LIMITS, SANDBOX_CONTRACT_VERSION } from '../../sandbox/contract';
+import { ExecResult, SANDBOX_CONTRACT_VERSION } from '../../sandbox/contract';
 import { spawnCli } from '../../sandbox-worker/docker-cli';
 import { handleExec, WorkerDeps } from '../../sandbox-worker/handle-exec';
-
-export { JAVA_LIMITS };
 
 /**
  * Chạy bài Java qua worker THẬT (Docker + image cine-sandbox-java:1). Giới hạn lấy từ `sandbox/contract.ts` (Task 12).
