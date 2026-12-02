@@ -7,7 +7,7 @@ import {
 } from '../../exam-session/declared-language';
 import { lockTeacherScoring } from '../scoring/teacher-lock';
 import { AddProblemDto } from './problem.dto';
-import { cloneRubricForQuestion } from './question-rubric';
+import { cloneRubricForQuestion, QS_TEMPLATE_REFUSAL } from './question-rubric';
 import { loadStudentBoard, StudentBoardRow } from './student-total.query';
 import { ensureDefaultProblem } from './resolve-problem-config';
 
@@ -34,6 +34,8 @@ export interface ProblemView {
 /** Ngữ cảnh mà đề nhiều câu cần để kiểm D1 (rubric) và D2 (ngôn ngữ), đọc dưới khoá giảng viên. */
 export interface AuthoringContext {
   rubricId: string | null;
+  /** Loại rubric mẫu của phiên. Vắng mặt = chưa rõ (coi như chung). Rubric theo câu hỏi bị từ chối sớm, trước mọi lệnh ghi. */
+  rubricKind?: 'qa' | 'qs';
   /** Tổng tiêu chí của rubric phiên, đơn vị phần trăm điểm; 0 khi chưa có rubric. */
   rubricTotalHundredths: number;
   /** Ngôn ngữ khai trong các yêu cầu nộp của phiên, đã khử trùng. */
@@ -61,6 +63,7 @@ export async function authoringContextOf(m: EntityManager, sessionId: string): P
     throw new NotFoundException('Không tìm thấy phiên thi.');
   }
   const rubricId = (session.rubric_id as string | null) ?? null;
+  const [kindRow] = rubricId === null ? [] : await m.query(`SELECT kind FROM examcollect.rubric WHERE id = $1`, [rubricId]);
   const [total] = await m.query(
     `SELECT COALESCE(ROUND(SUM(max_points) * 100)::int, 0) AS total
        FROM examcollect.rubric_criterion WHERE rubric_id = $1`,
@@ -77,6 +80,7 @@ export async function authoringContextOf(m: EntityManager, sessionId: string): P
   );
   return {
     rubricId,
+    rubricKind: kindRow?.kind === 'qs' ? 'qs' : 'qa',
     rubricTotalHundredths: rubricId === null ? 0 : Number(total.total),
     languages: [...new Set(deliverables.map((d) => d.language).filter((l): l is string => l !== null))],
     deliverables: deliverables.map((d) => ({ id: d.id, filename: d.required_filename })),
@@ -113,6 +117,10 @@ export function planAuthoredProblems(
     const pointsHundredths = toHundredths(q.points, ordinal);
     if (ctx.rubricId === null) {
       throw new BadRequestException('Phiên chưa gắn rubric mẫu: đề nhiều câu cần một rubric để tách tiêu chí cho từng câu.');
+    }
+    // Cùng lý do với kiểm tổng điểm bên dưới: từ chối ở đây, trước mọi lệnh ghi (xem QS_TEMPLATE_REFUSAL).
+    if (ctx.rubricKind === 'qs') {
+      throw new BadRequestException(QS_TEMPLATE_REFUSAL);
     }
     // Kiểm ở đây (trước mọi lệnh ghi), không để `cloneRubricForQuestion` ném giữa transaction khi đã ghi đề và tham chiếu.
     if (ctx.rubricTotalHundredths <= 0) {
