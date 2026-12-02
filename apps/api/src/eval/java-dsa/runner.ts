@@ -44,5 +44,6 @@ export interface RunCaseSpec {
 export async function runJava(deps: WorkerDeps, source: string, method: string, cases: RunCaseSpec[]): Promise<ExecResult> {
   const runnable: RunnableCase[] = cases.map((c) => ({ name: c.name, group: c.group, input: c.stdin, expected: c.expected }));
   const req = buildExecRequest('java', source, runnable, JAVA_JOB_BUDGET_MS, { kind: 'java_function', method, listOutput: 'json' });
-  return handleExec({ contract: SANDBOX_CONTRACT_VERSION, kind: 'exec', jobId: randomUUID(), ...req, limits: JAVA_LIMITS }, deps, null);
+  // `req` đã mang JAVA_LIMITS (buildExecRequest): không khai lại ở đây để chỉ có một nguồn.
+  return handleExec({ contract: SANDBOX_CONTRACT_VERSION, kind: 'exec', jobId: randomUUID(), ...req }, deps, null);
 }

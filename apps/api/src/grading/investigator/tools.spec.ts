@@ -1,7 +1,7 @@
-import { unavailableExec } from '../../sandbox/contract';
+import { JAVA_LIMITS, unavailableExec } from '../../sandbox/contract';
 import { CTX } from './testing/context';
 import { execResult, fakeSandbox } from './testing/fake-sandbox';
-import { ToolRunner } from './tools';
+import { programProblem, ToolRunner } from './tools';
 import { TOOL_OUTPUT_MAX_BYTES } from './truncate';
 import { Workspace } from './workspace';
 
@@ -153,6 +153,45 @@ describe('bốn công cụ', () => {
     expect(toolCall.status).toBe('error');
     expect(toolCall.output).toMatch(/theo từng nhóm/);
     expect(sandbox.requests).toHaveLength(0);
+  });
+
+  describe('Java trong điều tra — giới hạn và trần ca đã chốt (Task 12)', () => {
+    const JCTX = { ...CTX, language: 'java' } as unknown as typeof CTX;
+    const cases = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `t${i}`, group: 'g', input: '', expected: '' }));
+
+    it('run và run_tests gửi JAVA_LIMITS, không rơi về 2 000 ms / 64 pids của hợp đồng', async () => {
+      const sandbox = fakeSandbox(() => execResult([{ status: 'pass' }]));
+      const r = new ToolRunner(JCTX, Workspace.fromContext(JCTX), sandbox, () => 1_000);
+      await r.execute('tc-1', { tool: 'run', args: { input: '1' } });
+      await r.execute('tc-2', { tool: 'run_tests', args: { group: null } });
+      expect(sandbox.requests.map((q) => q.limits)).toEqual([JAVA_LIMITS, JAVA_LIMITS]);
+    });
+
+    it('cpp không khai limits: mặc định của hợp đồng không đổi', async () => {
+      const sandbox = fakeSandbox(() => execResult([{ status: 'pass' }]));
+      await runner(sandbox).execute('tc-1', { tool: 'run', args: { input: '1' } });
+      expect(sandbox.requests[0]).not.toHaveProperty('limits');
+    });
+
+    it('Java: một nhóm 41 ca → programProblem báo system nêu trần 40, và run_tests không gửi job', async () => {
+      const big = { ...JCTX, testBundle: { id: 'x', cases: cases(41) } } as unknown as typeof CTX;
+      expect(programProblem(big)).toMatchObject({ class: 'system', reason: expect.stringContaining('40') });
+      const sandbox = fakeSandbox(() => execResult([]));
+      const { toolCall } = await new ToolRunner(big, Workspace.fromContext(big), sandbox, () => 1).execute('tc-1', {
+        tool: 'run_tests',
+        args: { group: null },
+      });
+      expect(toolCall.status).toBe('error');
+      expect(toolCall.output).toMatch(/40 ca/);
+      expect(sandbox.requests).toHaveLength(0);
+    });
+
+    it('Java: đúng 40 ca vẫn được gửi đi (trần là 40, không thấp hơn)', async () => {
+      const ok = { ...JCTX, testBundle: { id: 'x', cases: cases(40) } } as unknown as typeof CTX;
+      const sandbox = fakeSandbox(() => execResult([]));
+      await new ToolRunner(ok, Workspace.fromContext(ok), sandbox, () => 1).execute('tc-1', { tool: 'run_tests', args: { group: null } });
+      expect(sandbox.requests).toHaveLength(1);
+    });
   });
 
   it('bài không biên dịch → ok (thước đã đo), phần có cấu trúc giữ log', async () => {
