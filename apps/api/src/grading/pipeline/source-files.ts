@@ -2,6 +2,7 @@ import * as yauzl from 'yauzl';
 import { detectArchiveFormat } from '../../submission/archive-check/archive-reader';
 import type { SandboxLanguage } from '../../sandbox/contract';
 import { ArchiveEntry, planExtraction, SOURCE_EXTRACTION_LIMITS } from './archive-rules';
+import { hasPackage, javaFileName, prefixJava } from './java-source';
 
 export type SourceFiles =
   | { kind: 'ok'; files: { path: string; content: string }[]; entry: string | null; dropped: string[] }
@@ -15,6 +16,9 @@ const SOURCE_EXTENSIONS: Record<SandboxLanguage, ReadonlySet<string>> = {
 };
 
 const submission = (reason: string): SourceFiles => ({ kind: 'ungradable', class: 'submission', reason });
+
+/** Chế độ gọi hàm Java không đọc được `package` (spec C, mục 5.4): lỗi của bài. */
+const JAVA_PACKAGE_REFUSAL = 'bài Java có khai báo package — chế độ gọi hàm không hỗ trợ package';
 
 /**
  * Byte bài nộp → file mã nguồn cho `investigate()`. Không tin gì của bài nộp: file nén nhận dạng
@@ -31,6 +35,10 @@ export async function sourceFilesOf(bytes: Buffer, declaredFilename: string, lan
   if (format === 'unknown') {
     const content = decode(bytes);
     if (content === null) return submission(`bài nộp "${short(declaredFilename)}" không phải file văn bản`);
+    if (language === 'java') {
+      if (hasPackage(content)) return submission(JAVA_PACKAGE_REFUSAL);
+      return { kind: 'ok', files: [{ path: javaFileName(content), content: prefixJava(content) }], entry: null, dropped: [] };
+    }
     const path = language === 'cpp' ? 'main.cpp' : 'main.py';
     return { kind: 'ok', files: [{ path, content }], entry: language === 'python' ? path : null, dropped: [] };
   }
@@ -53,6 +61,12 @@ export async function sourceFilesOf(bytes: Buffer, declaredFilename: string, lan
     const content = decode(f.bytes);
     if (content === null) dropped.push(f.path);
     else files.push({ path: f.path, content });
+  }
+  if (language === 'java') {
+    for (const f of files) {
+      if (hasPackage(f.content)) return submission(JAVA_PACKAGE_REFUSAL);
+      f.content = prefixJava(f.content);
+    }
   }
   files.sort((a, b) => a.path.localeCompare(b.path));
   if (files.length === 0) return submission('bài nộp không có file mã nguồn nào');

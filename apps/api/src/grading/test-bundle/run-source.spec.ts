@@ -10,13 +10,13 @@ describe('buildExecRequest() — job chạy một mã nguồn đáp án', () => 
   it('cpp: một file main.cpp, không driver, không entry, ngân sách mặc định 60 s', () => {
     const r = buildExecRequest('cpp', 'int main(){}', CASES);
     expect(r.language).toBe('cpp');
-    expect(r.program).toEqual({ files: [{ path: 'main.cpp', ref: { kind: 'inline', content: 'int main(){}' } }], driver: null, entry: null });
+    expect(r.program).toEqual({ files: [{ path: 'main.cpp', ref: { kind: 'inline', content: 'int main(){}' } }], driver: null, entry: null, harness: null });
     expect(r.budgetMs).toBe(TEST_RUN_BUDGET_MS);
   });
 
   it('python: main.py và entry main.py (python không driver thì hợp đồng đòi khai entry)', () => {
     const r = buildExecRequest('python', 'print(1)', CASES);
-    expect(r.program).toEqual({ files: [{ path: 'main.py', ref: { kind: 'inline', content: 'print(1)' } }], driver: null, entry: 'main.py' });
+    expect(r.program).toEqual({ files: [{ path: 'main.py', ref: { kind: 'inline', content: 'print(1)' } }], driver: null, entry: 'main.py', harness: null });
   });
 
   it('mỗi ca mang stdin và expected inline; expected null giữ null (công cụ run: chạy và lấy stdout)', () => {
@@ -83,5 +83,35 @@ describe('summarizeExec() — kết quả worker thành kết cục của lượ
     expect(s.cases[0].diff).toHaveLength(DIFF_MAX_CHARS);
     expect(JSON.stringify(s)).not.toContain('bí mật');
     expect(Object.keys(s.cases[0]).sort()).toEqual(['diff', 'ms', 'name', 'status']);
+  });
+});
+
+describe('buildExecRequest() — Java (spec C)', () => {
+  const HARNESS = { kind: 'java_function' as const, method: 'twoSum', listOutput: 'json' as const };
+
+  it('java: file theo lớp public (mặc định Solution.java), harness đi kèm, không driver, không entry', () => {
+    const r = buildExecRequest('java', 'class Solution { }', CASES, undefined, HARNESS);
+    expect(r.language).toBe('java');
+    expect(r.program.files[0].path).toBe('Solution.java');
+    expect(r.program.driver).toBeNull();
+    expect(r.program.entry).toBeNull();
+    expect(r.program.harness).toEqual(HARNESS);
+  });
+
+  it('java: mã nguồn gửi đi đã có tiền tố import ở dòng 1', () => {
+    const r = buildExecRequest('java', 'class Solution { }', CASES, undefined, HARNESS);
+    const ref = r.program.files[0].ref as { kind: string; content: string };
+    expect(ref.content.startsWith('import java.util.*; import java.util.function.*; class Solution')).toBe(true);
+  });
+
+  it('java không có harness → ném lỗi nêu harness, không dựng job', () => {
+    expect(() => buildExecRequest('java', 'class Solution { }', CASES)).toThrow(/harness/);
+  });
+
+  it('cpp và python không đổi: harness null, không có tiền tố Java', () => {
+    expect(buildExecRequest('cpp', 'int main(){}', CASES).program.harness).toBeNull();
+    const py = buildExecRequest('python', 'print(1)', CASES);
+    expect(py.program.harness).toBeNull();
+    expect((py.program.files[0].ref as { content: string }).content).toBe('print(1)');
   });
 });

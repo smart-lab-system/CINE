@@ -123,3 +123,40 @@ describe('sourceFilesOf — byte bài nộp thành file mã nguồn (§2.1, §4.
     expect(out).toMatchObject({ kind: 'ok', dropped: ['x.cpp'] });
   });
 });
+
+describe('sourceFilesOf — Java (spec C, 5.4)', () => {
+  it('một file không nén: tên theo lớp public (mặc định Solution.java), có tiền tố, không entry', async () => {
+    const r = await sourceFilesOf(Buffer.from('class Solution { static int f() { return 1; } }'), 'bai.java', 'java');
+    expect(r.kind).toBe('ok');
+    if (r.kind !== 'ok') return;
+    expect(r.files[0].path).toBe('Solution.java');
+    expect(r.files[0].content.startsWith('import java.util.*; import java.util.function.*; class Solution')).toBe(true);
+    expect(r.entry).toBeNull();
+  });
+
+  it('một file có lớp public Main → Main.java', async () => {
+    const r = await sourceFilesOf(Buffer.from('public class Main { }'), 'bai.java', 'java');
+    expect(r.kind === 'ok' && r.files[0].path).toBe('Main.java');
+  });
+
+  it('file có dòng package → lỗi của BÀI (submission), không chạy', async () => {
+    const r = await sourceFilesOf(Buffer.from('package com.x;\nclass Solution { }'), 'bai.java', 'java');
+    expect(r).toMatchObject({ kind: 'ungradable', class: 'submission' });
+  });
+
+  it('zip nhiều file .java: mọi file có tiền tố, sắp theo tên, không entry', async () => {
+    const zip = await makeZip({ 'Solution.java': 'class Solution { }', 'Helper.java': 'class Helper { }' });
+    const r = await sourceFilesOf(zip, 'bai.zip', 'java');
+    expect(r.kind).toBe('ok');
+    if (r.kind !== 'ok') return;
+    expect(r.files.map((f) => f.path)).toEqual(['Helper.java', 'Solution.java']);
+    expect(r.files.every((f) => f.content.startsWith('import java.util.*;'))).toBe(true);
+    expect(r.entry).toBeNull();
+  });
+
+  it('zip mà một file có package → lỗi của bài', async () => {
+    const zip = await makeZip({ 'A.java': 'package p;\nclass A { }' });
+    const r = await sourceFilesOf(zip, 'bai.zip', 'java');
+    expect(r).toMatchObject({ kind: 'ungradable', class: 'submission' });
+  });
+});
