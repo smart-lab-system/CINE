@@ -1,6 +1,6 @@
 # Ma trận 150 bài DSA Java trên sandbox thật (2026-12-02, Task 13)
 
-**Trạng thái:** lượt đầu của ma trận. Không có lượt trước để so. Kết quả khớp `adjudication.json` 150/150, nhưng 16 tệp có nhãn tên không khớp kết cục thật (mục 3). Các tiêu chí chữ của spec §6.1 về `correct_*`, `compilation_error` và `TLE` chỉ đạt khi bỏ qua 16 nhãn sai đó, và các nhãn này được ghi nhận trong phân xử từ Task 11.
+**Trạng thái:** lượt đầu của ma trận. Không có lượt trước để so. Kết quả khớp `adjudication.json` 150/150, nhưng 16 tệp có tên không khớp kết cục thật: 14 nhãn sai đã xác nhận và 2 tệp `TLE` chưa kiểm được với cỡ ca hiện có (mục 3). Các tiêu chí chữ của spec §6.1 về `correct_*`, `compilation_error` và `TLE` chỉ đạt khi bỏ qua 16 tệp đó, và các phân xử này được ghi trong `adjudication.json` từ Task 11.
 
 ## 1. Môi trường và lệnh
 
@@ -31,16 +31,17 @@
 | Mọi kết cục khớp `adjudication.json` | **Đạt**, 150/150 |
 | Không job nào treo hay vượt ngân sách | **Đạt**, 0 `aborted`, 0 `unavailable` |
 | Đệ quy vô hạn ra `recursion_limit` hoặc `runtime_crash`, worker không sập | **Đạt**: `10_nth_fibonacci_number/TLE.java` ra `runtime_crash` (container hết bộ nhớ, đúng mục 5 của bản ghi giới hạn Java) |
-| Bài quá giờ thật ra `timeout` | Đạt cho các bài có phân xử là quá giờ (19 `timeout`); xem nhãn sai bên dưới |
+| Bài có phân xử là quá giờ ra `timeout` | **Đạt**: 19/19 (`mismatchKinds` không có cặp `timeout->…` hay `…->timeout`, nên tập bài ra `timeout` trùng đúng tập bài được phân xử là quá giờ) |
 | Mọi `correct_*` đạt mọi ca | **Không đạt theo chữ**: 71/75 `correct_*` đạt; 4 tệp `correct_*` là bài thật sự sai (nhãn sai) |
 | 25/25 `compilation_error` ra `compile_error` | **Không đạt theo chữ**: 21/25 ra `compile_error`; 4 tệp là nhãn sai |
-| Bài `TLE` thật ra `timeout` | **Không đạt theo chữ**: 17/25 tệp `TLE` ra `timeout`; 8 tệp là nhãn sai |
+| Tệp tên `TLE` ra `timeout` | **Không đạt theo chữ**: 17/25 tệp `TLE` ra `timeout`; 8 tệp không ra: 6 nhãn sai đã xác nhận, 2 chưa kiểm được (dòng dưới) |
 
-**Nhãn tên tệp không khớp kết cục (16 tệp).** Mỗi tệp đã có lý do ghi trong `adjudication.json` từ Task 11, nên đây là lỗi nhãn của bộ dữ liệu chứ không phải lỗi bộ chạy:
+**Tên tệp không khớp kết cục (16 tệp).** Mỗi tệp đã có lý do ghi trong `adjudication.json` từ Task 11. 14 tệp là nhãn sai đã xác nhận, lỗi của bộ dữ liệu chứ không phải của bộ chạy. 2 tệp `TLE` (16, 23) được phân xử là chưa kiểm được, nên không gọi là nhãn sai:
 
 - `correct_*` nhưng sai (4): `06_first_and_last_occurrences/correct_3.java`, `13_maximum_weight_node/correct_3.java`, `15_find_unique_element/correct_1.java`, `20_anagram/correct_2.java`.
 - `compilation_error` nhưng biên dịch được (4): `04_trapping_rain_water` và `07_median_of_2_sorted_arrays_of_different_sizes` (tên phương thức sai, ra `runtime_crash`); `21_circle_of_strings` (chữ ký sai, `runtime_crash`); `17_longest_subarray_with_sum_k` (đúng, ra `pass`).
-- `TLE` nhưng không quá giờ (8): `08_missing_in_array`, `11_subset_sum_problem`, `14_minimum_cost_path`, `16_frequencies_in_a_limited_array`, `18_palindrome_linked_list`, `19_reverse_a_linked_list`, `23_remove_consonants_from_a_string` (đúng, ra `pass`); `10_nth_fibonacci_number/TLE.java` (đệ quy vô hạn, ra `runtime_crash`).
+- `TLE` nhưng không quá giờ, nhãn sai đã xác nhận (6): `08_missing_in_array`, `11_subset_sum_problem`, `14_minimum_cost_path`, `18_palindrome_linked_list`, `19_reverse_a_linked_list` (đúng, ra `pass`); `10_nth_fibonacci_number/TLE.java` (đệ quy vô hạn, ra `runtime_crash`).
+- `TLE` nhưng không quá giờ, chưa kiểm được với cỡ ca hiện có (2): `16_frequencies_in_a_limited_array/TLE.java` (O(n²) nhưng đúng mọi ca, ra `pass`); `23_remove_consonants_from_a_string/TLE.java` (ra `pass`). Phân xử ghi là "NHÃN TLE CHƯA KIỂM ĐƯỢC": chưa đủ cỡ ca để kết luận là sai.
 
 Không đổi `adjudication.json` và không đổi tên tệp để khớp kết quả. Sửa nhãn là thay đổi bộ dữ liệu, cần người dùng quyết.
 

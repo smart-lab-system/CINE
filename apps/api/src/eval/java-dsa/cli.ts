@@ -73,6 +73,8 @@ async function outcomesOf(q: QuestionData, expected: ExpectedFile, deps: Deps): 
     }));
     const r = await runJava(deps, s.source, q.method, cases);
     const actual = matrixOutcome({
+      // Thiếu thông tin biên dịch (r.compile là null) được coi là chưa biên dịch. unavailable được xét trước trong
+      // matrixOutcome, nên worker không trả kết quả vẫn ra 'unavailable', không thành 'compile_error'.
       compileOk: r.compile?.ok ?? false,
       unavailable: r.unavailable !== null,
       aborted: r.aborted !== null,
@@ -133,6 +135,8 @@ async function matrix(root: string): Promise<number> {
     rows,
   };
   process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+  // correctFailures chỉ được báo trong report, KHÔNG quyết định mã thoát: phân xử trong adjudication.json là nguồn đúng
+  // (có thể gắn nhãn khác tên tệp), nên điều kiện thoát là không lệch so với phân xử và không thiếu phân xử.
   return summary.mismatches.length === 0 && unmatchedAdjudication.length === 0 ? 0 : 1;
 }
 
