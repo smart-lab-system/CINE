@@ -102,6 +102,20 @@ export const limits = z.object({
 });
 export type Limits = z.infer<typeof limits>;
 
+/*
+ * Giới hạn của job Java, chốt theo đo trên Docker Desktop (Task 12, 2026-12-02; bản ghi docs/rehearsals/2026-12-02-java-limits.md).
+ * Mọi nơi dựng job Java (chạy thử, sinh gói, bộ chạy eval, bài kiểm worker) dùng cùng hằng này để không lệch nhau.
+ * - Trần ca 6 000 ms: JVM nguội ~390 ms (p95 456 ms); ca n = 300 000 ~806 ms (p95 849 ms). Gấp 7 lần ca nặng nhất đo được.
+ * - Pids 64: luồng JVM đỉnh 15 trong mọi lượt đo; gấp 4 lần.
+ * - Bộ nhớ 512 MB: đỉnh RSS ca hợp lệ ~67 MB; cờ MaxRAMPercentage=60 (programs.ts) giữ heap ~307 MB, còn dư ~180 MB.
+ * - 40 ca một job: 120 000 ms / 40 = 3 000 ms mỗi ca, gấp ~3,5 lần ca nặng nhất đo được. Đây là đề xuất chờ duyệt gói.
+ */
+export const JAVA_WALL_MS_PER_CASE = 6_000;
+export const JAVA_MEMORY_MB = 512;
+export const JAVA_PIDS = 64;
+export const JAVA_MAX_CASES_PER_JOB = 40;
+export const JAVA_LIMITS: Limits = { wallMsPerCase: JAVA_WALL_MS_PER_CASE, memoryMb: JAVA_MEMORY_MB, pids: JAVA_PIDS, outputBytes: 4 * MiB };
+
 /** Hình dạng ở spec §14.1. `checker` khai trước, chưa cài (worker trả `unavailable`). */
 export const comparator = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('exact') }),

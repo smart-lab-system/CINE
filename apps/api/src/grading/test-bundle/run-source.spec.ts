@@ -1,3 +1,4 @@
+import { JAVA_LIMITS } from '../../sandbox/contract';
 import { execResult } from '../investigator/testing/fake-sandbox';
 import { buildExecRequest, COMPILE_LOG_MAX_CHARS, DIFF_MAX_CHARS, summarizeExec, TEST_RUN_BUDGET_MS } from './run-source';
 
@@ -29,6 +30,16 @@ describe('buildExecRequest() — job chạy một mã nguồn đáp án', () => 
 
   it('ngân sách tuỳ chỉnh được truyền xuống', () => {
     expect(buildExecRequest('cpp', 'x', CASES, 5_000).budgetMs).toBe(5_000);
+  });
+
+  it('java mang giới hạn Java đã chốt (không để worker rơi về mặc định 2 000 ms / 64 pids)', () => {
+    const r = buildExecRequest('java', 'class Solution { int f() { return 1; } }', CASES, 120_000, { kind: 'java_function', method: 'f', listOutput: 'json' });
+    expect(r.limits).toEqual(JAVA_LIMITS);
+  });
+
+  it('cpp và python không khai giới hạn (vẫn dùng mặc định của hợp đồng)', () => {
+    expect(buildExecRequest('cpp', 'x', CASES).limits).toBeUndefined();
+    expect(buildExecRequest('python', 'x', CASES).limits).toBeUndefined();
   });
 });
 

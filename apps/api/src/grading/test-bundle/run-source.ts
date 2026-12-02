@@ -1,6 +1,6 @@
 import { ExecResult, SandboxLanguage } from '../../sandbox/contract';
 import { ExecRequest } from '../../sandbox/sandbox.client';
-import { JavaHarness } from '../../sandbox/contract';
+import { JAVA_LIMITS, JavaHarness } from '../../sandbox/contract';
 import { javaFileName, prefixJava } from '../pipeline/java-source';
 
 /** Ngân sách của MỘT job chạy thử (spec §4.3, D-D). Hết thì worker dừng và trả phần đã chạy, `aborted: 'budget'`. */
@@ -49,11 +49,14 @@ export function buildExecRequest(
   if (language === 'java') {
     // Java (spec C): bộ chạy gọi hàm là bắt buộc; không có thì không có cách nào gọi phương thức của bài.
     if (harness === null) throw new Error('Java cần harness gọi hàm (program.harness) để chạy');
+    // Giới hạn Java chốt theo đo (Task 12). Không khai thì worker dùng mặc định chung (2 000 ms, 64 pids) và JVM nguội
+    // có thể bị tính là quá giờ; hằng này là nguồn duy nhất cho mọi job Java.
     return {
       language,
       program: { files: [{ path: javaFileName(source), ref: inline(prefixJava(source)) }], driver: null, entry: null, harness },
       cases: cases.map(toCase),
       budgetMs,
+      limits: JAVA_LIMITS,
     };
   }
   const file = language === 'python' ? 'main.py' : 'main.cpp';

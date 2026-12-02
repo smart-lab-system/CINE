@@ -210,8 +210,10 @@ export async function compile(
 }
 
 /**
- * Cờ JVM của bài Java (spec C). Không PerfData: container không có /tmp ghi được cho hsperfdata. Giá trị chốt theo đo
- * ở Task 12 của plan; đổi có chủ đích và ghi vào bản ghi đo.
+ * Cờ JVM của bài Java (spec C). Không PerfData: container không có /tmp ghi được cho hsperfdata.
+ * Chốt theo đo ngày 2026-12-02 (docs/rehearsals/2026-12-02-java-limits.md): MaxRAMPercentage 60 giữ heap ~307 MB trong
+ * container 512 MB, đỉnh RSS khi cấp phát tới OOM 333 MB; 50 và 75 đã đo nhưng không đổi kết luận cho ca hợp lệ.
+ * Đổi có chủ đích: sửa test trong programs.spec.ts và ghi bản đo mới.
  */
 export const JVM_FLAGS = ['-XX:+UseSerialGC', '-XX:-UsePerfData', '-XX:MaxRAMPercentage=60', '-Xshare:auto'];
 

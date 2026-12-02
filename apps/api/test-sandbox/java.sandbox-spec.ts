@@ -1,13 +1,14 @@
+import { JAVA_LIMITS } from '../src/sandbox/contract';
 import { handleExec } from '../src/sandbox-worker/handle-exec';
 import { execJobOf, inline, realDeps } from './helpers';
 
 /**
  * Bẫy của bài Java qua bộ chạy gọi hàm CineHarness trên worker THẬT (spec C, Review Focus). Chạy bằng Docker và image
- * cine-sandbox-java:1. Giới hạn ca của Java tạm 6000 ms và 128 pids (JVM khởi động nguội); giá trị chốt ở Task 12.
+ * cine-sandbox-java:1. Giới hạn lấy từ JAVA_LIMITS (đã chốt theo đo ở Task 12).
  */
 const deps = realDeps();
 const HARNESS = { kind: 'java_function' as const, method: 'twoSum', listOutput: 'json' as const };
-const LIMITS = { wallMsPerCase: 6_000, memoryMb: 512, pids: 128, outputBytes: 4 * 1024 * 1024 };
+const LIMITS = JAVA_LIMITS;
 const ONE_CASE = [{ name: 'c1', group: 'co_ban', stdin: inline('[[2,7,11,15],9]'), expected: inline('[0,1]\n') }];
 
 type JobCase = { name: string; group: string | null; stdin: ReturnType<typeof inline>; expected: ReturnType<typeof inline> | null };

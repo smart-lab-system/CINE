@@ -3,15 +3,16 @@ import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildExecRequest, RunnableCase } from '../../grading/test-bundle/run-source';
-import { ExecResult, Limits, SANDBOX_CONTRACT_VERSION } from '../../sandbox/contract';
+import { ExecResult, JAVA_LIMITS, SANDBOX_CONTRACT_VERSION } from '../../sandbox/contract';
 import { spawnCli } from '../../sandbox-worker/docker-cli';
 import { handleExec, WorkerDeps } from '../../sandbox-worker/handle-exec';
 
+export { JAVA_LIMITS };
+
 /**
- * Chạy bài Java qua worker THẬT (Docker + image cine-sandbox-java:1). Giới hạn của Java tạm (Task 9/12); ngân sách
- * của cả job đủ cho 40 ca vì mỗi ca là một JVM mới.
+ * Chạy bài Java qua worker THẬT (Docker + image cine-sandbox-java:1). Giới hạn lấy từ `sandbox/contract.ts` (Task 12).
+ * Ngân sách của một job eval; đây là ngân sách của bộ chạy eval, không phải trần sản phẩm (trần sản phẩm là JAVA_MAX_CASES_PER_JOB).
  */
-export const JAVA_LIMITS: Limits = { wallMsPerCase: 6_000, memoryMb: 512, pids: 128, outputBytes: 4 * 1024 * 1024 };
 export const JAVA_JOB_BUDGET_MS = 600_000;
 
 export function workerDeps(): WorkerDeps {
