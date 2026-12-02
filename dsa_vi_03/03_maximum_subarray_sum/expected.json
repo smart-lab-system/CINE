@@ -1,0 +1,13 @@
+{
+  "method": "maxSubarraySum",
+  "outputs": {
+    "vi_du_1": "11\n",
+    "vi_du_2": "-2\n",
+    "vi_du_3": "25\n",
+    "mot_phan_tu_am": "-5\n",
+    "toan_am": "-1\n",
+    "hon_hop": "8\n",
+    "lon_1e5_co_am": "20504\n",
+    "lon_1e5_duong": "5028996\n"
+  }
+}

@@ -1,8 +1,74 @@
 {
-  "01_largest_product/correct_1.java": { "expected": "pass", "reason": "Lời giải O(n·k) đúng; mọi ca đạt." },
-  "01_largest_product/correct_2.java": { "expected": "pass", "reason": "Lời giải đúng với static; mọi ca đạt." },
-  "01_largest_product/correct_3.java": { "expected": "pass", "reason": "Lời giải đúng; mọi ca đạt." },
-  "01_largest_product/wrong.java": { "expected": "fail", "reason": "Chỉ nhân các phần tử từ n/k đến cuối; sai kết quả ở ca ví dụ." },
-  "01_largest_product/TLE.java": { "expected": "timeout", "reason": "Vòng while(j<k) không tăng j: vòng lặp vô hạn thật, không phải chậm. Nhãn tên tệp đúng." },
-  "01_largest_product/compilation_error.java": { "expected": "compile_error", "reason": "Thiếu dấu chấm phẩy sau Arrays.sort(arr)." }
+  "01_largest_product/correct_1.java": {
+    "expected": "pass",
+    "reason": "Lời giải O(n·k) đúng; mọi ca đạt."
+  },
+  "01_largest_product/correct_2.java": {
+    "expected": "pass",
+    "reason": "Lời giải đúng với static; mọi ca đạt."
+  },
+  "01_largest_product/correct_3.java": {
+    "expected": "pass",
+    "reason": "Lời giải đúng; mọi ca đạt."
+  },
+  "01_largest_product/wrong.java": {
+    "expected": "fail",
+    "reason": "Chỉ nhân các phần tử từ n/k đến cuối; sai kết quả ở ca ví dụ."
+  },
+  "01_largest_product/TLE.java": {
+    "expected": "timeout",
+    "reason": "Vòng while(j<k) không tăng j: vòng lặp vô hạn thật, không phải chậm. Nhãn tên tệp đúng."
+  },
+  "01_largest_product/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Thiếu dấu chấm phẩy sau Arrays.sort(arr)."
+  },
+  "02_last_index_of_one/correct_1.java": {
+    "expected": "pass",
+    "reason": "Duyệt ngược từ cuối, trả chỉ số '1' đầu tiên gặp; mọi ca đạt."
+  },
+  "02_last_index_of_one/correct_2.java": {
+    "expected": "pass",
+    "reason": "Lời giải đúng; mọi ca đạt."
+  },
+  "02_last_index_of_one/correct_3.java": {
+    "expected": "pass",
+    "reason": "Lời giải đúng; mọi ca đạt."
+  },
+  "02_last_index_of_one/wrong.java": {
+    "expected": "fail",
+    "reason": "Trả chỉ số '1' ĐẦU TIÊN (return trong vòng xuôi), không phải cuối; sai ở ca 10001."
+  },
+  "02_last_index_of_one/TLE.java": {
+    "expected": "timeout",
+    "reason": "Vòng while(i>=0) không giảm i khi ký tự không phải '1': vòng lặp vô hạn thật, bắt được bằng ca nhỏ. Nhãn đúng."
+  },
+  "02_last_index_of_one/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "else đứng sau vòng for không có if tương ứng: lỗi biên dịch."
+  },
+  "03_maximum_subarray_sum/correct_1.java": {
+    "expected": "pass",
+    "reason": "Kadane có đặt lại tổng về 0 khi âm; mọi ca đạt."
+  },
+  "03_maximum_subarray_sum/correct_2.java": {
+    "expected": "pass",
+    "reason": "Kadane biến thể; mọi ca đạt."
+  },
+  "03_maximum_subarray_sum/correct_3.java": {
+    "expected": "pass",
+    "reason": "Kadane không đặt lại; mọi ca đạt."
+  },
+  "03_maximum_subarray_sum/wrong.java": {
+    "expected": "fail",
+    "reason": "Khởi tạo maxi = 0 nên mọi mảng toàn số âm ra 0 thay vì số âm lớn nhất; sai ở ca [-2,-4]."
+  },
+  "03_maximum_subarray_sum/TLE.java": {
+    "expected": "timeout",
+    "reason": "Hai vòng lồng nhau O(n²); với n = 10^5 vượt 6 giây mỗi ca. Đúng với nhãn; các ca nhỏ vẫn đúng, nên chỉ ca lớn bắt được."
+  },
+  "03_maximum_subarray_sum/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "int sum = arr; gán mảng cho biến int: lỗi kiểu biên dịch."
+  }
 }

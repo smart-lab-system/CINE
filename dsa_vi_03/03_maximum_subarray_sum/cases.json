@@ -1,0 +1,13 @@
+{
+  "method": "maxSubarraySum",
+  "cases": [
+    { "name": "vi_du_1", "group": "co_ban", "args": [[2, 3, -8, 7, -1, 2, 3]] },
+    { "name": "vi_du_2", "group": "co_ban", "args": [[-2, -4]] },
+    { "name": "vi_du_3", "group": "co_ban", "args": [[5, 4, 1, 7, 8]] },
+    { "name": "mot_phan_tu_am", "group": "bien", "args": [[-5]] },
+    { "name": "toan_am", "group": "bien", "args": [[-3, -1, -7]] },
+    { "name": "hon_hop", "group": "bien", "args": [[1, -2, 3, 4, -1, 2]] },
+    { "name": "lon_1e5_co_am", "group": "lon", "args": [{ "gen": "int_array", "n": 100000, "lo": -100, "hi": 100, "seed": 3 }] },
+    { "name": "lon_1e5_duong", "group": "lon", "args": [{ "gen": "int_array", "n": 100000, "lo": 1, "hi": 100, "seed": 9 }] }
+  ]
+}
