@@ -70,5 +70,125 @@
   "03_maximum_subarray_sum/compilation_error.java": {
     "expected": "compile_error",
     "reason": "int sum = arr; gán mảng cho biến int: lỗi kiểu biên dịch."
+  },
+  "04_trapping_rain_water/correct_1.java": {
+    "expected": "pass",
+    "reason": "Hai mảng left/right O(n); mọi ca đạt."
+  },
+  "04_trapping_rain_water/correct_2.java": {
+    "expected": "pass",
+    "reason": "Biến thể prefix/suffix O(n); mọi ca đạt."
+  },
+  "04_trapping_rain_water/correct_3.java": {
+    "expected": "pass",
+    "reason": "Biến thể hai mảng maxL/maxR; mọi ca đạt."
+  },
+  "04_trapping_rain_water/wrong.java": {
+    "expected": "fail",
+    "reason": "Dùng hai con trỏ kiểu 'container with most water' cộng min của hai đầu mỗi bước: sai kết quả."
+  },
+  "04_trapping_rain_water/TLE.java": {
+    "expected": "timeout",
+    "reason": "Với mỗi phần tử quét lại trái và phải: O(n²); n = 10^5 vượt 6 giây."
+  },
+  "04_trapping_rain_water/compilation_error.java": {
+    "expected": "runtime_crash",
+    "reason": "Biên dịch ĐƯỢC (đã kiểm bằng javac). Lỗi là tên phương thức trappingWater thay vì maxWater: lỗi hình dạng bài (mã 88), ra runtime_crash. Nhãn tên tệp không đúng."
+  },
+  "05_first_1_in_a_sorted_binary_array/correct_1.java": {
+    "expected": "pass",
+    "reason": "Quét tuyến tính, trả chỉ số 1 đầu tiên; đúng (O(n), không phải O(log n) mà đề mong; chỉ tính đúng sai)."
+  },
+  "05_first_1_in_a_sorted_binary_array/correct_2.java": {
+    "expected": "pass",
+    "reason": "Tìm nhị phân biến thể lưu ans; đúng."
+  },
+  "05_first_1_in_a_sorted_binary_array/correct_3.java": {
+    "expected": "pass",
+    "reason": "Quét tuyến tính; đúng (O(n) như correct_1)."
+  },
+  "05_first_1_in_a_sorted_binary_array/wrong.java": {
+    "expected": "fail",
+    "reason": "Khi arr[mid] = 1 đặt ei = mid-1 nhưng điều kiện si < ei bỏ sót chỉ số 0: mảng toàn 1 ra 1 thay vì 0."
+  },
+  "05_first_1_in_a_sorted_binary_array/TLE.java": {
+    "expected": "timeout",
+    "reason": "Khi arr[pivot] = 0, start = pivot và pivot không đổi (ví dụ [0,0]): vòng while vô hạn thật."
+  },
+  "05_first_1_in_a_sorted_binary_array/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Biến mid không được khai báo trước khi dùng."
+  },
+  "06_first_and_last_occurrences/correct_1.java": {
+    "expected": "pass",
+    "reason": "Quét tuyến tính, đúng; mọi ca đạt."
+  },
+  "06_first_and_last_occurrences/correct_2.java": {
+    "expected": "pass",
+    "reason": "Quét hai chiều với break; đúng; mọi ca đạt."
+  },
+  "06_first_and_last_occurrences/correct_3.java": {
+    "expected": "fail",
+    "reason": "NHÃN SAI: 'if (n <= 1) return ans;' trả danh sách RỖNG cho mảng một phần tử; đề cho phép 1 <= n nên [4],4 phải ra [0,0]. Bài thật sự sai; báo cáo riêng là lỗi dữ liệu, không phải lỗi bộ chạy."
+  },
+  "06_first_and_last_occurrences/wrong.java": {
+    "expected": "fail",
+    "reason": "Sai kết quả trên worker thật; chưa ghi rõ ca cụ thể."
+  },
+  "06_first_and_last_occurrences/TLE.java": {
+    "expected": "timeout",
+    "reason": "Vòng while treo khi x xuất hiện nhiều lần (đã kiểm cục bộ: [2,2,2,2,2], x=2 và [1,3,5,5,5,5,...], x=5 không dừng). Vòng lặp vô hạn thật, không phải chậm."
+  },
+  "06_first_and_last_occurrences/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "'for(int i = n-1; i >= 0; i-)' là cú pháp sai (thiếu toán tử hoặc đối số)."
+  },
+  "07_median_of_2_sorted_arrays_of_different_sizes/correct_1.java": {
+    "expected": "pass",
+    "reason": "Gộp hai mảng đã sắp xếp rồi lấy trung vị; mọi ca đạt."
+  },
+  "07_median_of_2_sorted_arrays_of_different_sizes/correct_2.java": {
+    "expected": "pass",
+    "reason": "Gộp hai con trỏ; mọi ca đạt."
+  },
+  "07_median_of_2_sorted_arrays_of_different_sizes/correct_3.java": {
+    "expected": "pass",
+    "reason": "Gộp hai con trỏ; mọi ca đạt."
+  },
+  "07_median_of_2_sorted_arrays_of_different_sizes/wrong.java": {
+    "expected": "fail",
+    "reason": "Chia nguyên '(arr[mid-1]+arr[mid])/2' trước khi ép double: mảng chẵn [2,3] ra 2 thay vì 2.5."
+  },
+  "07_median_of_2_sorted_arrays_of_different_sizes/TLE.java": {
+    "expected": "timeout",
+    "reason": "Chèn từng phần tử vào ArrayList bằng list.add(pos, ...) sau Collections.binarySearch: O(n²) với tổng n = 10^6; vượt 6 giây."
+  },
+  "07_median_of_2_sorted_arrays_of_different_sizes/compilation_error.java": {
+    "expected": "runtime_crash",
+    "reason": "BIÊN DỊCH ĐƯỢC (đã kiểm bằng javac). Tên phương thức là mergeof2 thay vì medianOf2: lỗi hình dạng bài (mã 88), ra runtime_crash. Nhãn tên tệp không đúng."
+  },
+  "08_missing_in_array/correct_1.java": {
+    "expected": "pass",
+    "reason": "XOR từ 1 đến n; đúng; mọi ca đạt."
+  },
+  "08_missing_in_array/correct_2.java": {
+    "expected": "pass",
+    "reason": "Sắp xếp rồi tìm; đúng; mọi ca đạt."
+  },
+  "08_missing_in_array/correct_3.java": {
+    "expected": "pass",
+    "reason": "Tổng dùng long; đúng; mọi ca đạt."
+  },
+  "08_missing_in_array/wrong.java": {
+    "expected": "fail",
+    "reason": "Với mảng một phần tử [1], vòng lặp không thấy lệch và trả 0 thay vì 2."
+  },
+  "08_missing_in_array/TLE.java": {
+    "expected": "pass",
+    "reason": "NHÃN SAI: HashSet với O(n), đúng; không quá giờ (đúng như ghi chú của spec). Tên tệp không đúng với kết cục."
+  },
+  "08_missing_in_array/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "nums-1.length không hợp lệ và nums là mảng: lỗi biên dịch."
   }
 }

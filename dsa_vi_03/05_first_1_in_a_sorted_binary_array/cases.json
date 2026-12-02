@@ -1,0 +1,14 @@
+{
+  "method": "firstIndex",
+  "cases": [
+    { "name": "vi_du_1", "group": "co_ban", "args": [[0, 0, 0, 0, 0, 0, 1, 1, 1, 1]] },
+    { "name": "vi_du_2", "group": "co_ban", "args": [[0, 0, 0, 0]] },
+    { "name": "toan_1", "group": "bien", "args": [[1, 1, 1]] },
+    { "name": "mot_1", "group": "bien", "args": [[1]] },
+    { "name": "mot_0", "group": "bien", "args": [[0]] },
+    { "name": "cuoi_1", "group": "bien", "args": [[0, 1]] },
+    { "name": "dau_0_nhieu", "group": "bien", "args": [[0, 0, 0, 1]] },
+    { "name": "lon_1e6_co_1", "group": "lon", "args": [{ "gen": "int_array_sorted", "n": 1000000, "lo": 0, "hi": 1, "seed": 8 }] },
+    { "name": "lon_1e6_toan_0", "group": "lon", "args": [{ "gen": "int_array_sorted", "n": 1000000, "lo": 0, "hi": 0, "seed": 2 }] }
+  ]
+}

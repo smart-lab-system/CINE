@@ -1,0 +1,12 @@
+{
+  "method": "find",
+  "outputs": {
+    "vi_du_1": "[2,5]\n",
+    "vi_du_2": "[6,6]\n",
+    "khong_co": "[-1,-1]\n",
+    "mot_phan_tu_co": "[0,0]\n",
+    "mot_phan_tu_khong": "[-1,-1]\n",
+    "trung_toan": "[0,4]\n",
+    "lon_1e6": "[499309,500302]\n"
+  }
+}
