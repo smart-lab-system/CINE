@@ -18,11 +18,21 @@ export const QUEUE_EXEC = 'sandbox-exec';
 export const QUEUE_MEASURE = 'sandbox-measure';
 /** `cine_run.py` thoát bằng mã này khi bài chết vì `RecursionError` (§3.5). */
 export const RECURSION_EXIT_CODE = 86;
+/**
+ * Bộ chạy gọi hàm Java (spec C, mục 5.2) thoát bằng mã này khi lỗi là của bộ chạy hoặc của gói test (JSON hỏng,
+ * kiểu không hỗ trợ, đối số vượt trần): lỗi hệ thống, không đổ cho bài.
+ */
+export const HARNESS_EXIT_CODE = 87;
+/**
+ * Bộ chạy thoát bằng mã này khi bài không có phương thức khớp tên và số đối số, hoặc có nhiều hơn một ứng viên:
+ * lỗi hình dạng của BÀI. Plan spec C thêm mã này; spec chỉ nêu 87.
+ */
+export const SHAPE_EXIT_CODE = 88;
 
 const MiB = 1024 * 1024;
 export const INLINE_MAX_CHARS = 4 * MiB;
 
-export const sandboxLanguage = z.enum(['cpp', 'python']);
+export const sandboxLanguage = z.enum(['cpp', 'python', 'java']);
 export type SandboxLanguage = z.infer<typeof sandboxLanguage>;
 
 /**
@@ -62,12 +72,25 @@ export const fileRef = z.discriminatedUnion('kind', [
 });
 export type FileRef = z.infer<typeof fileRef>;
 
+/**
+ * Mô tả bộ chạy gọi hàm của Java (spec C): tên phương thức cần gọi, và cách in kết quả. Lấy từ gói test đã ghim.
+ * `listOutput: 'lines'` in mỗi phần tử của danh sách cấp cao nhất trên một dòng (so với `unordered_lines`).
+ */
+export const javaHarness = z.object({
+  kind: z.literal('java_function'),
+  method: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/, 'tên phương thức phải là định danh Java'),
+  listOutput: z.enum(['json', 'lines']).default('json'),
+});
+export type JavaHarness = z.infer<typeof javaHarness>;
+
 export const programSpec = z.object({
   files: z.array(z.object({ path: safePath, ref: fileRef })).min(1).max(200),
   /** C++: biên dịch cùng bài. Python: chạy thay bài, import bài. Từ gói test. */
   driver: fileRef.nullable(),
   /** Python không có driver: file chạy. C++: bỏ qua. */
   entry: safePath.nullable(),
+  /** Java: bộ chạy gọi hàm (spec C). Job Java bắt buộc có; cpp/python để null. Job cũ không có trường này → null. */
+  harness: javaHarness.nullable().default(null),
 });
 export type ProgramSpec = z.infer<typeof programSpec>;
 
@@ -95,6 +118,7 @@ function pythonNeedsEntry(language: SandboxLanguage, p: ProgramSpec): boolean {
   return language !== 'python' || p.driver !== null || p.entry !== null;
 }
 const PY_ENTRY = { message: 'Python không có driver thì phải khai entry' };
+const JAVA_HARNESS = { message: 'Java cần harness gọi hàm (program.harness) lấy từ gói test đã ghim' };
 
 export const execJob = z
   .object({
@@ -121,7 +145,8 @@ export const execJob = z
     /** Ngân sách của cả job (§3.1 chốt 4): hết thì worker dừng và trả phần đã chạy, `aborted: 'budget'`. */
     budgetMs: z.number().int().min(1_000).max(3_600_000).default(120_000),
   })
-  .refine((j) => pythonNeedsEntry(j.language, j.program), PY_ENTRY);
+  .refine((j) => pythonNeedsEntry(j.language, j.program), PY_ENTRY)
+  .refine((j) => j.language !== 'java' || j.program.harness !== null, JAVA_HARNESS);
 export type ExecJob = z.infer<typeof execJob>;
 export type ExecJobInput = z.input<typeof execJob>;
 
@@ -144,6 +169,8 @@ export const measureJob = z
   })
   .refine((j) => pythonNeedsEntry(j.language, j.submission), PY_ENTRY)
   .refine((j) => j.reference === null || pythonNeedsEntry(j.language, j.reference), PY_ENTRY)
+  // D11 (spec C): bản đầu không đo độ phức tạp cho Java.
+  .refine((j) => j.language !== 'java', { message: 'Java chưa hỗ trợ đo (measure) ở bản đầu' })
   .refine((j) => j.points.every((p) => p.stdin.kind !== 'generate' || p.stdin.n === p.n), {
     message: 'điểm n phải khớp n của bộ sinh',
   });
@@ -171,6 +198,8 @@ export const caseStatus = z.enum([
   'runtime_crash',
   'recursion_limit',
   'output_limit',
+  /** Lỗi của bộ chạy hoặc gói test (mã 87 của Java): lỗi hệ thống, chỉ job Java sinh ra. */
+  'harness_error',
 ]);
 export type CaseStatus = z.infer<typeof caseStatus>;
 export const limitHit = z.enum(['time', 'memory', 'output']);

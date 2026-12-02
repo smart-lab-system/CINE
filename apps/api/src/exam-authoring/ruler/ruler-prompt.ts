@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { extractJsonObject } from '../ai-provider/authoring-prompt';
 import { RulerProposal } from './ruler-core';
 
-export type RulerLanguage = 'cpp' | 'python';
+export type RulerLanguage = 'cpp' | 'python' | 'java';
 /** `statement`: LLM tự viết đáp án và đề xuất ca. `answer`: đáp án là của giảng viên, LLM chỉ đề xuất ca. */
 export type RulerMode = 'statement' | 'answer';
 

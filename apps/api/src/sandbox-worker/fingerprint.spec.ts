@@ -1,7 +1,7 @@
 import { readFingerprint } from './fingerprint';
 import { FakeDocker } from './testing/fake-docker';
 
-const cfg = { runtime: 'runc' as const, images: { cpp: 'cpp:1', python: 'py:1' }, version: 'abc123' };
+const cfg = { runtime: 'runc' as const, images: { cpp: 'cpp:1', python: 'py:1', java: 'java:1' }, version: 'abc123' };
 const docker = (runtimes = '{"runc":{}}') =>
   new FakeDocker([
     (c) => (c.args[0] === 'version' ? { stdout: Buffer.from('27.1.1\n') } : undefined),
@@ -12,7 +12,7 @@ const docker = (runtimes = '{"runc":{}}') =>
 describe('readFingerprint — T-ISO-5', () => {
   it('ghi CPU, kernel, runtime, phiên bản docker, Id của từng image, phiên bản worker', async () => {
     const f = await readFingerprint(docker(), cfg);
-    expect(f).toMatchObject({ runtime: 'runc', dockerVersion: '27.1.1', workerVersion: 'abc123', images: { cpp: 'sha256:cpp:1', python: 'sha256:py:1' } });
+    expect(f).toMatchObject({ runtime: 'runc', dockerVersion: '27.1.1', workerVersion: 'abc123', images: { cpp: 'sha256:cpp:1', python: 'sha256:py:1', java: 'sha256:java:1' } });
     expect(f.cpuCount).toBeGreaterThan(0);
   });
 

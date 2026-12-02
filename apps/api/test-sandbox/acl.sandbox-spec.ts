@@ -42,7 +42,7 @@ describe('ACL Redis của sandbox — §3.5 luật 2', () => {
     worker = await startWorker({
       sources: [{ name: 'real', redisUrl: url, prefix }],
       runtime: RUNTIME,
-      images: { cpp: 'cine-sandbox-cpp:1', python: 'cine-sandbox-python:1' },
+      images: { cpp: 'cine-sandbox-cpp:1', python: 'cine-sandbox-python:1', java: 'cine-sandbox-java:1' },
       timingCpusets: [null], generalCpuset: null, execConcurrency: 1,
       workRoot: join(tmpdir(), 'cine-sandbox-test'), allowedDownloadHosts: [], allowHttpDownloads: false,
       version: 'test', warnings: [],

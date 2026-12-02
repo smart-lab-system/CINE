@@ -20,7 +20,7 @@ export function realDeps(): WorkerDeps {
     runner: {
       docker: spawnCli(),
       runtime: RUNTIME,
-      images: { cpp: 'cine-sandbox-cpp:1', python: 'cine-sandbox-python:1' },
+      images: { cpp: 'cine-sandbox-cpp:1', python: 'cine-sandbox-python:1', java: 'cine-sandbox-java:1' },
       fetchPolicy: { allowedHosts: [], allowHttp: false, maxBytes: 64 * 1024 * 1024 },
     },
     host: HOST,

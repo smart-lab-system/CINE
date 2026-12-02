@@ -30,7 +30,7 @@ beforeAll(async () => {
       { name: 'eval', redisUrl: REDIS_URL, prefix: prefixes.eval },
     ],
     runtime: RUNTIME,
-    images: { cpp: 'cine-sandbox-cpp:1', python: 'cine-sandbox-python:1' },
+    images: { cpp: 'cine-sandbox-cpp:1', python: 'cine-sandbox-python:1', java: 'cine-sandbox-java:1' },
     timingCpusets: [null],   // K = 1
     generalCpuset: null,
     execConcurrency: 2,

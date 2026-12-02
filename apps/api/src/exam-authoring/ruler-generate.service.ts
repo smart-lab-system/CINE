@@ -35,7 +35,12 @@ import { RULER_PROVIDER, RulerProvider, RulerProviderFailure } from './ruler/rul
 /** Job nhỏ để biết worker còn sống TRƯỚC khi tốn một lời gọi model. */
 const PREFLIGHT_BUDGET_MS = 10_000;
 const PREFLIGHT_CASE = 'preflight';
-const PREFLIGHT_CODE: Record<SandboxLanguage, string> = { cpp: 'int main() { return 0; }\n', python: 'pass\n' };
+// Java: preflight dùng harness `probe` (Task 10 của plan). Tạm: lớp rỗng có `probe`.
+const PREFLIGHT_CODE: Record<SandboxLanguage, string> = {
+  cpp: 'int main() { return 0; }\n',
+  python: 'pass\n',
+  java: 'class Solution { public int probe() { return 0; } }\n',
+};
 /**
  * Tên ca của ví dụ trong job. Có dấu chấm, mà khoá ca của gói không bao giờ có (`uniqueKey` chỉ giữ `[a-z0-9_-]`), nên
  * ví dụ không thể đụng tên một ca của model.

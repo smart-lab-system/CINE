@@ -10,6 +10,8 @@ export type SourceFiles =
 const SOURCE_EXTENSIONS: Record<SandboxLanguage, ReadonlySet<string>> = {
   cpp: new Set(['.cpp', '.cc', '.cxx', '.h', '.hpp']),
   python: new Set(['.py']),
+  // Java: xử lý đầy đủ ở Task 6. Tới lúc đó không job Java nào được tạo ra.
+  java: new Set(['.java']),
 };
 
 const submission = (reason: string): SourceFiles => ({ kind: 'ungradable', class: 'submission', reason });

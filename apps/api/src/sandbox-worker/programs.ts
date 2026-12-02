@@ -32,6 +32,8 @@ export interface RunnerEnv {
 export const DRIVER_FILE: Record<SandboxLanguage, string> = {
   cpp: '__cine_driver.cpp',
   python: '__cine_driver.py',
+  // Java không có driver: bộ chạy gọi hàm là harness trong image (spec C). Tên này không bao giờ được ghi.
+  java: '__cine_harness.java',
 };
 
 export function containerName(): string {
