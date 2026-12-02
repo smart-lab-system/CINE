@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import { CreateTestBundleDto } from './dto/create-test-bundle.dto';
+import { javaHarness } from '../../sandbox/contract';
 import { ensureDefaultProblem, setProblemTestBundle } from '../problem/resolve-problem-config';
 import { assertBundleRouteAllowed, assertSessionRouteAllowed } from '../problem/session-route-guard';
 import { lockTeacherScoring } from '../scoring/teacher-lock';
@@ -29,11 +30,22 @@ export interface BundleCaseInput {
  * chỉ là lưới an toàn cuối, và mã lỗi nó ném (`object_not_in_prerequisite_state`)
  * không được `PostgresExceptionFilter` map, nên chạm tới nó là một 500.
  */
+/** Kiểm mô tả bộ chạy Java theo hợp đồng sandbox (spec C). Sai khuôn là 400 nêu rõ trường. */
+function parseHarness(raw: Record<string, unknown>) {
+  const r = javaHarness.safeParse(raw);
+  if (!r.success) {
+    throw new BadRequestException(`harness không hợp lệ: ${r.error.issues[0]?.message ?? 'sai khuôn'}`);
+  }
+  return r.data;
+}
+
 @Injectable()
 export class TestBundleService {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
 
   async create(examSessionId: string, teacherId: string, dto: CreateTestBundleDto) {
+    // Kiểm mô tả bộ chạy TRƯỚC mọi lệnh ghi: một harness sai không được để lại gói nửa vời.
+    const harness = dto.harness === undefined ? null : parseHarness(dto.harness);
     return this.ds.transaction(async (manager) => {
       // Gói của một câu cụ thể đi qua chặn theo gói (phiên nhiều câu vẫn được); gói không khai câu thì là câu mặc định,
       // và vẫn bị chặn như trước khi phiên có nhiều câu.
@@ -49,9 +61,9 @@ export class TestBundleService {
         await this.assertProblemInSession(manager, examSessionId, dto.problemId);
       }
       const [bundle] = await manager.query(
-        `INSERT INTO examcollect.grading_test_bundle (exam_session_id, version, origin, created_by, problem_id)
-         VALUES ($1, $2, $5, $3, $4) RETURNING id, version`,
-        [examSessionId, version, teacherId, problemId, origin],
+        `INSERT INTO examcollect.grading_test_bundle (exam_session_id, version, origin, created_by, problem_id, harness)
+         VALUES ($1, $2, $5, $3, $4, $6::jsonb) RETURNING id, version`,
+        [examSessionId, version, teacherId, problemId, origin, harness === null ? null : JSON.stringify(harness)],
       );
       await this.insertCases(manager, bundle.id, dto.cases);
       return { id: bundle.id as string, version: bundle.version as number };
@@ -252,6 +264,7 @@ export class TestBundleService {
       id: bundle.id,
       version: bundle.version,
       approvedAt: bundle.approved_at,
+      harness: bundle.harness ?? null,
       cases: rows.map((r) => ({
         caseKey: r.case_key,
         group: r.group,
@@ -291,7 +304,7 @@ export class TestBundleService {
   /** Gói phải thuộc ĐÚNG phiên được truyền vào (Review Focus #3). */
   private async findOwnedBundle(examSessionId: string, bundleId: string) {
     const [bundle] = await this.ds.query(
-      `SELECT id, version, origin, created_by, approved_at, problem_id FROM examcollect.grading_test_bundle
+      `SELECT id, version, origin, created_by, approved_at, problem_id, harness FROM examcollect.grading_test_bundle
         WHERE id = $1 AND exam_session_id = $2`,
       [bundleId, examSessionId],
     );

@@ -115,6 +115,8 @@ describe('Test bundle — tạo, duyệt, ghim (e2e)', () => {
       id: bundleId,
       version: 1,
       approvedAt: null,
+      // Gói không có bộ chạy Java (spec C): harness là null; khoá có mặt từ khi gói có harness.
+      harness: null,
       cases: [
         { caseKey: 'ca1', group: 'public', input: '1\n', expectedOutput: '1\n', constraintQuote: null, autoDroppedReason: null },
       ],

@@ -32,6 +32,10 @@ export class GradingTestBundleEntity extends BaseEntity {
   @Column({ type: 'jsonb', nullable: true })
   comparator!: Record<string, unknown> | null;
 
+  /** Java (spec C, D6): bộ chạy gọi hàm của gói; null với gói cpp/python và gói cũ. Khuôn kiểm ở `javaHarness`. */
+  @Column({ type: 'jsonb', nullable: true })
+  harness!: Record<string, unknown> | null;
+
   @Column({ name: 'created_by', type: 'uuid' })
   createdBy!: string;
 
