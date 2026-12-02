@@ -1,0 +1,12 @@
+{
+  "method": "findUnique",
+  "outputs": {
+    "vi_du_1": "5\n",
+    "vi_du_2": "10\n",
+    "k2_duy_nhat_dau": "9\n",
+    "k2_nhieu_lan": "8\n",
+    "bien_1e9": "1000000000\n",
+    "k_1000": "7\n",
+    "lon_2e5": "988815260\n"
+  }
+}

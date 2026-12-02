@@ -334,5 +334,269 @@
   "14_minimum_cost_path/wrong.java": {
     "expected": "fail",
     "reason": "DP chỉ đi phải/xuống, trong khi đề cho 4 hướng. Sai trên luoi_300 (nhận 1682, đúng 1681) và luoi_500 (nhận 126115, đúng 125091)."
+  },
+  "15_find_unique_element/correct_1.java": {
+    "expected": "fail",
+    "reason": "NHÃN SAI: so 'số lần != k' thay vì 'số lần % k != 0'. Sai ở k2_nhieu_lan (k = 2, số 5 xuất hiện 4 lần là bội số hợp lệ; nhận 5, đúng 8). Bài thật sự sai; báo cáo như lỗi dữ liệu."
+  },
+  "15_find_unique_element/correct_2.java": {
+    "expected": "pass",
+    "reason": "Đếm tần suất rồi tìm số có số lần % k != 0; mọi ca đạt, kể cả n = 199999."
+  },
+  "15_find_unique_element/correct_3.java": {
+    "expected": "pass",
+    "reason": "Sắp xếp rồi nhảy theo k, O(n log n); mọi ca đạt, kể cả n = 199999."
+  },
+  "15_find_unique_element/TLE.java": {
+    "expected": "timeout",
+    "reason": "Đúng nhưng O(n²): Collections.frequency trong vòng lặp; quá 6 giây ở ca lon_2e5 (n = 199999). Đúng với nhãn; ở n = 10^5 chỉ sát ngưỡng (6,29 s), nên đã tăng lên n tối đa 2·10^5."
+  },
+  "15_find_unique_element/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Hàm không có return (result không được trả về) và thừa một dấu '}' ở cuối: lỗi biên dịch."
+  },
+  "15_find_unique_element/wrong.java": {
+    "expected": "timeout",
+    "reason": "Sai thật: count % 3 cố định, nên sai với k khác 3 (vi_du_2, k2_nhieu_lan, bien_1e9, k_1000). Đồng thời O(n²) nên quá giờ ở lon_2e5. Theo ưu tiên timeout > fail, kết cục là timeout."
+  },
+  "16_frequencies_in_a_limited_array/correct_1.java": {
+    "expected": "pass",
+    "reason": "Dùng HashMap rồi duyệt 1..n; mọi ca đạt, kể cả n = 30 000."
+  },
+  "16_frequencies_in_a_limited_array/correct_2.java": {
+    "expected": "pass",
+    "reason": "Dùng HashMap rồi duyệt 1..n; mọi ca đạt, kể cả n = 30 000."
+  },
+  "16_frequencies_in_a_limited_array/correct_3.java": {
+    "expected": "pass",
+    "reason": "Dùng HashMap rồi duyệt 1..n; mọi ca đạt, kể cả n = 30 000."
+  },
+  "16_frequencies_in_a_limited_array/TLE.java": {
+    "expected": "pass",
+    "reason": "NHÃN TLE CHƯA KIỂM ĐƯỢC: O(n²) nhưng đúng mọi ca, và ở n = 30 000 (ca lớn nhất đo được do đầu ra danh sách bị giới hạn 64 KB ở hợp đồng worker) chỉ 633 ms. Với n lớn hơn không đo được vì đầu ra bị cắt. Ghi nhận như giới hạn của ma trận, không phải lỗi bài."
+  },
+  "16_frequencies_in_a_limited_array/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Gọi getOrDefault(num, 0) không có đối tượng (thiếu map.): lỗi biên dịch."
+  },
+  "16_frequencies_in_a_limited_array/wrong.java": {
+    "expected": "fail",
+    "reason": "Trả tần suất theo thứ tự xuất hiện lần đầu (LinkedHashMap), không theo chỉ số 1..n: vi_du_1 nhận [2,2,1] thay vì [0,2,2,0,1]."
+  },
+  "17_longest_subarray_with_sum_k/correct_1.java": {
+    "expected": "pass",
+    "reason": "Prefix sum + HashMap; mọi ca đạt, kể cả n = 10^5."
+  },
+  "17_longest_subarray_with_sum_k/correct_2.java": {
+    "expected": "pass",
+    "reason": "Prefix sum + HashMap; mọi ca đạt, kể cả n = 10^5."
+  },
+  "17_longest_subarray_with_sum_k/correct_3.java": {
+    "expected": "pass",
+    "reason": "Prefix sum + HashMap; mọi ca đạt, kể cả n = 10^5."
+  },
+  "17_longest_subarray_with_sum_k/TLE.java": {
+    "expected": "timeout",
+    "reason": "Đúng nhưng O(n²) (xét mọi cặp chỉ số). Quá 6 giây ở lon_1e5 (n = 10^5, giới hạn đề). BIÊN ĐỘ MỎNG: bị dừng ở khoảng 6,29 s; hai lần đo đều timeout. Lượt đầy đủ phải đo lại."
+  },
+  "17_longest_subarray_with_sum_k/compilation_error.java": {
+    "expected": "pass",
+    "reason": "NHÃN SAI: biên dịch được (worker báo không có lỗi) và đúng mọi ca, cùng thuật toán prefix sum của đáp án. Báo cáo như lỗi dữ liệu."
+  },
+  "17_longest_subarray_with_sum_k/wrong.java": {
+    "expected": "timeout",
+    "reason": "Sai thật: cộng arr[i] thay vì arr[K] (vi_du_1 nhận 0, đúng 6; toan_so_1 nhận 3, đúng 2). Đồng thời O(n³) nên quá giờ ở lon_1e5. Theo ưu tiên timeout > fail, kết cục là timeout."
+  },
+  "18_palindrome_linked_list/correct_1.java": {
+    "expected": "pass",
+    "reason": "Đảo đệ quy (sâu n/2); mọi ca đạt, kể cả n = 10^5."
+  },
+  "18_palindrome_linked_list/correct_2.java": {
+    "expected": "pass",
+    "reason": "Tìm giữa, đảo nửa sau lặp rồi so sánh; mọi ca đạt."
+  },
+  "18_palindrome_linked_list/correct_3.java": {
+    "expected": "pass",
+    "reason": "Đảo nửa sau lặp rồi so sánh; mọi ca đạt."
+  },
+  "18_palindrome_linked_list/TLE.java": {
+    "expected": "pass",
+    "reason": "NHÃN SAI: thuật toán O(n) (tìm giữa, đảo nửa sau, so sánh), đúng mọi ca; ca lớn lon_palindrome_1e5 chỉ ~710 ms so với giới hạn 6 s. Báo cáo như lỗi dữ liệu."
+  },
+  "18_palindrome_linked_list/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Điều kiện dùng head.next=null (gán thay vì so sánh): lỗi biên dịch."
+  },
+  "18_palindrome_linked_list/wrong.java": {
+    "expected": "fail",
+    "reason": "reverseList trả về head (nút gốc, giờ là đuôi) thay vì prev, nên chỉ so một phần tử. Sai ở sai_o_nua_sau (nhận true, đúng false) và lon_palindrome_1e5 (nhận false, đúng true)."
+  },
+  "19_reverse_a_linked_list/correct_1.java": {
+    "expected": "pass",
+    "reason": "Đảo đệ quy; mọi ca đạt, kể cả n = 30 000."
+  },
+  "19_reverse_a_linked_list/correct_2.java": {
+    "expected": "pass",
+    "reason": "Đảo lặp ba con trỏ; mọi ca đạt."
+  },
+  "19_reverse_a_linked_list/correct_3.java": {
+    "expected": "pass",
+    "reason": "Đảo lặp ba con trỏ; mọi ca đạt."
+  },
+  "19_reverse_a_linked_list/TLE.java": {
+    "expected": "pass",
+    "reason": "NHÃN SAI: đảo lặp O(n), đúng mọi ca, không quá giờ. Báo cáo như lỗi dữ liệu."
+  },
+  "19_reverse_a_linked_list/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Dùng biến temp chưa khai báo (prev = temp; temp = front): lỗi biên dịch."
+  },
+  "19_reverse_a_linked_list/wrong.java": {
+    "expected": "fail",
+    "reason": "Không cập nhật pre = curr nên pre luôn null và hàm trả về null; vi_du_1 nhận null, đúng {\"list\":[4,3,2,1]}."
+  },
+  "20_anagram/correct_1.java": {
+    "expected": "pass",
+    "reason": "Đếm tần suất theo mã ký tự (256 ô); mọi ca đạt, kể cả n = 10^5."
+  },
+  "20_anagram/correct_2.java": {
+    "expected": "fail",
+    "reason": "NHÃN SAI: if (len1 == 1 && len2 == 1) return true không kiểm tra ký tự. Sai với (\"a\",\"b\"): nhận true, đúng false. Bài thật sự sai; báo cáo như lỗi dữ liệu."
+  },
+  "20_anagram/correct_3.java": {
+    "expected": "pass",
+    "reason": "Đếm tần suất 26 chữ cái; mọi ca đạt."
+  },
+  "20_anagram/TLE.java": {
+    "expected": "timeout",
+    "reason": "Vòng while không tăng i: chạy vô hạn khi hai chuỗi khác độ dài (vi_du_2, khac_do_dai). Đây là vòng lặp vô hạn thật, không phải chậm."
+  },
+  "20_anagram/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Gọi s2.tocharArray() (phải là toCharArray): lỗi biên dịch."
+  },
+  "20_anagram/wrong.java": {
+    "expected": "fail",
+    "reason": "Chỉ kiểm tra ký tự của s2 có trong s1, không đếm tần suất. Sai với dem_tan_suat (\"aab\",\"abb\": nhận true, đúng false) và lon_sai_1_ky_tu_1e5."
+  },
+  "21_circle_of_strings/correct_1.java": {
+    "expected": "pass",
+    "reason": "Bậc vào = bậc ra và kiểm liên thông; mọi ca đạt."
+  },
+  "21_circle_of_strings/correct_2.java": {
+    "expected": "pass",
+    "reason": "Lớp Graph kiểm bậc và liên thông; mọi ca đạt."
+  },
+  "21_circle_of_strings/correct_3.java": {
+    "expected": "pass",
+    "reason": "Bậc và tập đỉnh bằng mặt nạ bit; mọi ca đạt."
+  },
+  "21_circle_of_strings/TLE.java": {
+    "expected": "timeout",
+    "reason": "Đúng trên ca nhỏ, nhưng dựng cạnh giữa các chuỗi bằng vòng lặp O(n²): quá giờ ở lon_vong_1e5 và lon_lech_bac_1e5 (n = 10^5)."
+  },
+  "21_circle_of_strings/compilation_error.java": {
+    "expected": "runtime_crash",
+    "reason": "NHÃN SAI: biên dịch được (worker báo không lỗi). Chữ ký isCircle(int n, String[] arr) khác đề (isCircle(String[])), nên mọi ca lỗi lúc chạy. Báo cáo như lỗi dữ liệu. Chưa đọc stderr của harness để xác nhận thông điệp."
+  },
+  "21_circle_of_strings/wrong.java": {
+    "expected": "fail",
+    "reason": "Sai thật: vi_du_1 nhận 1 (đúng 0), vi_du_3_for_geek nhận 0 (đúng 1), lech_bac nhận 1 (đúng 0), lon_lech_bac_1e5 nhận 1 (đúng 0)."
+  },
+  "22_longest_common_substring/correct_1.java": {
+    "expected": "pass",
+    "reason": "Đệ quy có ghi nhớ rồi DP bảng; mọi ca đạt, kể cả lon_1000."
+  },
+  "22_longest_common_substring/correct_2.java": {
+    "expected": "pass",
+    "reason": "DP bảng (m+1)×(n+1); mọi ca đạt."
+  },
+  "22_longest_common_substring/correct_3.java": {
+    "expected": "pass",
+    "reason": "DP bảng; mọi ca đạt."
+  },
+  "22_longest_common_substring/TLE.java": {
+    "expected": "timeout",
+    "reason": "Đệ quy lcs_rec không ghi nhớ, độ phức tạp mũ: quá giờ ở lon_1000 (độ dài 1000). Đúng với nhãn."
+  },
+  "22_longest_common_substring/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Dùng biến d[i][j] chưa khai báo (chỉ có dp): lỗi biên dịch."
+  },
+  "22_longest_common_substring/wrong.java": {
+    "expected": "fail",
+    "reason": "Trả dp[n][m] (chung hậu tố toàn chuỗi) thay vì giá trị lớn nhất: vi_du_1 nhận 0, đúng 4."
+  },
+  "23_remove_consonants_from_a_string/correct_1.java": {
+    "expected": "pass",
+    "reason": "Duyệt từng ký tự và trả \"No Vowel\" khi rỗng; mọi ca đạt."
+  },
+  "23_remove_consonants_from_a_string/correct_2.java": {
+    "expected": "pass",
+    "reason": "Duyệt từng ký tự với isVowel; mọi ca đạt."
+  },
+  "23_remove_consonants_from_a_string/correct_3.java": {
+    "expected": "pass",
+    "reason": "Duyệt từng ký tự với bảng nguyên âm; mọi ca đạt."
+  },
+  "23_remove_consonants_from_a_string/TLE.java": {
+    "expected": "pass",
+    "reason": "NHÃN TLE CHƯA KIỂM ĐƯỢC: deleteCharAt trong vòng lặp là O(n²) về lý thuyết, nhưng ca 10^5 chỉ 633 ms (dịch chuyển bộ nhớ nhanh) và đúng mọi ca. Không quan sát được TLE trong bộ này; ghi nhận như giới hạn của phép đo."
+  },
+  "23_remove_consonants_from_a_string/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Lỗi biên dịch (worker báo compile_error); xem đuôi file để biết nguyên nhân cụ thể."
+  },
+  "23_remove_consonants_from_a_string/wrong.java": {
+    "expected": "fail",
+    "reason": "Không trả \"No Vowel\" khi không có nguyên âm: trả chuỗi rỗng. Sai với vi_du_2_khong_co, mot_phu_am, toan_phu_am (nhận \"\", đúng \"No Vowel\")."
+  },
+  "24_check_for_bst/correct_1.java": {
+    "expected": "pass",
+    "reason": "Kiểm chặn trên và chặn dưới đệ quy; mọi ca đạt, kể cả chuỗi 10^5."
+  },
+  "24_check_for_bst/correct_2.java": {
+    "expected": "pass",
+    "reason": "Duyệt inorder với prev; mọi ca đạt."
+  },
+  "24_check_for_bst/correct_3.java": {
+    "expected": "pass",
+    "reason": "Kiểm khoảng (min, max) bằng long; mọi ca đạt."
+  },
+  "24_check_for_bst/TLE.java": {
+    "expected": "timeout",
+    "reason": "O(n²): tính max/min của cây con ở mỗi nút. Quá giờ ở lon_chuoi_1e5. Đồng thời sai khóa trùng (trung_khoa nhận true, đúng false). Theo ưu tiên timeout > fail, kết cục là timeout."
+  },
+  "24_check_for_bst/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Dùng root.val, lớp Node của bộ chạy không có trường val: lỗi biên dịch."
+  },
+  "24_check_for_bst/wrong.java": {
+    "expected": "fail",
+    "reason": "Chỉ so nút với con trực tiếp, không so với tổ tiên: vi_pham_tu_to_tien nhận true, đúng false (6 nằm bên phải nút 10 nhưng nhỏ hơn 10)."
+  },
+  "25_minimum_distance_between_two_given_nodes_of_a_binary_tree/correct_1.java": {
+    "expected": "pass",
+    "reason": "Tìm LCA rồi cộng hai khoảng cách; mọi ca đạt."
+  },
+  "25_minimum_distance_between_two_given_nodes_of_a_binary_tree/correct_2.java": {
+    "expected": "pass",
+    "reason": "Tìm LCA; mọi ca đạt."
+  },
+  "25_minimum_distance_between_two_given_nodes_of_a_binary_tree/correct_3.java": {
+    "expected": "pass",
+    "reason": "Tìm LCA; mọi ca đạt."
+  },
+  "25_minimum_distance_between_two_given_nodes_of_a_binary_tree/TLE.java": {
+    "expected": "timeout",
+    "reason": "Đúng các ca nhỏ nhưng quá giờ ở lon_chuoi_1e5 (n = 10^5). Đúng với nhãn."
+  },
+  "25_minimum_distance_between_two_given_nodes_of_a_binary_tree/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Gọi Distance(root.right, b) trong khi b không có trong phạm vi: lỗi biên dịch (cannot find symbol)."
+  },
+  "25_minimum_distance_between_two_given_nodes_of_a_binary_tree/wrong.java": {
+    "expected": "fail",
+    "reason": "Trả 0 trong nhiều ca: vi_du_3_goc nhận 0 (đúng 1); cha_con, chuoi_lech, lon_chuoi_1e5 cũng nhận 0."
   }
 }
