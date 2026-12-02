@@ -3,18 +3,28 @@
  *
  *   reference <thư_mục_câu>  chạy reference.java hai lần trên cases.json; nếu xác định và mọi ca ra 'ran' thì ghi
  *                            expected.json (đầu ra của đáp án). Không đoán: có ca lỗi thì thoát khác 0 và in lý do.
- *   samples   <thư_mục_câu>  chạy mọi sub/*.java với expected.json; in kết cục theo bài (sampleOutcome) dạng JSON.
+ *   samples   <thư_mục_câu>  chạy mọi sub/*.java với expected.json; in kết cục theo bài (matrixOutcome) dạng JSON.
+ *   matrix    <thư_mục_gốc> chạy MỌI câu (thư mục NN_*) qua worker, so với adjudication.json ở thư mục gốc; in báo cáo
+ *                            JSON (khớp, lệch theo loại, bài đúng không pass, ca không có phân xử). Thoát 0 chỉ khi
+ *                            không có lệch và mọi phân xử đều có bài tương ứng.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { argsStdin, loadQuestion } from './dataset';
-import { sampleOutcome } from './matrix';
+import { argsStdin, loadQuestion, QuestionData } from './dataset';
+import { matrixOutcome, MatrixRow, summarizeMatrix } from './matrix';
 import { RunCaseSpec, runJava, workerDeps } from './runner';
 
 interface ExpectedFile {
   method: string;
   outputs: Record<string, string>;
 }
+
+interface AdjudicationEntry {
+  expected: string;
+  reason: string;
+}
+
+type Deps = ReturnType<typeof workerDeps>;
 
 function casesWithoutExpected(q: ReturnType<typeof loadQuestion>): RunCaseSpec[] {
   return q.cases.map((c) => ({ name: c.name, group: c.group, stdin: argsStdin(c.args), expected: null }));
@@ -48,13 +58,12 @@ async function reference(dir: string): Promise<number> {
   return 0;
 }
 
-async function samples(dir: string): Promise<number> {
-  const q = loadQuestion(dir);
-  const expectedPath = join(dir, 'expected.json');
-  if (!existsSync(expectedPath)) throw new Error(`thiếu expected.json — chạy lệnh reference trước: ${dir}`);
-  const expected = JSON.parse(readFileSync(expectedPath, 'utf8')) as ExpectedFile;
-  const deps = workerDeps();
-  const rows: { file: string; actual: string }[] = [];
+/**
+ * Chạy mọi bài mẫu của một câu qua worker và trả kết cục từng bài. Mỗi bài là MỘT job gồm mọi ca của câu, so với
+ * đáp án trong expected.json; job bị cắt hay thiếu ca là `aborted` (matrixOutcome), không phải pass/fail.
+ */
+async function outcomesOf(q: QuestionData, expected: ExpectedFile, deps: Deps): Promise<{ file: string; actual: string }[]> {
+  const out: { file: string; actual: string }[] = [];
   for (const s of q.samples) {
     const cases: RunCaseSpec[] = q.cases.map((c) => ({
       name: c.name,
@@ -63,24 +72,79 @@ async function samples(dir: string): Promise<number> {
       expected: expected.outputs[c.name] ?? null,
     }));
     const r = await runJava(deps, s.source, q.method, cases);
-    const actual = sampleOutcome({
+    const actual = matrixOutcome({
       compileOk: r.compile?.ok ?? false,
       unavailable: r.unavailable !== null,
+      aborted: r.aborted !== null,
+      casesTotal: q.cases.length,
       caseStatuses: r.cases.map((c) => c.status),
     });
-    rows.push({ file: s.file, actual });
+    out.push({ file: s.file, actual });
   }
+  return out;
+}
+
+function readExpected(dir: string): ExpectedFile {
+  const expectedPath = join(dir, 'expected.json');
+  if (!existsSync(expectedPath)) throw new Error(`thiếu expected.json — chạy lệnh reference trước: ${dir}`);
+  return JSON.parse(readFileSync(expectedPath, 'utf8')) as ExpectedFile;
+}
+
+async function samples(dir: string): Promise<number> {
+  const q = loadQuestion(dir);
+  const expected = readExpected(dir);
+  const rows = await outcomesOf(q, expected, workerDeps());
   process.stdout.write(JSON.stringify({ question: q.id, rows }, null, 2) + '\n');
   return 0;
 }
 
+async function matrix(root: string): Promise<number> {
+  const adjudication = JSON.parse(readFileSync(join(root, 'adjudication.json'), 'utf8')) as Record<string, AdjudicationEntry>;
+  const deps = workerDeps();
+  const questionDirs = readdirSync(root)
+    .filter((d) => /^\d{2}_/.test(d) && statSync(join(root, d)).isDirectory())
+    .sort();
+  const rows: MatrixRow[] = [];
+  const perQuestion: { question: string; samples: number; ms: number }[] = [];
+  const started = Date.now();
+  for (const d of questionDirs) {
+    const dir = join(root, d);
+    const q = loadQuestion(dir);
+    const t0 = Date.now();
+    const outcomes = await outcomesOf(q, readExpected(dir), deps);
+    for (const o of outcomes) {
+      rows.push({ file: o.file, expected: adjudication[o.file]?.expected ?? 'MISSING', actual: o.actual });
+    }
+    perQuestion.push({ question: d, samples: outcomes.length, ms: Date.now() - t0 });
+    process.stderr.write(`${d}: ${outcomes.length} bài, ${Date.now() - t0} ms\n`);
+  }
+  const sampleKeys = new Set(rows.map((r) => r.file));
+  const unmatchedAdjudication = Object.keys(adjudication).filter((k) => !sampleKeys.has(k));
+  const summary = summarizeMatrix(rows);
+  const report = {
+    total: summary.total,
+    matched: summary.matched,
+    mismatchKinds: summary.mismatchKinds,
+    correctFailures: summary.correctFailures,
+    mismatches: summary.mismatches,
+    unmatchedAdjudication,
+    perQuestion,
+    elapsedMs: Date.now() - started,
+    rows,
+  };
+  process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+  return summary.mismatches.length === 0 && unmatchedAdjudication.length === 0 ? 0 : 1;
+}
+
 async function main(): Promise<number> {
   const [cmd, dir] = process.argv.slice(2);
-  if (!dir || !['reference', 'samples'].includes(cmd)) {
-    process.stderr.write('dùng: reference|samples <thư_mục_câu>\n');
+  if (!dir || !['reference', 'samples', 'matrix'].includes(cmd)) {
+    process.stderr.write('dùng: reference|samples|matrix <thư_mục>\n');
     return 2;
   }
-  return cmd === 'reference' ? reference(dir) : samples(dir);
+  if (cmd === 'reference') return reference(dir);
+  if (cmd === 'samples') return samples(dir);
+  return matrix(dir);
 }
 
 main()

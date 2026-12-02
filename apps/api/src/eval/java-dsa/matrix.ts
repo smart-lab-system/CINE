@@ -25,6 +25,24 @@ export function sampleOutcome(f: SampleFacts): string {
   return 'fail';
 }
 
+export interface SampleRun extends SampleFacts {
+  /** Job bị worker cắt (hết ngân sách) trước khi chạy đủ ca. */
+  aborted: boolean;
+  /** Tổng số ca của gói; so với số ca thật sự có kết quả để phát hiện job không đủ ca. */
+  casesTotal: number;
+}
+
+/**
+ * Kết cục của một lượt chạy ma trận. Khác `sampleOutcome`: job bị cắt hay thiếu ca là `aborted`, không bao giờ là
+ * pass/fail (spec 6.1: không job nào vượt ngân sách). Biên dịch hỏng được xét trước để không nhầm với "thiếu ca".
+ */
+export function matrixOutcome(f: SampleRun): string {
+  if (f.unavailable) return 'unavailable';
+  if (!f.compileOk) return 'compile_error';
+  if (f.aborted || f.caseStatuses.length < f.casesTotal) return 'aborted';
+  return sampleOutcome(f);
+}
+
 export interface MatrixRow {
   /** Đường dẫn tương đối của bài mẫu, ví dụ `01_largest_product/correct_1.java`. */
   file: string;
@@ -42,10 +60,17 @@ export interface MatrixSummary {
   mismatches: MatrixRow[];
   /** Bài đúng (`correct_*`) không pass: tiêu chí 1 cấm điều này. */
   correctFailures: MatrixRow[];
+  /** Số lệch theo cặp `kỳ vọng->thực tế`, ví dụ `timeout->fail`: để bản ghi nói được lệch thuộc loại nào. */
+  mismatchKinds: Record<string, number>;
 }
 
 export function summarizeMatrix(rows: MatrixRow[]): MatrixSummary {
   const mismatches = rows.filter((r) => compareOutcome(r.actual, r.expected) === 'mismatch');
   const correctFailures = rows.filter((r) => /\/correct_[^/]*$/.test(r.file) && r.actual !== 'pass');
-  return { total: rows.length, matched: rows.length - mismatches.length, mismatches, correctFailures };
+  const mismatchKinds: Record<string, number> = {};
+  for (const r of mismatches) {
+    const kind = `${r.expected}->${r.actual}`;
+    mismatchKinds[kind] = (mismatchKinds[kind] ?? 0) + 1;
+  }
+  return { total: rows.length, matched: rows.length - mismatches.length, mismatches, correctFailures, mismatchKinds };
 }
