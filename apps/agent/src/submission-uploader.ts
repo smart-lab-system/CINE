@@ -194,6 +194,18 @@ async function uploadOne(
     return { deliverable, outcome: 'missing', reason: 'file không tồn tại' };
   }
 
+  if (content.byteLength === 0) {
+    // Join tạo sẵn file rỗng. Sinh viên chưa viết gì thì đây vẫn là "chưa
+    // nộp". Không upload, để server không ghi nhận một bài trống là đã nộp,
+    // và để "Thu lại" nhắm đúng file này.
+    log(`  [THIẾU] ${label}: file rỗng (0 byte), chưa có nội dung, không nộp.`);
+    return {
+      deliverable,
+      outcome: 'missing',
+      reason: 'file rỗng (0 byte), chưa có nội dung',
+    };
+  }
+
   // Computed here, before the upload, over exactly the bytes about to be
   // sent - so the checksum the server stores always describes what was
   // actually PUT, not what was on disk at some other moment.

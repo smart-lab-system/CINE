@@ -40,12 +40,10 @@ describe('collectSnapshotFiles', () => {
     expect(files.map((f) => f.relativePath).sort()).toEqual(['Cau1.docx', 'src/main.py']);
   });
 
-  it('leaves out the folders that are rebuilt, not written', () => {
+  it('leaves out the tool folders, not the build output', () => {
     const root = tmpWorkspace();
     write(root, 'Cau1.docx', 'bai lam');
     write(root, 'node_modules/left-pad/index.js', 'x');
-    write(root, 'dist/bundle.js', 'x');
-    write(root, 'build/out.js', 'x');
     write(root, '.git/HEAD', 'ref');
 
     const files = collectSnapshotFiles(root);
@@ -54,6 +52,23 @@ describe('collectSnapshotFiles', () => {
     // four minutes from forty machines is the difference between a snapshot
     // that finishes and one that does not.
     expect(files.map((f) => f.relativePath)).toEqual(['Cau1.docx']);
+  });
+
+  it('keeps code that sits in a folder named like build output', () => {
+    // Đổi có chủ ý (spec 2026-12-02 §3): trước đây `dist/` và `build/` bị bỏ
+    // hẳn. Nay duyệt vào và chỉ loại đuôi không phải bài, nên mã nguồn nằm
+    // trong các thư mục này được backup.
+    const root = tmpWorkspace();
+    write(root, 'src/build/Util.java', 'class Util {}');
+    write(root, 'dist/bundle.js', 'x');
+    write(root, 'bin/Main.class', 'x');
+
+    const files = collectSnapshotFiles(root);
+
+    expect(files.map((f) => f.relativePath).sort()).toEqual([
+      'dist/bundle.js',
+      'src/build/Util.java',
+    ]);
   });
 
   it('takes only extensions a submission could plausibly be', () => {

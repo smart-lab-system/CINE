@@ -17,39 +17,13 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import {
+  classifyDirectory,
+  isNonCodeInBuildOutput,
+  SNAPSHOT_EXTENSIONS,
+} from './pack-rules';
 
-/**
- * Folders that are produced rather than written.
- *
- * The design names the first four. The rest are the same thing in other
- * ecosystems, and the point of the list is not to be exhaustive but to stop
- * a dependency tree being uploaded from forty machines every four minutes -
- * the difference between a snapshot that finishes and one that does not.
- */
-export const IGNORED_DIRECTORIES = new Set([
-  'node_modules',
-  '.git',
-  'dist',
-  'build',
-  '__pycache__',
-  '.venv',
-  'venv',
-  'target',
-  'obj',
-  '.next',
-  '.idea',
-  '.vscode',
-  // Java / Spring / Gradle / IDE build output (pack + snapshot)
-  '.gradle',
-  'out',
-  'bin',
-  '.settings',
-  'classes',
-  'coverage',
-  '.turbo',
-  '.cache',
-  '.svn',
-]);
+export { SNAPSHOT_EXTENSIONS } from './pack-rules';
 
 /** Trần file lẻ khi đóng gói bài nộp chính thức (lớn hơn snapshot backup). */
 export const PACK_MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -58,29 +32,38 @@ export const PACK_MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const PACK_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
 
 export type CollectPackResult =
-  | { ok: true; files: SnapshotFile[] }
+  | { ok: true; files: SnapshotFile[]; notes: string[] }
   | { ok: false; reason: string };
 
+/** Ghi chú liệt kê tối đa bấy nhiêu tên file rỗng. */
+const MAX_EMPTY_NAMES_IN_NOTE = 20;
+
 /**
- * Thu file để đóng gói deliverable `.zip`/`.rar` - blocklist thư mục, không
- * whitelist đuôi (khác snapshot). Vượt trần → fail rõ, không bỏ lặng.
+ * Thu file để đóng gói deliverable `.zip`/`.rar`. Ba quy tắc (spec
+ * 2026-12-02-pack-blocklist-and-empty-file §2):
+ *  - Thư mục công cụ (node_modules, .git, obj…) bị bỏ ở mọi cấp.
+ *  - Thư mục đầu ra build (bin, out, build…) được duyệt vào, nhưng chỉ giữ
+ *    file có đuôi bài làm. File đã biên dịch bị bỏ.
+ *  - File 0 byte không vào gói: chưa có nội dung nào để chấm.
+ *
+ * Vượt trần → fail rõ, không bỏ lặng.
  */
 export function collectPackFiles(
   workspaceDir: string,
   opts: {
     /** Tên file ở root không đưa vào archive (archive đang đóng, deliverable khác, INSTRUCTIONS…). */
     excludeRootNames: ReadonlySet<string>;
-    /** Thư mục thêm ngoài IGNORED_DIRECTORIES (vd. `de-thi`). */
-    extraIgnoredDirectories?: ReadonlySet<string>;
   },
 ): CollectPackResult {
   const files: SnapshotFile[] = [];
+  const toolDirNames = new Set<string>();
+  const emptyNames: string[] = [];
+  let emptyCount = 0;
+  let toolDirCount = 0;
+  let binaryCount = 0;
   let total = 0;
-  const ignoredDirs = opts.extraIgnoredDirectories
-    ? new Set([...IGNORED_DIRECTORIES, ...opts.extraIgnoredDirectories])
-    : IGNORED_DIRECTORIES;
 
-  const walk = (dir: string, prefix: string): string | null => {
+  const walk = (dir: string, prefix: string, inBuildOutput: boolean): string | null => {
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -97,10 +80,14 @@ export function collectPackFiles(
       const absolute = path.join(dir, entry.name);
 
       if (entry.isDirectory()) {
-        if (!ignoredDirs.has(entry.name)) {
-          const err = walk(absolute, relative);
-          if (err) return err;
+        const rule = classifyDirectory(entry.name);
+        if (rule === 'tool') {
+          toolDirCount += 1;
+          toolDirNames.add(entry.name);
+          continue;
         }
+        const err = walk(absolute, relative, inBuildOutput || rule === 'build-output');
+        if (err) return err;
         continue;
       }
 
@@ -112,10 +99,25 @@ export function collectPackFiles(
         continue;
       }
 
+      if (inBuildOutput && isNonCodeInBuildOutput(entry.name)) {
+        binaryCount += 1;
+        continue;
+      }
+
       let size: number;
       try {
         size = fs.statSync(absolute).size;
       } catch {
+        continue;
+      }
+
+      if (size === 0) {
+        // Chỉ giữ tên của vài file đầu. Đếm thì luôn đếm, nên bộ nhớ không
+        // tăng theo số file rỗng trong một cây thư mục bất thường.
+        emptyCount += 1;
+        if (emptyNames.length < MAX_EMPTY_NAMES_IN_NOTE) {
+          emptyNames.push(relative);
+        }
         continue;
       }
 
@@ -132,32 +134,26 @@ export function collectPackFiles(
     return null;
   };
 
-  const err = walk(workspaceDir, '');
+  const err = walk(workspaceDir, '', false);
   if (err) {
     return { ok: false, reason: err };
   }
-  return { ok: true, files };
-}
 
-/**
- * Extensions a submission could plausibly be - documents, code, data and
- * photographed answers.
- *
- * A whitelist rather than a blocklist, following the same stance the rest of
- * the project takes: a file nobody thought about is excluded rather than
- * uploaded. A student whose work is in an unusual format still submits it
- * normally at finalize; only the safety net skips it.
- */
-export const SNAPSHOT_EXTENSIONS = new Set([
-  '.txt', '.md', '.rtf', '.csv', '.json', '.xml', '.yml', '.yaml',
-  '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.pdf', '.odt',
-  '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.heic',
-  '.py', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.java', '.kt',
-  '.c', '.h', '.cpp', '.hpp', '.cc', '.cs', '.go', '.rs', '.rb', '.php',
-  '.swift', '.m', '.r', '.scala', '.pl', '.lua', '.dart',
-  '.html', '.htm', '.css', '.scss', '.sql', '.sh', '.bat', '.ps1',
-  '.ipynb', '.env.example',
-]);
+  const notes: string[] = [];
+  if (toolDirCount > 0) {
+    notes.push(`Bỏ qua ${toolDirCount} thư mục công cụ (${[...toolDirNames].join(', ')}).`);
+  }
+  if (binaryCount > 0) {
+    notes.push(`Bỏ qua ${binaryCount} file nhị phân trong thư mục đầu ra build.`);
+  }
+  if (emptyCount > 0) {
+    const more = emptyCount - emptyNames.length;
+    const tail = more > 0 ? ` và ${more} file khác` : '';
+    notes.push(`Bỏ qua ${emptyCount} file rỗng: ${emptyNames.join(', ')}${tail}.`);
+  }
+
+  return { ok: true, files, notes };
+}
 
 /** One file is never someone's answer past this. */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -205,7 +201,9 @@ export function collectSnapshotFiles(workspaceDir: string): SnapshotFile[] {
       const absolute = path.join(dir, entry.name);
 
       if (entry.isDirectory()) {
-        if (!IGNORED_DIRECTORIES.has(entry.name)) {
+        // Cùng phân loại với đóng gói (pack-rules.ts). Thư mục đầu ra build
+        // được duyệt vào, và SNAPSHOT_EXTENSIONS lọc file nhị phân ở dưới.
+        if (classifyDirectory(entry.name) !== 'tool') {
           walk(absolute, relative);
         }
         continue;
