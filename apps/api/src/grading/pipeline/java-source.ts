@@ -1,3 +1,5 @@
+import type { JavaHarness } from '../../sandbox/contract';
+
 /**
  * Quy tắc nguồn Java thuần (spec C, mục 5.4). Dùng chung cho nguồn bài (`source-files.ts`) và cho
  * `buildExecRequest` (`test-bundle/run-source.ts`), để tên tệp và tiền tố không lệch giữa chấm và chạy thử.
@@ -26,4 +28,15 @@ export function javaFileName(content: string): string {
 /** Thêm tiền tố import vào đầu nội dung, không xuống dòng. */
 export function prefixJava(content: string): string {
   return JAVA_IMPORT_PREFIX + content;
+}
+
+/**
+ * Bài Java chạy đường điều tra cần bộ gọi hàm: không có thì không có cách gọi phương thức của bài (spec C, D4). Trả
+ * thông báo cho giảng viên, hoặc null khi không chặn. Ngôn ngữ khác không bị kiểm ở đây.
+ */
+export function harnessGate(language: string, harness: JavaHarness | null): string | null {
+  if (language === 'java' && harness === null) {
+    return 'Bài Java cần bộ gọi hàm (harness) từ gói test đã ghim để chấm bằng điều tra — gói hiện tại chưa có.';
+  }
+  return null;
 }

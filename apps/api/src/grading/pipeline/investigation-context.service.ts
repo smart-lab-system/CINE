@@ -1,4 +1,6 @@
 import { resolveProblemConfig } from '../problem/resolve-problem-config';
+import type { JavaHarness } from '../../sandbox/contract';
+import { harnessGate } from './java-source';
 import { resolveProblemConfigByProblem } from '../problem/problem-config-by-id';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -50,7 +52,7 @@ export class InvestigationContextService {
     if (!row) throw new Error(`không có kết quả chấm ${resultId}`);
 
     const language = sandboxLanguage.safeParse(row.language);
-    if (!language.success) return system(`bài khai ngôn ngữ "${row.language}" — đường chấm điều tra chỉ chạy C++ và Python`);
+    if (!language.success) return system(`bài khai ngôn ngữ "${row.language}" — đường chấm điều tra chỉ chạy C++, Python và Java`);
     // 5.2: cấu hình của CÂU của kết quả (gói test, rubric), không phải câu mặc định của phiên.
     const cfg = row.problem_id
       ? await resolveProblemConfigByProblem(this.ds.manager, row.problem_id as string)
@@ -85,6 +87,14 @@ export class InvestigationContextService {
     const sources = await sourceFilesOf(bytes, row.required_filename, language.data);
     if (sources.kind === 'ungradable') return sources;
 
+    // Java (spec C): bộ gọi hàm của gói đã ghim. Thiếu thì chặn nêu rõ, không chạy bừa (định tuyến đã loại trước).
+    const [bundleRow] = cfg.testBundleId
+      ? await this.ds.query(`SELECT harness FROM examcollect.grading_test_bundle WHERE id = $1`, [cfg.testBundleId])
+      : [];
+    const harness = ((bundleRow?.harness as JavaHarness | null | undefined) ?? null);
+    const gate = harnessGate(language.data, harness);
+    if (gate) return system(gate);
+
     const cases: { case_key: string; group: string; input: string; expected_output: string }[] = await this.ds.query(
       `SELECT case_key, "group", input, expected_output FROM examcollect.grading_test_case
         WHERE bundle_id = $1 AND auto_dropped_reason IS NULL ORDER BY case_key`,
@@ -103,6 +113,7 @@ export class InvestigationContextService {
         requiredComplexity: null,
         driver: null,
         entry: sources.entry,
+        harness,
         submission: { files: sources.files },
         testBundle: {
           id: cfg.testBundleId,

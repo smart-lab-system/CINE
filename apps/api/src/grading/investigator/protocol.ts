@@ -269,3 +269,19 @@ export function renderToolResults(calls: ToolCall[]): string {
 
 export const FORCE_FINAL_MESSAGE =
   'Đã hết ngân sách công cụ. Trả {"action":"final",…} NGAY, chỉ dựa trên các lời gọi đã có ở trên.';
+
+/**
+ * Đoạn nối cho bài Java chạy bằng bộ gọi hàm (spec C). Chỉ nối khi có harness: đường cpp/python giữ nguyên prompt,
+ * nên mã băm phiên bản prompt không đổi.
+ */
+export const JAVA_HARNESS_ADDENDUM = [
+  '',
+  'Bài Java chạy bằng bộ gọi hàm, không phải chương trình có main:',
+  '- Bài là một phương thức (tên trong HARNESS.md). Không có main để chạy; không có driver của đề.',
+  '- run(input) và run_tests: input là MẢNG đối số JSON một dòng (ví dụ [[2,7,11,15],9]), không phải stdin tự do.',
+  '- Không đoán phương thức khác với tên được khai; không tự viết main để chạy.',
+].join('\n');
+
+export function systemPromptFor(ctx: { harness?: unknown }): string {
+  return ctx.harness ? INVESTIGATOR_SYSTEM_PROMPT + '\n' + JAVA_HARNESS_ADDENDUM : INVESTIGATOR_SYSTEM_PROMPT;
+}

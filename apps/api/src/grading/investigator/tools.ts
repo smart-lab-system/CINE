@@ -93,6 +93,7 @@ export function programOf(ctx: InvestigationContext): ExecRequest['program'] {
     files: ctx.submission.files.map((f) => ({ path: f.path, ref: inline(f.content) })),
     driver: ctx.driver === null ? null : inline(ctx.driver),
     entry: ctx.entry,
+    harness: ctx.harness ?? null,
   };
 }
 
