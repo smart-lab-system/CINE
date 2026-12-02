@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { chmod, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
-import { CompileInfo, cppCompileFlags, LimitHit, Limits, ProgramSpec, SandboxLanguage } from '../sandbox/contract';
+import { CompileInfo, cppCompileFlags, JavaHarness, LimitHit, Limits, ProgramSpec, SandboxLanguage } from '../sandbox/contract';
 import { classifyExit, isDockerFailure, RunOutcome } from './classify';
 import { Mount, Runtime, runArgs, timeoutCommand } from './docker-args';
 import { DockerCli } from './docker-cli';
@@ -132,6 +132,8 @@ export async function writeProgram(
     await put(join(dir, DRIVER_FILE[language]), await materialize(program.driver, policy));
   }
   if (language === 'cpp') return { entry: 'a.out' };
+  // Java: bộ chạy gọi hàm đọc phương thức từ harness; không có entry (spec C).
+  if (language === 'java') return { entry: program.harness?.method ?? '' };
   if (program.driver) return { entry: DRIVER_FILE.python };
   const entry = program.entry!;
   if (!program.files.some((f) => f.path === entry)) {
@@ -169,6 +171,12 @@ export async function compile(
     mounts.push({ source: p.outDir, target: '/out', readonly: false });
     const flags = cppCompileFlags(p.sanitize);
     script = `g++ ${flags.join(' ')} -I/src -o /out/a.out $(find /src -name '*.cpp' | sort)`;
+  } else if (p.language === 'java') {
+    // Biên dịch bằng JDK 17 (khớp image), ghi vào /out như cpp; classpath có bộ chạy và lớp phụ trong /opt/cine.
+    await mkdir(p.outDir, { recursive: true });
+    await chmod(p.outDir, 0o777);
+    mounts.push({ source: p.outDir, target: '/out', readonly: false });
+    script = `javac --release 17 -encoding UTF-8 -proc:none -d /out -cp /opt/cine $(find /src -name '*.java' | sort)`;
   } else {
     script = "find /src -name '*.py' | sort | xargs -r python3 /opt/cine/check_syntax.py";
   }
@@ -202,6 +210,23 @@ export async function compile(
 }
 
 /**
+ * Cờ JVM của bài Java (spec C). Không PerfData: container không có /tmp ghi được cho hsperfdata. Giá trị chốt theo đo
+ * ở Task 12 của plan; đổi có chủ đích và ghi vào bản ghi đo.
+ */
+export const JVM_FLAGS = ['-XX:+UseSerialGC', '-XX:-UsePerfData', '-XX:MaxRAMPercentage=60', '-Xshare:auto'];
+
+/** Lệnh chạy một ca trong container: cpp chạy a.out, python chạy cine_run.py, Java chạy CineHarness (spec C). */
+function targetOf(p: { language: SandboxLanguage; entry: string; harness?: JavaHarness }): string[] {
+  if (p.language === 'cpp') return ['/work/a.out'];
+  if (p.language === 'java') {
+    if (!p.harness) throw new InfraError('job java thiếu harness gọi hàm — đường chấm Java cần gói test có harness');
+    return ['java', ...JVM_FLAGS, '-cp', '/work:/opt/cine', 'CineHarness', '/work', p.harness.method,
+      ...(p.harness.listOutput === 'lines' ? ['--lines'] : [])];
+  }
+  return ['python3', '/opt/cine/cine_run.py', `/work/${p.entry}`];
+}
+
+/**
  * Chạy MỘT ca trong một container MỚI (spec §3.5 luật 5). Input qua stdin,
  * không bao giờ qua mount. Trần thời gian đặt trong container (`timeout`);
  * trần của worker chỉ bắt docker treo.
@@ -216,13 +241,14 @@ export async function runCase(
     limits: Limits;
     sanitize: boolean;
     cpuset: string | null;
+    /** Chỉ Java: bộ chạy gọi hàm lấy từ gói test (spec C). */
+    harness?: JavaHarness;
   },
 ): Promise<{ status: RunOutcome; stdout: Buffer; ms: number; limitsHit: LimitHit[] }> {
   const name = containerName();
   // ASan ăn RAM gấp 2–3 lần (§3.5): lượt có sanitizer có trần riêng.
   const memoryMb = p.sanitize ? Math.min(p.limits.memoryMb * 3, 2_048) : p.limits.memoryMb;
-  const target =
-    p.language === 'cpp' ? ['/work/a.out'] : ['python3', '/opt/cine/cine_run.py', `/work/${p.entry}`];
+  const target = targetOf(p);
   const args = runArgs({
     name,
     image: env.images[p.language],

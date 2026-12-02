@@ -83,12 +83,13 @@ export async function handleExec(raw: unknown, deps: WorkerDeps, cpuset: string 
       }
       const r = await runCase(runner, {
         language: job.language,
-        workDir: job.language === 'cpp' ? bin : src,
+        workDir: job.language === 'cpp' || job.language === 'java' ? bin : src,
         entry,
         stdin: await materialize(c.stdin, deps.runner.fetchPolicy),
         limits: job.limits,
         sanitize,
         cpuset,
+        harness: job.program.harness ?? undefined,
       });
       let status: CaseStatus = r.status;
       let diff: string | null = null;

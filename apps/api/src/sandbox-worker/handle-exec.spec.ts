@@ -207,3 +207,24 @@ describe('handleExec', () => {
     expect(removed.sort()).toEqual(started.sort());
   });
 });
+
+describe('handleExec — Java (spec C)', () => {
+  it('chạy trong thư mục bin như cpp, truyền harness vào ca, ca trả đúng stdout của bộ chạy', async () => {
+    const docker = new FakeDocker([(c) => (isCase(c) ? { stdout: Buffer.from('[0,1]\n') } : undefined)]);
+    const j = {
+      contract: 1, kind: 'exec', jobId: randomUUID(), language: 'java',
+      program: {
+        files: [{ path: 'Solution.java', ref: inline('class Solution { static int[] twoSum(int[] a, int t) { return new int[]{0,1}; } }') }],
+        driver: null, entry: null, harness: { kind: 'java_function', method: 'twoSum', listOutput: 'json' },
+      },
+      cases: [{ name: 'a', group: null, stdin: inline('[[2,7],9]'), expected: null }],
+    };
+    const r = await handleExec(j, testDeps(docker, workRoot()), null);
+    expect(r.unavailable).toBeNull();
+    expect(r.compile?.ok).toBe(true);
+    expect(r.cases[0].stdout).toBe('[0,1]\n');
+    const run = docker.calls.find(isCase)!;
+    expect(mountSource(run, '/work')).toMatch(/bin$/);
+    expect(run.args.join(' ')).toContain('CineHarness /work twoSum');
+  });
+});

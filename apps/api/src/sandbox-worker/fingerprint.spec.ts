@@ -21,3 +21,15 @@ describe('readFingerprint — T-ISO-5', () => {
     await expect(readFingerprint(docker('{"runc":{},"runsc":{}}'), { ...cfg, runtime: 'runsc' })).resolves.toMatchObject({ runtime: 'runsc' });
   });
 });
+
+describe('readFingerprint — image Java (spec C)', () => {
+  it('thiếu image Java → nổ lúc khởi động, nêu đúng lệnh sandbox:images, không chạy âm thầm', async () => {
+    const noJava = new FakeDocker([
+      (c) => (c.args[0] === 'version' ? { stdout: Buffer.from('27.1.1\n') } : undefined),
+      (c) => (c.args[0] === 'info' ? { stdout: Buffer.from('{"runc":{}}') } : undefined),
+      (c) => (c.args[0] === 'image' && c.args.includes('java:1') ? { code: 1, stderr: 'No such image' }
+        : c.args[0] === 'image' ? { stdout: Buffer.from(`sha256:${c.args[c.args.length - 1]}\n`) } : undefined),
+    ]);
+    await expect(readFingerprint(noJava, cfg)).rejects.toThrow(/thiếu image java:1.*sandbox:images/);
+  });
+});

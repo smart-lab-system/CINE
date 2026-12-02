@@ -227,7 +227,8 @@ async function sample(
   const timing = c.status === 'ran' ? parseTiming(r.stderr, nonce) : null;
   const stdoutChecksum = job.timingMode === 'process' ? r.stdout.toString('utf8').trim().slice(0, 64) || null : null;
   return {
-    status: c.status === 'ran' ? 'ok' : c.status,
+    // Đo không chạy Java (spec C, D11): harness_error không bao giờ tới đây; ánh xạ cho đủ kiểu, như lỗi chạy.
+    status: c.status === 'ran' ? 'ok' : c.status === 'harness_error' ? 'runtime_crash' : c.status,
     innerNs: timing?.ns ?? null,
     outerNs: Number(r.ns),
     checksum: timing?.checksum ?? stdoutChecksum,
