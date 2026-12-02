@@ -33,6 +33,8 @@ async function reference(dir: string): Promise<number> {
     const again = second.cases.find((x) => x.name === c.name);
     if (c.status !== 'ran') problems.push(`ca ${c.name}: ${c.status}`);
     if (!again || again.stdout !== c.stdout) problems.push(`ca ${c.name}: hai lần chạy không khớp (không xác định)`);
+    // Worker cắt stdout của ca tham chiếu ở 65 536 ký tự (handle-exec.ts); đầu ra cắt không được ghi làm đáp án.
+    if ((c.stdout ?? '').length >= 65_536) problems.push(`ca ${c.name}: đầu ra bị cắt ở 65 536 ký tự, không ghi được đáp án đầy đủ`);
     outputs[c.name] = c.stdout ?? '';
   }
   if (first.cases.length !== q.cases.length) problems.push(`thiếu ca: ${first.cases.length}/${q.cases.length}`);
