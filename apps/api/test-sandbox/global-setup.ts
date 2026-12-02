@@ -7,7 +7,7 @@ export default async function globalSetup(): Promise<void> {
   } catch {
     throw new Error('test:sandbox cần Docker đang chạy — bộ này KHÔNG tự bỏ qua. Bật Docker rồi chạy lại.');
   }
-  for (const image of ['cine-sandbox-cpp:1', 'cine-sandbox-python:1']) {
+  for (const image of ['cine-sandbox-cpp:1', 'cine-sandbox-python:1', 'cine-sandbox-java:1']) {
     try {
       execFileSync('docker', ['image', 'inspect', image], { stdio: 'pipe' });
     } catch {

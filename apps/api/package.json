@@ -11,7 +11,7 @@
     "test": "jest --passWithNoTests",
     "test:sandbox": "jest --config test-sandbox/jest-sandbox.json --runInBand",
     "sandbox:spike": "node -r ts-node/register -r tsconfig-paths/register src/sandbox-spike/spike.ts",
-    "sandbox:images": "docker build -t cine-sandbox-cpp:1 -f sandbox-images/cpp/Dockerfile sandbox-images && docker build -t cine-sandbox-python:1 -f sandbox-images/python/Dockerfile sandbox-images",
+    "sandbox:images": "docker build -t cine-sandbox-cpp:1 -f sandbox-images/cpp/Dockerfile sandbox-images && docker build -t cine-sandbox-python:1 -f sandbox-images/python/Dockerfile sandbox-images && docker build -t cine-sandbox-java:1 -f sandbox-images/java/Dockerfile sandbox-images",
     "playground:image": "docker build -t cine-playground-console:1 -f sandbox-images/playground-console/Dockerfile sandbox-images/playground-console",
     "sandbox:worker:dev": "node -r ts-node/register -r tsconfig-paths/register src/sandbox-worker/main.ts",
     "eval:check": "node -r ts-node/register -r tsconfig-paths/register src/eval/check-cli.ts",
