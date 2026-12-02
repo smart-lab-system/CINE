@@ -10,10 +10,11 @@
  * real students.
  *
  * Deliberately lighter than the real agent (the Electron app, driven by
- * session-controller.ts): no filesystem writes (never touches
- * `exam-workspace/`), no interactive prompts, no reconnection loop - built
- * for throughput and aggregate reporting, not for fidelity to what a real
- * exam-taking machine does.
+ * session-controller.ts): no filesystem writes into `exam-workspace/`, no
+ * interactive prompts, no reconnection loop - built for throughput and
+ * aggregate reporting, not for fidelity to what a real exam-taking machine
+ * does. The load-test record is the exception: each run writes JSON and
+ * Markdown under load-reports/.
  *
  * With --simulate-submission it also answers `exam:finalize` by uploading a
  * synthesized file per deliverable. That path runs the SAME
@@ -22,9 +23,13 @@
  * differently from the real agent would not be testing the real flow.
  *
  * Usage:
- *   ts-node src/mock-agent.ts --session <code> [--count <n>] [--keep-alive] [--simulate-submission] [--backend-url <url>]
+ *   ts-node src/mock-agent.ts --session <code> [--count <n>] [--keep-alive] [--simulate-submission] [--backend-url <url>] [--report-dir <dir>]
  *   ts-node src/mock-agent.ts --session ABCD12 --count 50
  *   ts-node src/mock-agent.ts --session ABCD12 --count 20 --keep-alive --simulate-submission
+ *
+ * Mỗi lượt ghi một biên bản JSON + Markdown vào --report-dir (mặc định
+ * ./load-reports): thiết lập, số máy, từng bài, mốc nhận exam:finalize,
+ * mốc kết thúc, bài đủ hay mất. Cùng một lượt thì ghi đè đúng cặp file đó.
  *
  * Flags:
  *   --session <code>      exam session join code (required)
@@ -41,11 +46,15 @@
  *   --backend-url <url>   API base URL (default: http://localhost:4000;
  *                         also settable via the BACKEND_URL env var - the
  *                         flag wins if both are given)
+ *   --report-dir <dir>    directory for the JSON + Markdown record
+ *                         (default: ./load-reports)
  *   -h, --help             print usage and exit
  */
 
-import { io, Socket } from 'socket.io-client';
+import { join } from 'node:path';
 import process from 'node:process';
+import { io, Socket } from 'socket.io-client';
+import { buildLoadReport, writeLoadReport, type LoadReportInput } from './load-report';
 
 // ---------------------------------------------------------------------------
 // Client side of the WebSocket Event Contract implemented by
@@ -69,6 +78,7 @@ import {
 
 const DEFAULT_BACKEND_URL = 'http://localhost:4000';
 const DEFAULT_COUNT = 10;
+const DEFAULT_REPORT_DIR = 'load-reports';
 
 // Safety net only - the manual test suite for this task confirms the real
 // gateway always answers `agent:join` with either `agent:join:ack` or
@@ -92,6 +102,7 @@ interface MockAgentArgs {
   keepAlive: boolean;
   simulateSubmission: boolean;
   backendUrl?: string;
+  reportDir?: string;
   help: boolean;
 }
 
@@ -105,7 +116,7 @@ function printUsage(): void {
   console.log(`Mock Agent - mở nhiều kết nối agent song song để test tải/chức năng.
 
 Cách dùng:
-  ts-node src/mock-agent.ts --session <code> [--count <n>] [--keep-alive] [--backend-url <url>]
+  ts-node src/mock-agent.ts --session <code> [--count <n>] [--keep-alive] [--simulate-submission] [--backend-url <url>] [--report-dir <dir>]
 
 Cờ:
   --session <code>       Mã phiên thi cần tham gia (bắt buộc).
@@ -116,16 +127,19 @@ Cờ:
                           (nội dung sinh trong bộ nhớ, KHÔNG ghi ra đĩa). Tự bật --keep-alive.
   --backend-url <url>    URL API backend, mặc định ${DEFAULT_BACKEND_URL}
                           (cũng có thể set qua biến môi trường BACKEND_URL).
+  --report-dir <dir>     Thư mục ghi biên bản JSON + Markdown, mặc định ${DEFAULT_REPORT_DIR}
+                          (tính từ thư mục hiện tại). Một lượt chạy ghi đè cùng một cặp file.
   -h, --help              In hướng dẫn này rồi thoát.
 
 Danh tính agent được SINH TỰ ĐỘNG, KHÔNG dùng MSSV thật:
-  "Sinh viên test 01" / "MSSV_TEST_01", tăng dần theo --count.`);
+  "Sinh viên test 01" / "MSSVTEST01", tăng dần theo --count.`);
 }
 
 function parseArgs(argv: string[]): MockAgentArgs {
   let sessionCode: string | undefined;
   let countRaw: string | undefined;
   let backendUrl: string | undefined;
+  let reportDir: string | undefined;
   let keepAlive = false;
   let simulateSubmission = false;
   let help = false;
@@ -181,6 +195,9 @@ function parseArgs(argv: string[]): MockAgentArgs {
       case 'backend-url':
         backendUrl = value;
         break;
+      case 'report-dir':
+        reportDir = value;
+        break;
       default:
         console.warn(`Cờ không xác định, bỏ qua: --${key}`);
     }
@@ -202,6 +219,7 @@ function parseArgs(argv: string[]): MockAgentArgs {
     keepAlive: keepAlive || simulateSubmission,
     simulateSubmission,
     backendUrl: nonEmpty(backendUrl),
+    reportDir: nonEmpty(reportDir),
     help,
   };
 }
@@ -294,6 +312,20 @@ interface AgentOutcome {
   keptAliveSocket?: Socket;
   /** Resolves once this agent has finished its finalize upload - only with --simulate-submission. */
   submissionDone?: Promise<UploadSummary>;
+  /**
+   * Filled in place as `exam:finalize` arrives and the upload settles, so a
+   * report written on Ctrl+C still shows who had received the signal.
+   * Present only after a successful join when submission is simulated.
+   */
+  submissionState?: SubmissionState;
+}
+
+interface SubmissionState {
+  signalReceivedAt: string | null;
+  finishedAt: string | null;
+  elapsedFromSignalMs: number | null;
+  summary: UploadSummary | null;
+  uploadError?: string;
 }
 
 function runOneAgent(
@@ -346,6 +378,7 @@ function runOneAgent(
       errorMessage?: string;
       ack?: AgentJoinAck;
       submissionDone?: Promise<UploadSummary>;
+      submissionState?: SubmissionState;
     }): void {
       if (settled) {
         return;
@@ -380,6 +413,7 @@ function runOneAgent(
         ack: partial.ack,
         keptAliveSocket: staysConnected ? socket : undefined,
         submissionDone: partial.submissionDone,
+        submissionState: partial.submissionState,
       });
     }
 
@@ -418,13 +452,13 @@ function runOneAgent(
       // Armed before settle() so the listener is in place the instant the
       // join is reported - a session finalized moments later must not find
       // this socket still unwired.
-      const submissionDone = armFinalizeUpload(
-        socket,
-        identity,
-        typedAck.examSessionId,
-        deliverables,
-      );
-      settle({ status: 'success', ack: typedAck, submissionDone });
+      const armed = armFinalizeUpload(socket, identity, typedAck.examSessionId, deliverables);
+      settle({
+        status: 'success',
+        ack: typedAck,
+        submissionDone: armed.done,
+        submissionState: armed.state,
+      });
     }
 
     function onError(error: unknown): void {
@@ -458,7 +492,13 @@ function armFinalizeUpload(
   identity: MockIdentity,
   examSessionId: string,
   deliverables: RequiredDeliverable[],
-): Promise<UploadSummary> {
+): { done: Promise<UploadSummary>; state: SubmissionState } {
+  const state: SubmissionState = {
+    signalReceivedAt: null,
+    finishedAt: null,
+    elapsedFromSignalMs: null,
+    summary: null,
+  };
   const runUpload = (): Promise<UploadSummary> =>
     uploadAllDeliverables({
       socket,
@@ -470,7 +510,7 @@ function armFinalizeUpload(
       // aggregate report below is what this tool is for.
     });
 
-  return new Promise<UploadSummary>((resolve) => {
+  const done = new Promise<UploadSummary>((resolve) => {
     let started = false;
     socket.on('exam:finalize', () => {
       // A duplicate broadcast must not start a second upload loop over the
@@ -479,21 +519,34 @@ function armFinalizeUpload(
         return;
       }
       started = true;
+      const signalMs = Date.now();
+      state.signalReceivedAt = new Date(signalMs).toISOString();
 
       void runUpload()
-        .then(resolve)
+        .then((summary) => {
+          const finishedMs = Date.now();
+          state.finishedAt = new Date(finishedMs).toISOString();
+          state.elapsedFromSignalMs = finishedMs - signalMs;
+          state.summary = summary;
+          resolve(summary);
+        })
         .catch((error: unknown) => {
-          resolve({
+          const finishedMs = Date.now();
+          const uploadError = error instanceof Error ? error.message : String(error);
+          state.finishedAt = new Date(finishedMs).toISOString();
+          state.elapsedFromSignalMs = finishedMs - signalMs;
+          state.uploadError = uploadError;
+          const summary: UploadSummary = {
             results: [],
             uploaded: 0,
             missing: 0,
             failed: deliverables.length,
             total: deliverables.length,
-            elapsedMs: 0,
-          });
-          console.warn(
-            `[${identity.studentId}] lỗi khi nộp bài: ${error instanceof Error ? error.message : String(error)}`,
-          );
+            elapsedMs: finishedMs - signalMs,
+          };
+          state.summary = summary;
+          resolve(summary);
+          console.warn(`[${identity.studentId}] lỗi khi nộp bài: ${uploadError}`);
         });
     });
 
@@ -516,13 +569,14 @@ function armFinalizeUpload(
       });
     });
   });
+  return { done, state };
 }
 
 /**
  * Aggregate submission report - the --simulate-submission counterpart to
  * printSummary()"s join report, in the same shape so the two read together.
  */
-function printSubmissionSummary(summaries: UploadSummary[], batchElapsedMs: number): void {
+function printSubmissionSummary(summaries: UploadSummary[], batchElapsedMs: number | null): void {
   const fullySubmitted = summaries.filter((s) => s.uploaded === s.total && s.total > 0).length;
   const partial = summaries.filter((s) => s.uploaded > 0 && s.uploaded < s.total).length;
   const none = summaries.filter((s) => s.uploaded === 0).length;
@@ -541,7 +595,76 @@ function printSubmissionSummary(summaries: UploadSummary[], batchElapsedMs: numb
   console.log(`Agent KHÔNG nộp được file nào: ${none}`);
   console.log(`Tổng file đã nộp: ${uploadedFiles}/${totalFiles} (lỗi: ${failedFiles})`);
   console.log(`Thời gian nộp trung bình mỗi agent: ${avgMs.toFixed(2)} ms`);
-  console.log(`Tổng thời gian từ lúc nhận exam:finalize: ${batchElapsedMs}ms`);
+  console.log(
+    batchElapsedMs === null
+      ? 'Thời gian từ lệnh sớm nhất đến máy cuối nộp xong: -'
+      : `Thời gian từ lệnh sớm nhất đến máy cuối nộp xong: ${batchElapsedMs}ms`,
+  );
+}
+
+function toLoadReportInput(
+  outcomes: AgentOutcome[],
+  options: {
+    sessionCode: string;
+    backendUrl: string;
+    simulateSubmission: boolean;
+    keepAlive: boolean;
+    startedAt: string;
+    joinFinishedAt: string;
+    joinBatchElapsedMs: number;
+  },
+): LoadReportInput {
+  return {
+    sessionCode: options.sessionCode,
+    backendUrl: options.backendUrl,
+    requestedAgents: outcomes.length,
+    simulateSubmission: options.simulateSubmission,
+    keepAlive: options.keepAlive,
+    startedAt: options.startedAt,
+    joinFinishedAt: options.joinFinishedAt,
+    joinBatchElapsedMs: options.joinBatchElapsedMs,
+    agents: outcomes.map((outcome) => ({
+      index: outcome.index,
+      studentId: outcome.identity.studentId,
+      fullName: outcome.identity.fullName,
+      joinStatus: outcome.status,
+      timeToAckMs: outcome.timeToAckMs,
+      errorCode: outcome.errorCode,
+      errorMessage: outcome.errorMessage,
+      expectedFiles: (outcome.ack?.requiredDeliverables ?? []).map((deliverable) => ({
+        filename: deliverable.requiredFilename,
+        deliverableId: deliverable.id,
+        deliverableType: deliverable.deliverableType,
+      })),
+      submission: outcome.submissionState
+        ? {
+            signalReceivedAt: outcome.submissionState.signalReceivedAt,
+            finishedAt: outcome.submissionState.finishedAt,
+            elapsedFromSignalMs: outcome.submissionState.elapsedFromSignalMs,
+            uploadError: outcome.submissionState.uploadError,
+            settled: outcome.submissionState.summary !== null,
+            files: (outcome.submissionState.summary?.results ?? []).map((result) => ({
+              filename: result.deliverable.requiredFilename,
+              deliverableId: result.deliverable.id,
+              deliverableType: result.deliverable.deliverableType,
+              outcome: result.outcome,
+              byteLength: result.byteLength,
+              reason: result.reason,
+            })),
+          }
+        : null,
+    })),
+  };
+}
+
+function saveLoadReport(input: LoadReportInput, reportDir: string, label: string): void {
+  try {
+    const paths = writeLoadReport(buildLoadReport(input), reportDir);
+    console.log(`${label}: ${paths.jsonPath}`);
+    console.log(`${label}: ${paths.mdPath}`);
+  } catch (error) {
+    console.error(`Không ghi được biên bản: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -604,13 +727,16 @@ async function main(): Promise<void> {
   const backendUrl = args.backendUrl ?? nonEmpty(process.env.BACKEND_URL) ?? DEFAULT_BACKEND_URL;
   const identities = generateIdentities(args.count);
   const sessionCode = args.sessionCode;
+  const reportDir = args.reportDir ?? join(process.cwd(), DEFAULT_REPORT_DIR);
+  const startedAtMs = Date.now();
+  const startedAt = new Date(startedAtMs).toISOString();
 
   console.log(
     `Mock agent: mở ${args.count} kết nối song song tới ${backendUrl}/exam-live, tham gia phiên thi "${sessionCode}" (keep-alive: ${args.keepAlive ? 'bật' : 'tắt'}).`,
   );
+  console.log(`Biên bản ghi vào ${reportDir} (cập nhật sau khi join, sau khi nộp, và khi dừng).`);
   console.log('');
 
-  const batchStart = Date.now();
   const outcomes = await Promise.all(
     identities.map((identity, i) =>
       runOneAgent(
@@ -624,9 +750,22 @@ async function main(): Promise<void> {
       ),
     ),
   );
-  const batchElapsedMs = Date.now() - batchStart;
+  const joinFinishedAt = new Date().toISOString();
+  const batchElapsedMs = Date.now() - startedAtMs;
 
   printSummary(outcomes, batchElapsedMs, sessionCode, args.keepAlive);
+
+  const reportOptions = {
+    sessionCode,
+    backendUrl,
+    simulateSubmission: args.simulateSubmission,
+    keepAlive: args.keepAlive,
+    startedAt,
+    joinFinishedAt,
+    joinBatchElapsedMs: batchElapsedMs,
+  };
+  const save = (label: string): void => saveLoadReport(toLoadReportInput(outcomes, reportOptions), reportDir, label);
+  save('Đã lưu biên bản');
 
   if (!args.keepAlive) {
     // Every socket was already disconnected inside settle() as each
@@ -649,9 +788,16 @@ async function main(): Promise<void> {
     console.log(
       `Đang chờ exam:finalize để nộp bài cho ${pending.length} agent (hết giờ thi, hoặc giáo viên bấm "Chốt bài ngay")...`,
     );
-    const finalizeStart = Date.now();
     const summaries = await Promise.all(pending);
-    printSubmissionSummary(summaries, Date.now() - finalizeStart);
+    const report = buildLoadReport(toLoadReportInput(outcomes, reportOptions));
+    printSubmissionSummary(summaries, report.submission?.wallClockFromFirstSignalMs ?? null);
+    try {
+      const paths = writeLoadReport(report, reportDir);
+      console.log(`Đã cập nhật biên bản sau khi nộp: ${paths.jsonPath}`);
+      console.log(`Đã cập nhật biên bản sau khi nộp: ${paths.mdPath}`);
+    } catch (error) {
+      console.error(`Không ghi được biên bản: ${error instanceof Error ? error.message : String(error)}`);
+    }
     console.log('');
     console.log('Đã nộp xong. Nhấn Ctrl+C để ngắt tất cả và thoát.');
   }
@@ -662,6 +808,7 @@ async function main(): Promise<void> {
       return;
     }
     shuttingDown = true;
+    save('Đã lưu biên bản lúc dừng');
     console.log(`\nĐang ngắt kết nối ${keptSockets.length} agent đang giữ sống...`);
     for (const socket of keptSockets) {
       socket.disconnect();
