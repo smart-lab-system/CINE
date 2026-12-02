@@ -276,12 +276,15 @@ export function RequiredFilenamesInput() {
             kind !== undefined &&
             'language' in kind &&
             (kind.language === 'python' || kind.language === 'cpp');
+          const javaKind = kind !== undefined && 'language' in kind && kind.language === 'java';
           if (!kind || values?.[index]?.deliverableType !== 'code_project' || runnable) {
             return null;
           }
           return (
             <p className="text-caption text-muted-foreground">
-              Loại này được thu như mã nguồn. Chấm bằng chạy code chỉ có với Python và C++.
+              {javaKind
+                ? 'Loại này được thu như mã nguồn. Java chỉ được chạy khi câu có gói test đã ghim dạng hàm; không có gói thì chấm bằng đọc mã.'
+                : 'Loại này được thu như mã nguồn. Chấm bằng chạy code chỉ có với Python và C++.'}
             </p>
           );
         })()}

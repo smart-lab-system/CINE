@@ -121,6 +121,32 @@ describe('RequiredFilenamesInput - deliverableType/language', () => {
     ]);
   });
 
+  it('file .java thu như mã nguồn: nói Java chỉ được chạy khi câu có gói test đã ghim dạng hàm', () => {
+    render(<Harness initial="Bai.java" />);
+    fireEvent.change(screen.getByLabelText(/loại bài nộp/i), {
+      target: { value: 'code_project' },
+    });
+    expect(screen.getByText(/Java chỉ được chạy khi câu có gói test đã ghim dạng hàm/)).toBeInTheDocument();
+    expect(screen.queryByText(/chỉ có với Python và C\+\+/)).not.toBeInTheDocument();
+  });
+
+  it('file .py thu như mã nguồn: không hiện lời chú thích chạy code', () => {
+    render(<Harness initial="Bai.py" />);
+    fireEvent.change(screen.getByLabelText(/loại bài nộp/i), {
+      target: { value: 'code_project' },
+    });
+    expect(screen.queryByText(/Chấm bằng chạy code/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Java chỉ được chạy/)).not.toBeInTheDocument();
+  });
+
+  it('file .js thu như mã nguồn: vẫn nêu chỉ Python và C++ chạy được', () => {
+    render(<Harness initial="Bai.js" />);
+    fireEvent.change(screen.getByLabelText(/loại bài nộp/i), {
+      target: { value: 'code_project' },
+    });
+    expect(screen.getByText(/chỉ có với Python và C\+\+/)).toBeInTheDocument();
+  });
+
   it('chọn loại mã nguồn không đổi đuôi gói .zip', () => {
     render(<Harness initial="BaiThi.zip" />);
     fireEvent.change(screen.getByLabelText(/loại bài nộp/i), {

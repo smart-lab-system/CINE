@@ -23,6 +23,10 @@ function routeText(d: RequiredDeliverableResponse): string {
   if (d.language === null) {
     return 'Chưa khai - chấm bằng đọc mã, không chạy mã. Hệ thống không đoán ngôn ngữ từ đuôi file.';
   }
+  // Java đi `investigator` chỉ khi gói test đã ghim có harness dạng hàm (spec 5.5); không có gói thì đọc mã.
+  if (d.language === 'java') {
+    return 'Chấm bằng đọc mã, không chạy mã. Java chỉ được chạy khi câu có gói test đã ghim dạng hàm.';
+  }
   return 'Chấm bằng đọc mã, không chạy mã (môi trường chạy bài chỉ chạy Python và C++).';
 }
 
