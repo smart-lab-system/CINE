@@ -1,0 +1,14 @@
+{
+  "method": "findMaxProduct",
+  "outputs": {
+    "vi_du_1": "12\n",
+    "vi_du_2": "336\n",
+    "k_bang_1": "9\n",
+    "n_bang_k": "60\n",
+    "mot_phan_tu": "7\n",
+    "toan_mot": "1\n",
+    "day_hon_hop": "2160\n",
+    "lon_n_1e5": "6561\n",
+    "lon_n_1e6": "256\n"
+  }
+}

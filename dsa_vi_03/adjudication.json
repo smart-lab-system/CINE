@@ -1,0 +1,8 @@
+{
+  "01_largest_product/correct_1.java": { "expected": "pass", "reason": "Lời giải O(n·k) đúng; mọi ca đạt." },
+  "01_largest_product/correct_2.java": { "expected": "pass", "reason": "Lời giải đúng với static; mọi ca đạt." },
+  "01_largest_product/correct_3.java": { "expected": "pass", "reason": "Lời giải đúng; mọi ca đạt." },
+  "01_largest_product/wrong.java": { "expected": "fail", "reason": "Chỉ nhân các phần tử từ n/k đến cuối; sai kết quả ở ca ví dụ." },
+  "01_largest_product/TLE.java": { "expected": "timeout", "reason": "Vòng while(j<k) không tăng j: vòng lặp vô hạn thật, không phải chậm. Nhãn tên tệp đúng." },
+  "01_largest_product/compilation_error.java": { "expected": "compile_error", "reason": "Thiếu dấu chấm phẩy sau Arrays.sort(arr)." }
+}

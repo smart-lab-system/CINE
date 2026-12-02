@@ -20,7 +20,7 @@ public final class CineHarness {
     static final int EXIT_HARNESS = 87;
     static final int EXIT_SHAPE = 88;
     static final int MAX_NODES = 1_000_000;
-    static final int MAX_GEN_N = 300_000;
+    static final int MAX_GEN_N = 1_000_000; // ràng buộc lớn nhất của đề DSA (10^6); spec C mục 5.2 ghi 300 000 trước khi có đề này
     static final long STACK_BYTES = 512L << 20;
 
     /** Lỗi của bộ chạy hoặc của gói test: lỗi hệ thống. */

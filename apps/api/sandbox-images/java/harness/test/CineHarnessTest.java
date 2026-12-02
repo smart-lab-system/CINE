@@ -97,8 +97,11 @@ public final class CineHarnessTest {
         Result g1 = runOn(one(genSrc), "id", "[{\"gen\":\"int_array\",\"n\":5,\"lo\":1,\"hi\":9,\"seed\":7}]");
         Result g2 = runOn(one(genSrc), "id", "[{\"gen\":\"int_array\",\"n\":5,\"lo\":1,\"hi\":9,\"seed\":7}]");
         check("gen cùng seed cho cùng mảng", g1.code == 0 && g1.out.equals(g2.out), "g1=" + g1.out.trim() + " g2=" + g2.out.trim());
-        expectCode("gen n vượt trần 300000 thoát 87", one(genSrc), "id",
-                "[{\"gen\":\"int_array\",\"n\":300001,\"lo\":1,\"hi\":9,\"seed\":7}]", 87);
+        // Trần gen = 10^6 (ràng buộc lớn nhất của đề DSA, spec C mục 5.2 đã nâng): n = 10^6 phải chạy được.
+        Result gBig = runOn(one(genSrc), "id", "[{\"gen\":\"int_array\",\"n\":1000000,\"lo\":1,\"hi\":9,\"seed\":7}]");
+        check("gen n = 10^6 chạy được", gBig.code == 0, "code=" + gBig.code + " err=" + gBig.err.trim());
+        expectCode("gen n vượt trần 10^6 thoát 87", one(genSrc), "id",
+                "[{\"gen\":\"int_array\",\"n\":1000001,\"lo\":1,\"hi\":9,\"seed\":7}]", 87);
 
         // 5. double: 2.5 giữ nguyên; số nguyên JSON cho tham số double in thành 3.0.
         expectOut("double 2.5", one("class Solution { static double id(double x) { return x; } }"), "id", "[2.5]", "2.5");
