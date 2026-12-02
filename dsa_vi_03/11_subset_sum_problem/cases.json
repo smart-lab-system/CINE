@@ -1,0 +1,13 @@
+{
+  "method": "isSubsetSum",
+  "cases": [
+    { "name": "vi_du_1", "group": "co_ban", "args": [[3, 34, 4, 12, 5, 2], 9] },
+    { "name": "vi_du_2", "group": "co_ban", "args": [[3, 34, 4, 12, 5, 2], 30] },
+    { "name": "vi_du_3", "group": "co_ban", "args": [[1, 2, 3], 6] },
+    { "name": "target_0", "group": "bien", "args": [[5, 6], 0] },
+    { "name": "khong_co_tong", "group": "bien", "args": [[2, 4, 6], 5] },
+    { "name": "mot_phan_tu", "group": "bien", "args": [[7], 7] },
+    { "name": "phan_tu_cuoi", "group": "bien", "args": [[1, 2, 4, 8, 16], 16] },
+    { "name": "lon_n200", "group": "lon", "args": [{ "gen": "int_array", "n": 200, "lo": 1, "hi": 200, "seed": 5 }, 9000] }
+  ]
+}

@@ -190,5 +190,149 @@
   "08_missing_in_array/compilation_error.java": {
     "expected": "compile_error",
     "reason": "nums-1.length không hợp lệ và nums là mảng: lỗi biên dịch."
+  },
+  "09_non_repeating_numbers/correct_1.java": {
+    "expected": "pass",
+    "reason": "XOR tách hai nhóm theo bit thấp nhất; mọi ca đạt."
+  },
+  "09_non_repeating_numbers/correct_2.java": {
+    "expected": "pass",
+    "reason": "Cùng thuật toán; mọi ca đạt."
+  },
+  "09_non_repeating_numbers/correct_3.java": {
+    "expected": "pass",
+    "reason": "Cùng thuật toán; mọi ca đạt."
+  },
+  "09_non_repeating_numbers/wrong.java": {
+    "expected": "fail",
+    "reason": "Phân nhóm theo chẵn lẻ của (arr[i] ^ pos) thay vì theo bit đặt; sai kết quả."
+  },
+  "09_non_repeating_numbers/TLE.java": {
+    "expected": "timeout",
+    "reason": "LinkedList.get(i) trong vòng lặp: O(n²). Với ca lớn 100 002 phần tử vượt 6 giây (đã đo). Ca nhỏ không bắt được; ca lớn là bắt buộc."
+  },
+  "09_non_repeating_numbers/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Thân hàm dừng giữa chừng (sau khai báo result), biên dịch lỗi."
+  },
+  "10_nth_fibonacci_number/correct_1.java": {
+    "expected": "pass",
+    "reason": "Đệ quy đúng; mọi ca đạt."
+  },
+  "10_nth_fibonacci_number/correct_2.java": {
+    "expected": "pass",
+    "reason": "Đệ quy đúng; mọi ca đạt."
+  },
+  "10_nth_fibonacci_number/correct_3.java": {
+    "expected": "pass",
+    "reason": "Đệ quy đúng; mọi ca đạt."
+  },
+  "10_nth_fibonacci_number/wrong.java": {
+    "expected": "fail",
+    "reason": "Trả 1 cho n = 0 (F(0) phải là 0): sai ở ca n_0."
+  },
+  "10_nth_fibonacci_number/TLE.java": {
+    "expected": "runtime_crash",
+    "reason": "NHÃN SAI: không phải quá giờ. Với n = 0 đệ quy không dừng (nhánh n>=1 không bao giờ đúng), ngăn xếp 512 MB đầy trước khi JVM báo tràn: container hết bộ nhớ, ra runtime_crash (giống J6)."
+  },
+  "10_nth_fibonacci_number/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Biên dịch lỗi (đã xác nhận bằng worker)."
+  },
+  "11_subset_sum_problem/correct_1.java": {
+    "expected": "pass",
+    "reason": "Quy hoạch động bảng boolean; mọi ca đạt."
+  },
+  "11_subset_sum_problem/correct_2.java": {
+    "expected": "pass",
+    "reason": "Quy hoạch động; mọi ca đạt."
+  },
+  "11_subset_sum_problem/correct_3.java": {
+    "expected": "pass",
+    "reason": "Quy hoạch động; mọi ca đạt."
+  },
+  "11_subset_sum_problem/wrong.java": {
+    "expected": "fail",
+    "reason": "Điều kiện 'current >= arr.length-1 → false' bỏ sót phần tử cuối: sai ở ca phan_tu_cuoi."
+  },
+  "11_subset_sum_problem/TLE.java": {
+    "expected": "pass",
+    "reason": "NHÃN SAI: cùng thuật toán có memo với solution.txt (không mũ), đúng và không quá giờ. Tên tệp không đúng với kết cục."
+  },
+  "11_subset_sum_problem/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Biên dịch lỗi (đã xác nhận bằng worker)."
+  },
+  "12_cycle_in_a_directed_graph/correct_1.java": {
+    "expected": "pass",
+    "reason": "DFS với mảng recStack; mọi ca đạt."
+  },
+  "12_cycle_in_a_directed_graph/correct_2.java": {
+    "expected": "pass",
+    "reason": "DFS có path; mọi ca đạt."
+  },
+  "12_cycle_in_a_directed_graph/correct_3.java": {
+    "expected": "pass",
+    "reason": "Kahn (bậc vào); mọi ca đạt."
+  },
+  "12_cycle_in_a_directed_graph/wrong.java": {
+    "expected": "fail",
+    "reason": "Chỉ duyệt BFS xuất phát từ đỉnh 0: bỏ sót chu trình ở thành phần không chứa đỉnh 0 (ca thanh_phan_roi)."
+  },
+  "12_cycle_in_a_directed_graph/TLE.java": {
+    "expected": "timeout",
+    "reason": "Vượt 6 giây trên chuỗi lớn 20 000 đỉnh (đã thấy trên worker thật); ca nhỏ vẫn đúng."
+  },
+  "12_cycle_in_a_directed_graph/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Biên dịch lỗi (đã xác nhận bằng worker)."
+  },
+  "13_maximum_weight_node/correct_1.java": {
+    "expected": "pass",
+    "reason": "Cùng thuật toán với solution.txt; mọi ca đạt."
+  },
+  "13_maximum_weight_node/correct_2.java": {
+    "expected": "pass",
+    "reason": "Cộng chỉ số theo exits; mọi ca đạt."
+  },
+  "13_maximum_weight_node/correct_3.java": {
+    "expected": "fail",
+    "reason": "NHÃN SAI: khởi tạo max = 0, idx = 0 nên khi mọi cell trọng số 0 trả 0 thay vì chỉ số lớn nhất (n-1) mà đề yêu cầu khi hòa. Ca tat_ca_khong_ra sai."
+  },
+  "13_maximum_weight_node/wrong.java": {
+    "expected": "fail",
+    "reason": "Đếm số lần xuất hiện của điểm ra thay vì cộng chỉ số: sai kết quả."
+  },
+  "13_maximum_weight_node/TLE.java": {
+    "expected": "timeout",
+    "reason": "Vòng lồng nhau O(n²) (với mỗi i quét lại toàn bộ exits); n = 10^5 vượt 6 giây."
+  },
+  "13_maximum_weight_node/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Điều kiện 'if (exits[i] > maxW)' bị cắt bởi comment //, cú pháp sai: lỗi biên dịch."
+  },
+  "14_minimum_cost_path/correct_1.java": {
+    "expected": "pass",
+    "reason": "Dijkstra với PriorityQueue; mọi ca đạt trên worker thật, kể cả luoi_500 (500×500)."
+  },
+  "14_minimum_cost_path/correct_2.java": {
+    "expected": "pass",
+    "reason": "Mọi ca đạt trên worker thật (8 ca, kể cả luoi_500)."
+  },
+  "14_minimum_cost_path/correct_3.java": {
+    "expected": "pass",
+    "reason": "Mọi ca đạt trên worker thật (8 ca, kể cả luoi_500)."
+  },
+  "14_minimum_cost_path/TLE.java": {
+    "expected": "pass",
+    "reason": "NHÃN SAI: Dijkstra đúng với danh sách kề + PriorityQueue, O(n² log n) như đề. Mọi ca đạt; luoi_500 (500×500) chỉ ~1 s so với giới hạn 6 s, nên không có TLE ở kích thước đề cho. Báo cáo như lỗi dữ liệu."
+  },
+  "14_minimum_cost_path/compilation_error.java": {
+    "expected": "compile_error",
+    "reason": "Biến r, j, val, visited không khai báo; khai báo \"int a\" lặp ba lần; hàm không có return."
+  },
+  "14_minimum_cost_path/wrong.java": {
+    "expected": "fail",
+    "reason": "DP chỉ đi phải/xuống, trong khi đề cho 4 hướng. Sai trên luoi_300 (nhận 1682, đúng 1681) và luoi_500 (nhận 126115, đúng 125091)."
   }
 }

@@ -1,0 +1,12 @@
+{
+  "method": "nthFibonacci",
+  "cases": [
+    { "name": "vi_du_n5", "group": "co_ban", "args": [5] },
+    { "name": "n_0", "group": "co_ban", "args": [0] },
+    { "name": "n_1", "group": "bien", "args": [1] },
+    { "name": "n_2", "group": "bien", "args": [2] },
+    { "name": "n_10", "group": "bien", "args": [10] },
+    { "name": "n_15", "group": "bien", "args": [15] },
+    { "name": "n_30", "group": "lon", "args": [30] }
+  ]
+}

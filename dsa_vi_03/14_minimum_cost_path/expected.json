@@ -1,0 +1,13 @@
+{
+  "method": "minimumCostPath",
+  "outputs": {
+    "vi_du_4x4": "43\n",
+    "vi_du_2x2": "14\n",
+    "mot_o": "5\n",
+    "hang_dau_3x3": "24\n",
+    "cot_dau_3x3": "24\n",
+    "luoi_30": "191\n",
+    "luoi_300": "1681\n",
+    "luoi_500": "125091\n"
+  }
+}

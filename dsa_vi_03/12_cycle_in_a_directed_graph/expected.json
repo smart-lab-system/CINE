@@ -1,0 +1,12 @@
+{
+  "method": "isCyclic",
+  "outputs": {
+    "chu_trinh_3": "true\n",
+    "dag": "false\n",
+    "tu_khuyen": "true\n",
+    "mot_dinh_khong_canh": "false\n",
+    "thanh_phan_roi": "true\n",
+    "chuoi_lon_khong_chu_trinh": "false\n",
+    "chuoi_lon_co_chu_trinh": "true\n"
+  }
+}
