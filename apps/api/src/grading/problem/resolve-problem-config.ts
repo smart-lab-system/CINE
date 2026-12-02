@@ -1,5 +1,6 @@
 import { EntityManager } from 'typeorm';
 import { lockTeacherScoring } from '../scoring/teacher-lock';
+import type { JavaHarness } from '../../sandbox/contract';
 
 /** Cấu hình chấm của MỘT câu (P1a). Mọi đường đọc rubric / gói test / đáp án đi qua hàm này. */
 export interface ProblemConfig {
@@ -188,4 +189,31 @@ export async function setProblemTestBundle(
   if (problem.ordinal === 1) {
     await m.query(`UPDATE examcollect.exam_session SET test_bundle_id = $2 WHERE id = $1`, [sessionId, bundleId]);
   }
+}
+
+/**
+ * Bộ chạy gọi hàm Java theo yêu cầu nộp của một phiên (spec C, D4), cho màn hình và định tuyến: yêu cầu nộp ghép với
+ * một câu thì lấy gói của câu đó; yêu cầu nộp không ghép câu nào lấy gói của câu mặc định. Một truy vấn cho cả phiên.
+ */
+export interface HarnessByDeliverable {
+  of(deliverableId: string): JavaHarnessOrNull;
+}
+type JavaHarnessOrNull = JavaHarness | null;
+
+export async function harnessByDeliverable(m: EntityManager, sessionId: string): Promise<HarnessByDeliverable> {
+  const rows: { ordinal: number; required_deliverable_id: string | null; harness: JavaHarnessOrNull }[] = await m.query(
+    `SELECT p.ordinal, p.required_deliverable_id, b.harness
+       FROM examcollect.exam_problem p
+       LEFT JOIN examcollect.grading_test_bundle b ON b.id = p.test_bundle_id
+      WHERE p.exam_session_id = $1`,
+    [sessionId],
+  );
+  const routed = new Map<string, JavaHarnessOrNull>();
+  let defaultHarness: JavaHarnessOrNull = null;
+  for (const r of rows) {
+    const h = r.harness ?? null;
+    if (r.required_deliverable_id !== null) routed.set(r.required_deliverable_id, h);
+    if (r.ordinal === 1) defaultHarness = h;
+  }
+  return { of: (id) => (routed.has(id) ? (routed.get(id) ?? null) : defaultHarness) };
 }
