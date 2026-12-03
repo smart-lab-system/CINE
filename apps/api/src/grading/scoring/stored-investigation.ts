@@ -1,5 +1,6 @@
 import type { InvestigationResult } from '../investigator/types';
 import type { StoredChallenge } from '../investigator/challenge';
+import type { QsInvestigation } from '../qs/investigation-types';
 
 /**
  * Hợp đồng của cột `grading_attempt.investigation` với đường `investigator` — 3d ghi, 3c đọc.
@@ -23,6 +24,12 @@ export interface StoredInvestigation {
   modelCeiling: number;
   /** Bước 6 (§6) — `null`/vắng mặt cho hồ sơ chấm TRƯỚC bước 6 và cho pipeline one_shot. */
   challenge?: StoredChallenge | null;
+  /**
+   * Hồ sơ từng bước của đường điều tra rubric theo câu hỏi (spec B §5.8): cách giải đã xác minh, bước, phản biện
+   * theo bước. Vắng mặt ở hồ sơ rubric chung và hồ sơ cũ; `decideQs` coi vắng mặt là thiếu dữ liệu bước
+   * (ungradable). Bộ đọc của trường này ở task 8.
+   */
+  qs?: QsInvestigation;
 }
 
 export function readStoredInvestigation(json: unknown): StoredInvestigation {

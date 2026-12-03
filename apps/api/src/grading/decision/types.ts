@@ -64,7 +64,13 @@ export type CaseFlagCode =
   /** Lỗi thuộc luật đang bị chặn tự chốt (cầu dao theo luật, hay env khẩn cấp) — một cờ cho mỗi khoá. */
   | 'type_auto_disabled'
   /** Bài không lỗi trong khi tự chốt lớp bài không lỗi đang tắt (cầu dao cấp lớp, hay env). */
-  | 'no_error_auto_disabled';
+  | 'no_error_auto_disabled'
+  /** Rubric theo câu hỏi: hai cách giải đứng đầu sát điểm (`QS_AMBIGUITY_RATIO` của M) — `decideQs`. */
+  | 'approach_ambiguous'
+  /** Rubric theo câu hỏi: cách tốt nhất đã xác minh đạt dưới `QS_APPROACH_UNVERIFIED_RATIO` của chính nó mà còn cách chưa xác minh. */
+  | 'approach_unverified'
+  /** Rubric theo câu hỏi: cờ chính sách D5 — bản đầu không bao giờ tự chốt, `decideQs` luôn gắn. */
+  | 'qs_auto_disabled';
 
 export interface CaseFlag {
   code: CaseFlagCode;

@@ -1,6 +1,7 @@
 import { decide } from '../decision/decide';
 import { isMachineChecked } from '../decision/predicates';
 import type { CaseFlag, Decision, ErrorFlag, ErrorRule, RulePredicate, VerdictSource } from '../decision/types';
+import type { QsBreakdown } from '../qs/investigation-types';
 import { computeDeductionScore } from './deduction-score';
 import type { StoredInvestigation } from './stored-investigation';
 
@@ -56,6 +57,11 @@ export interface ScoreBreakdown {
   notConsidered: { ruleId: string; ruleKey: string }[];
   /** Khác null = lượt tính ra DƯỚI SÀN (§4.4): dòng tính lại không mang điểm, lý do nằm ở đây. */
   ungradable: Decision['ungradable'];
+  /**
+   * Rubric theo câu hỏi (`computeQsScore`): cách giải được chọn, M, điểm đạt, từng bước. Chỉ có ở lượt tính mang điểm
+   * của rubric theo câu hỏi; vắng mặt ở rubric chung và ở lượt dưới sàn. `errors`/`perCriterion` khi đó là mảng rỗng.
+   */
+  qs?: QsBreakdown;
 }
 
 export interface ScoreCoreOutput {
