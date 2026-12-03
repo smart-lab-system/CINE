@@ -19,4 +19,17 @@ describe('contextFor', () => {
     expect(a.driver).toBe('int f(int);\n');
     expect(contextFor(de, c, bundle, DEFAULT_BUDGET)).toEqual(a);
   });
+
+  it('spec B (bảng consumers, eval/investigator-runner.ts) — ngữ cảnh dựng từ fixture eval không bao giờ có qs: eval chỉ chạy đường bảng lỗi', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'ctx-'));
+    await writeMiniDe(root);
+    const de = (await loadDataset(root)).des[0];
+    const bundle = { id: 'mini@x', cases: [{ name: 'cb1', group: 'co_ban', input: '2\n', expected: '4\n' }] };
+    expect(de.manifest.cases.length).toBeGreaterThan(0);
+    for (const c of de.manifest.cases) {
+      const ctx = contextFor(de, c, bundle, DEFAULT_BUDGET);
+      expect('qs' in ctx).toBe(false);
+      expect(ctx.rules.length).toBeGreaterThan(0);
+    }
+  });
 });

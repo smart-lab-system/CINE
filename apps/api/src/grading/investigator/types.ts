@@ -205,7 +205,10 @@ export type InjectionSource = 'submission_pattern' | 'tool_output' | 'model_clai
 
 export interface InvestigationResult {
   kind: 'verdict' | 'ungradable';
-  /** Đã lọc (T-AG-2). null khi `kind = 'ungradable'`. */
+  /**
+   * Đã lọc (T-AG-2). null khi `kind = 'ungradable'`, và LUÔN null với rubric theo câu hỏi: kết luận QS nằm ở
+   * `QsInvestigateOutput.qs` của `investigateQs` (`qs/investigate-qs.ts`), không ở đây.
+   */
   verdict: Verdict | null;
   rejected: { ruleKey: string; reason: RejectReason }[];
   ungradable: { class: 'system' | 'submission'; reason: string } | null;
