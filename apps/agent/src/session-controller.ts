@@ -913,6 +913,11 @@ export class SessionController extends EventEmitter {
       for (const name of packResult.packed) {
         this.log(`Đã đóng gói bài nộp: ${name}`);
       }
+      // Ghi chú: file nào bị bỏ và vì sao. Chỉ có tên và số lượng, không có
+      // nội dung file (spec 2026-12-02-pack-blocklist-and-empty-file §2.3).
+      for (const note of packResult.notes) {
+        this.log(`Ghi chú đóng gói: ${note}`);
+      }
       // Spec auto-pack §4: pack fail → fail deliverable, không upload nửa
       // vời (zip stub rỗng lúc join vẫn nằm trên đĩa nếu pack lỗi).
       const packFailedByName = new Map(

@@ -23,6 +23,8 @@ export interface PackableDeliverable {
 export interface PackArchivesResult {
   packed: string[];
   failed: { filename: string; reason: string }[];
+  /** Mỗi dòng dạng `${tên file nén}: ${ghi chú}`. Không chứa nội dung file. */
+  notes: string[];
 }
 
 export type PackRarFn = (args: {
@@ -146,12 +148,13 @@ export async function packSubmissionArchives(
 ): Promise<PackArchivesResult> {
   const packed: string[] = [];
   const failed: { filename: string; reason: string }[] = [];
+  const notes: string[] = [];
 
   const archiveDeliverables = deliverables.filter(
     (d) => archiveKindOf(d.requiredFilename) !== null,
   );
   if (archiveDeliverables.length === 0) {
-    return { packed, failed };
+    return { packed, failed, notes };
   }
 
   for (const deliverable of archiveDeliverables) {
@@ -177,10 +180,14 @@ export async function packSubmissionArchives(
       continue;
     }
 
+    for (const line of collected.notes) {
+      notes.push(`${filename}: ${line}`);
+    }
+
     if (collected.files.length === 0) {
       failed.push({
         filename,
-        reason: `Thư mục "${stem}" không có file nào để đóng gói (sau khi bỏ ignore).`,
+        reason: `Thư mục "${stem}" không có file nào có nội dung (mọi file đều rỗng hoặc đã bị bỏ qua).`,
       });
       continue;
     }
@@ -209,5 +216,5 @@ export async function packSubmissionArchives(
     }
   }
 
-  return { packed, failed };
+  return { packed, failed, notes };
 }

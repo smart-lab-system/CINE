@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import JSZip from 'jszip';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -982,6 +983,117 @@ describe('SessionController - xoá thư mục sau kết luận kiểm file nén'
     // Chỉ lượt mới được dọn thư mục, đúng một lần.
     const removals = controller.getState().log.filter((l) => l.message.includes('dọn thư mục làm bài'));
     expect(removals).toHaveLength(1);
+    controller.quit();
+  }, 15_000);
+});
+
+/**
+ * Nhóm 2 và 4 (spec 2026-12-02-pack-blocklist-and-empty-file §5): file rỗng
+ * không được tính là đã nộp, và blocklist thư mục không làm mất mã nguồn của
+ * sinh viên. Mỗi ca chạy qua socket thật, như các describe trên.
+ */
+describe('SessionController - file rỗng và blocklist (nhóm 2 và 4)', () => {
+  interface JoinDeliverable {
+    id: string;
+    requiredFilename: string;
+    deliverableType: string;
+    entries?: string[];
+  }
+
+  async function joinWith(requiredDeliverables: JoinDeliverable[]) {
+    nextJoinReply = {
+      type: 'ack',
+      ack: {
+        requiredFiles: requiredDeliverables.map((d) => d.requiredFilename),
+        requiredDeliverables,
+      },
+    };
+    const controller = new SessionController({
+      backendUrl: baseUrl,
+      workspaceRoot: tmpWorkspaceRoot(),
+      archiveVerdictPollMs: 10,
+      archiveVerdictTimeoutMs: 5_000,
+    });
+    controller.join({ studentId: 'SV20120001', sessionCode: 'ABC123' });
+    await waitForState(controller, (s) => s.joinPhase === 'joined' && s.requiredFiles.length > 0);
+
+    const socket = [...ns.sockets.values()][ns.sockets.size - 1];
+    return { controller, socket, workspaceDir: controllerWorkspaceDir(controller) };
+  }
+
+  it('file lẻ rỗng: không upload, thư mục còn, báo file chưa nộp kèm tên file', async () => {
+    const { controller, socket, workspaceDir } = await joinWith([
+      { id: 'd-doc', requiredFilename: 'Cau1.docx', deliverableType: 'docx' },
+    ]);
+    const notifications: { title: string; body: string }[] = [];
+    controller.on('notify', (n) => notifications.push(n));
+
+    socket.emit('exam:finalize', { examSessionId: 'exam-1', reason: 'manual' });
+
+    await waitFor(
+      () => notifications.some((n) => n.title === 'Còn file chưa nộp được'),
+      5000,
+    );
+    expect(uploadedBodies).toHaveLength(0);
+    expect(controller.getState().submission.summary?.missing).toBe(1);
+    expect(fs.existsSync(path.join(workspaceDir, 'Cau1.docx'))).toBe(true);
+    expect(controller.getState().log.some((l) => l.message.includes('[THIẾU] Cau1.docx'))).toBe(true);
+    const straggler = notifications.find((n) => n.title === 'Còn file chưa nộp được');
+    expect(straggler?.body).toContain('Cau1.docx');
+    controller.quit();
+  }, 15_000);
+
+  it('zip: mã trong thư mục tên trùng đầu ra build vẫn vào gói, file đã biên dịch thì không', async () => {
+    const { controller, socket, workspaceDir } = await joinWith([
+      { id: 'd-zip', requiredFilename: 'Bai.zip', deliverableType: 'code_project' },
+    ]);
+    const stemDir = path.join(workspaceDir, 'Bai');
+    fs.mkdirSync(path.join(stemDir, 'src', 'build'), { recursive: true });
+    fs.mkdirSync(path.join(stemDir, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(stemDir, 'src', 'build', 'Util.java'), 'class Util {}');
+    fs.writeFileSync(path.join(stemDir, 'bin', 'Main.class'), 'BINARY');
+    fs.writeFileSync(path.join(stemDir, 'Main.java'), 'class Main {}');
+
+    socket.emit('exam:finalize', { examSessionId: 'exam-1', reason: 'manual' });
+    await waitFor(() => uploadedBodies.length === 1, 5000);
+
+    const zip = await JSZip.loadAsync(uploadedBodies[0]!);
+    const names = Object.keys(zip.files).filter((n) => !zip.files[n]!.dir).sort();
+    expect(names).toEqual(['Main.java', 'src/build/Util.java']);
+
+    const log = controller.getState().log.map((l) => l.message);
+    expect(log.some((m) => m.includes('Bai.zip: Bỏ qua 1 file nhị phân'))).toBe(true);
+    // Log chỉ có tên và số lượng, không có nội dung file (spec §2.3).
+    expect(log.some((m) => m.includes('class Main {}'))).toBe(false);
+    controller.quit();
+  }, 15_000);
+
+  it('tên khai báo mà file rỗng: không vào gói, server báo failed, thư mục còn và báo tên file thiếu', async () => {
+    archiveVerdictFor = () => ({ archiveCheckStatus: 'failed', archiveMissingEntries: ['Main.java'] });
+    const { controller, socket, workspaceDir } = await joinWith([
+      {
+        id: 'd-zip',
+        requiredFilename: 'Bai.zip',
+        deliverableType: 'code_project',
+        entries: ['Main.java'],
+      },
+    ]);
+    const stemDir = path.join(workspaceDir, 'Bai');
+    expect(fs.existsSync(path.join(stemDir, 'Main.java'))).toBe(true); // join tạo sẵn file rỗng
+    fs.writeFileSync(path.join(stemDir, 'Util.java'), 'class Util {}');
+
+    socket.emit('exam:finalize', { examSessionId: 'exam-1', reason: 'manual' });
+    await waitFor(() => uploadedBodies.length === 1, 5000);
+
+    const zip = await JSZip.loadAsync(uploadedBodies[0]!);
+    const names = Object.keys(zip.files).filter((n) => !zip.files[n]!.dir).sort();
+    expect(names).toEqual(['Util.java']);
+
+    const state = await waitForState(controller, (s) =>
+      s.log.some((l) => l.message.startsWith('Bài nộp chưa đạt kiểm tra')),
+    );
+    expect(fs.existsSync(workspaceDir)).toBe(true);
+    expect(state.log.some((l) => l.message.includes('Giữ thư mục làm bài') && l.message.includes('Main.java'))).toBe(true);
     controller.quit();
   }, 15_000);
 });
