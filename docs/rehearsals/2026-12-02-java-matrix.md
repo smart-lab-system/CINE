@@ -57,6 +57,37 @@ Lượt đầu, không có ma trận nào trước đó để so. Phân xử tro
 
 ## 6. Việc còn lại
 
-1. Người dùng quyết cách sửa 16 nhãn sai (đổi tên tệp, hoặc thêm trường `label` riêng rồi cập nhật tiêu chí so sánh). Đến khi đó tiêu chí chữ của §6.1 không thể đạt.
+1. Đã làm 2026-12-03 (mục 7): đổi tên 16 tệp theo kết cục đã phân xử. Trước đó tiêu chí chữ của §6.1 không thể đạt.
 2. Đo lại trên worker EC2 trước khi bật Java trong sản xuất (số đo ở đây là máy dev).
 3. Chạy lại ma trận một lần nữa để kiểm độ ổn định của các bài quá giờ biên.
+
+## 7. Đổi tên 16 tệp (2026-12-03)
+
+Người dùng chọn đổi tên tệp, không thêm trường nhãn. Mỗi tệp đổi theo kết cục đã phân xử trong `adjudication.json`; khoá trong `adjudication.json` đổi theo, và lý do ghi thêm tên cũ. Đổi bằng `git mv`, nội dung tệp không đổi. Đường dẫn dưới đây là `dsa_vi_03/<câu>/sub/<tên>`. Mục 3 giữ tên cũ vì nó ghi lại lượt chạy.
+
+| Câu | Tên cũ | Tên mới | Kết cục đã phân xử |
+|---|---|---|---|
+| 04 | `compilation_error.java` | `runtime_crash.java` | `runtime_crash` |
+| 06 | `correct_3.java` | `wrong_1.java` | `fail` |
+| 07 | `compilation_error.java` | `runtime_crash.java` | `runtime_crash` |
+| 08 | `TLE.java` | `correct_4.java` | `pass` |
+| 10 | `TLE.java` | `runtime_crash.java` | `runtime_crash` |
+| 11 | `TLE.java` | `correct_4.java` | `pass` |
+| 13 | `correct_3.java` | `wrong_1.java` | `fail` |
+| 14 | `TLE.java` | `correct_4.java` | `pass` |
+| 15 | `correct_1.java` | `wrong_1.java` | `fail` |
+| 16 | `TLE.java` | `correct_4.java` | `pass` |
+| 17 | `compilation_error.java` | `correct_4.java` | `pass` |
+| 18 | `TLE.java` | `correct_4.java` | `pass` |
+| 19 | `TLE.java` | `correct_4.java` | `pass` |
+| 20 | `correct_2.java` | `wrong_1.java` | `fail` |
+| 21 | `compilation_error.java` | `runtime_crash.java` | `runtime_crash` |
+| 23 | `TLE.java` | `correct_4.java` | `pass` |
+
+Hai tệp `TLE` (16, 23) là "chưa kiểm được" trong phân xử. Đổi thành `correct_4.java` vì kết cục đo được là `pass`; lý do cũ (O(n²), chưa đủ cỡ ca để quá giờ) vẫn nằm trong `adjudication.json`.
+
+**Kiểm sau đổi tên (không chạy lại ma trận):**
+- Phân bố kết cục đã phân xử sau đổi tên: `pass` 79, `fail` 27, `compile_error` 21, `timeout` 19, `runtime_crash` 4. Đây đúng là phân bố kết cục thực tế của lượt chạy ở mục 2, vì lượt chạy đã khớp từng bài với phân xử (150/150).
+- Mọi tệp `correct_*` có kết cục đã phân xử `pass`; mọi tệp `compilation_error` có `compile_error`; mọi tệp `TLE` có `timeout`. Tiêu chí chữ của §6.1 đạt theo tên tệp.
+- Chưa làm: hai tệp `wrong.java` (15, 17) có kết cục `timeout` theo ưu tiên timeout > fail. Không nằm trong 16 tệp và không đổi tên. Nếu muốn tên khớp, đổi thành `TLE.java`.
+- Chưa chạy lại ma trận trên worker sau khi đổi tên. Chạy lại chỉ cần để kiểm độ ổn định (mục 6, việc 3).

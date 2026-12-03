@@ -105,8 +105,8 @@ Lỗ hổng sản phẩm đã sửa trong cùng đợt: `buildExecRequest` cho J
 
 ## Chưa quyết và rủi ro
 
-1. **Ngăn xếp 512 MB và kết cục đệ quy vô hạn.** Ra `runtime_crash` thay vì `recursion_limit`. Nếu muốn `recursion_limit` (ngăn xếp 32 MB, RSS 254 MB ở probe), phải đo lại độ sâu hợp lệ với khung của bài thật trước khi đổi. Quyết định này thuộc về người dùng.
-2. **Trần 40 ca của Java là đề xuất, chờ người duyệt gói.** Đã gắn vào điều tra (`grading/investigator/tools.ts`, sửa ở commit sau 6add2b3b): gói Java có nhóm lớn hơn 40 ca bị báo `system` ngay, không chạy. Trong `dsa_vi_03`, nhóm lớn nhất 8 ca và câu lớn nhất 11 ca, nên trần 40 không chặn gói DSA nào. `grading/test-bundle/test-run.service.ts` chỉ nhận cpp và python, nên không có đường Java ở đó.
+1. **Ngăn xếp 512 MB và kết cục đệ quy vô hạn: ĐÃ CHẤP NHẬN (người dùng, 2026-12-03).** Ra `runtime_crash` thay vì `recursion_limit`. Nếu sau này muốn `recursion_limit` (ngăn xếp 32 MB, RSS 254 MB ở probe), phải đo lại độ sâu hợp lệ với khung của bài thật trước khi đổi.
+2. **Trần 40 ca của Java: ĐÃ DUYỆT (người dùng, 2026-12-03).** Đã gắn vào điều tra (`grading/investigator/tools.ts`, sửa ở commit sau 6add2b3b): gói Java có nhóm lớn hơn 40 ca bị báo `system` ngay, không chạy. Trong `dsa_vi_03`, nhóm lớn nhất 8 ca và câu lớn nhất 11 ca, nên trần 40 không chặn gói DSA nào. `grading/test-bundle/test-run.service.ts` chỉ nhận cpp và python, nên không có đường Java ở đó.
 3. **Số đo trên máy dev, không phải worker EC2.** Worker thật có cpuset và chạy khác máy. Phải đo lại trên EC2 trước khi bật Java trong sản xuất.
 4. **Probe dùng `Solution` tĩnh, không phải 150 bài thật.** Ma trận 150 bài (Task 13) sẽ kiểm lại các giới hạn này trên bài thật.
 

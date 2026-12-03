@@ -91,9 +91,9 @@
     "expected": "timeout",
     "reason": "Với mỗi phần tử quét lại trái và phải: O(n²); n = 10^5 vượt 6 giây."
   },
-  "04_trapping_rain_water/compilation_error.java": {
+  "04_trapping_rain_water/runtime_crash.java": {
     "expected": "runtime_crash",
-    "reason": "Biên dịch ĐƯỢC (đã kiểm bằng javac). Lỗi là tên phương thức trappingWater thay vì maxWater: lỗi hình dạng bài (mã 88), ra runtime_crash. Nhãn tên tệp không đúng."
+    "reason": "Đổi tên từ compilation_error.java (tên cũ không khớp kết cục): Biên dịch ĐƯỢC (đã kiểm bằng javac). Lỗi là tên phương thức trappingWater thay vì maxWater: lỗi hình dạng bài (mã 88), ra runtime_crash. Nhãn tên tệp không đúng."
   },
   "05_first_1_in_a_sorted_binary_array/correct_1.java": {
     "expected": "pass",
@@ -127,9 +127,9 @@
     "expected": "pass",
     "reason": "Quét hai chiều với break; đúng; mọi ca đạt."
   },
-  "06_first_and_last_occurrences/correct_3.java": {
+  "06_first_and_last_occurrences/wrong_1.java": {
     "expected": "fail",
-    "reason": "NHÃN SAI: 'if (n <= 1) return ans;' trả danh sách RỖNG cho mảng một phần tử; đề cho phép 1 <= n nên [4],4 phải ra [0,0]. Bài thật sự sai; báo cáo riêng là lỗi dữ liệu, không phải lỗi bộ chạy."
+    "reason": "Đổi tên từ correct_3.java (tên cũ không khớp kết cục): NHÃN SAI: 'if (n <= 1) return ans;' trả danh sách RỖNG cho mảng một phần tử; đề cho phép 1 <= n nên [4],4 phải ra [0,0]. Bài thật sự sai; báo cáo riêng là lỗi dữ liệu, không phải lỗi bộ chạy."
   },
   "06_first_and_last_occurrences/wrong.java": {
     "expected": "fail",
@@ -163,9 +163,9 @@
     "expected": "timeout",
     "reason": "Chèn từng phần tử vào ArrayList bằng list.add(pos, ...) sau Collections.binarySearch: O(n²) với tổng n = 10^6; vượt 6 giây."
   },
-  "07_median_of_2_sorted_arrays_of_different_sizes/compilation_error.java": {
+  "07_median_of_2_sorted_arrays_of_different_sizes/runtime_crash.java": {
     "expected": "runtime_crash",
-    "reason": "BIÊN DỊCH ĐƯỢC (đã kiểm bằng javac). Tên phương thức là mergeof2 thay vì medianOf2: lỗi hình dạng bài (mã 88), ra runtime_crash. Nhãn tên tệp không đúng."
+    "reason": "Đổi tên từ compilation_error.java (tên cũ không khớp kết cục): BIÊN DỊCH ĐƯỢC (đã kiểm bằng javac). Tên phương thức là mergeof2 thay vì medianOf2: lỗi hình dạng bài (mã 88), ra runtime_crash. Nhãn tên tệp không đúng."
   },
   "08_missing_in_array/correct_1.java": {
     "expected": "pass",
@@ -183,9 +183,9 @@
     "expected": "fail",
     "reason": "Với mảng một phần tử [1], vòng lặp không thấy lệch và trả 0 thay vì 2."
   },
-  "08_missing_in_array/TLE.java": {
+  "08_missing_in_array/correct_4.java": {
     "expected": "pass",
-    "reason": "NHÃN SAI: HashSet với O(n), đúng; không quá giờ (đúng như ghi chú của spec). Tên tệp không đúng với kết cục."
+    "reason": "Đổi tên từ TLE.java (tên cũ không khớp kết cục): NHÃN SAI: HashSet với O(n), đúng; không quá giờ (đúng như ghi chú của spec). Tên tệp không đúng với kết cục."
   },
   "08_missing_in_array/compilation_error.java": {
     "expected": "compile_error",
@@ -231,9 +231,9 @@
     "expected": "fail",
     "reason": "Trả 1 cho n = 0 (F(0) phải là 0): sai ở ca n_0."
   },
-  "10_nth_fibonacci_number/TLE.java": {
+  "10_nth_fibonacci_number/runtime_crash.java": {
     "expected": "runtime_crash",
-    "reason": "NHÃN SAI: không phải quá giờ. Với n = 0 đệ quy không dừng (nhánh n>=1 không bao giờ đúng), ngăn xếp 512 MB đầy trước khi JVM báo tràn: container hết bộ nhớ, ra runtime_crash (giống J6)."
+    "reason": "Đổi tên từ TLE.java (tên cũ không khớp kết cục): NHÃN SAI: không phải quá giờ. Với n = 0 đệ quy không dừng (nhánh n>=1 không bao giờ đúng), ngăn xếp 512 MB đầy trước khi JVM báo tràn: container hết bộ nhớ, ra runtime_crash (giống J6)."
   },
   "10_nth_fibonacci_number/compilation_error.java": {
     "expected": "compile_error",
@@ -255,9 +255,9 @@
     "expected": "fail",
     "reason": "Điều kiện 'current >= arr.length-1 → false' bỏ sót phần tử cuối: sai ở ca phan_tu_cuoi."
   },
-  "11_subset_sum_problem/TLE.java": {
+  "11_subset_sum_problem/correct_4.java": {
     "expected": "pass",
-    "reason": "NHÃN SAI: cùng thuật toán có memo với solution.txt (không mũ), đúng và không quá giờ. Tên tệp không đúng với kết cục."
+    "reason": "Đổi tên từ TLE.java (tên cũ không khớp kết cục): NHÃN SAI: cùng thuật toán có memo với solution.txt (không mũ), đúng và không quá giờ. Tên tệp không đúng với kết cục."
   },
   "11_subset_sum_problem/compilation_error.java": {
     "expected": "compile_error",
@@ -295,9 +295,9 @@
     "expected": "pass",
     "reason": "Cộng chỉ số theo exits; mọi ca đạt."
   },
-  "13_maximum_weight_node/correct_3.java": {
+  "13_maximum_weight_node/wrong_1.java": {
     "expected": "fail",
-    "reason": "NHÃN SAI: khởi tạo max = 0, idx = 0 nên khi mọi cell trọng số 0 trả 0 thay vì chỉ số lớn nhất (n-1) mà đề yêu cầu khi hòa. Ca tat_ca_khong_ra sai."
+    "reason": "Đổi tên từ correct_3.java (tên cũ không khớp kết cục): NHÃN SAI: khởi tạo max = 0, idx = 0 nên khi mọi cell trọng số 0 trả 0 thay vì chỉ số lớn nhất (n-1) mà đề yêu cầu khi hòa. Ca tat_ca_khong_ra sai."
   },
   "13_maximum_weight_node/wrong.java": {
     "expected": "fail",
@@ -323,9 +323,9 @@
     "expected": "pass",
     "reason": "Mọi ca đạt trên worker thật (8 ca, kể cả luoi_500)."
   },
-  "14_minimum_cost_path/TLE.java": {
+  "14_minimum_cost_path/correct_4.java": {
     "expected": "pass",
-    "reason": "NHÃN SAI: Dijkstra đúng với danh sách kề + PriorityQueue, O(n² log n) như đề. Mọi ca đạt; luoi_500 (500×500) chỉ ~1 s so với giới hạn 6 s, nên không có TLE ở kích thước đề cho. Báo cáo như lỗi dữ liệu."
+    "reason": "Đổi tên từ TLE.java (tên cũ không khớp kết cục): NHÃN SAI: Dijkstra đúng với danh sách kề + PriorityQueue, O(n² log n) như đề. Mọi ca đạt; luoi_500 (500×500) chỉ ~1 s so với giới hạn 6 s, nên không có TLE ở kích thước đề cho. Báo cáo như lỗi dữ liệu."
   },
   "14_minimum_cost_path/compilation_error.java": {
     "expected": "compile_error",
@@ -335,9 +335,9 @@
     "expected": "fail",
     "reason": "DP chỉ đi phải/xuống, trong khi đề cho 4 hướng. Sai trên luoi_300 (nhận 1682, đúng 1681) và luoi_500 (nhận 126115, đúng 125091)."
   },
-  "15_find_unique_element/correct_1.java": {
+  "15_find_unique_element/wrong_1.java": {
     "expected": "fail",
-    "reason": "NHÃN SAI: so 'số lần != k' thay vì 'số lần % k != 0'. Sai ở k2_nhieu_lan (k = 2, số 5 xuất hiện 4 lần là bội số hợp lệ; nhận 5, đúng 8). Bài thật sự sai; báo cáo như lỗi dữ liệu."
+    "reason": "Đổi tên từ correct_1.java (tên cũ không khớp kết cục): NHÃN SAI: so 'số lần != k' thay vì 'số lần % k != 0'. Sai ở k2_nhieu_lan (k = 2, số 5 xuất hiện 4 lần là bội số hợp lệ; nhận 5, đúng 8). Bài thật sự sai; báo cáo như lỗi dữ liệu."
   },
   "15_find_unique_element/correct_2.java": {
     "expected": "pass",
@@ -371,9 +371,9 @@
     "expected": "pass",
     "reason": "Dùng HashMap rồi duyệt 1..n; mọi ca đạt, kể cả n = 30 000."
   },
-  "16_frequencies_in_a_limited_array/TLE.java": {
+  "16_frequencies_in_a_limited_array/correct_4.java": {
     "expected": "pass",
-    "reason": "NHÃN TLE CHƯA KIỂM ĐƯỢC: O(n²) nhưng đúng mọi ca, và ở n = 30 000 (ca lớn nhất đo được do đầu ra danh sách bị giới hạn 64 KB ở hợp đồng worker) chỉ 633 ms. Với n lớn hơn không đo được vì đầu ra bị cắt. Ghi nhận như giới hạn của ma trận, không phải lỗi bài."
+    "reason": "Đổi tên từ TLE.java (tên cũ không khớp kết cục): NHÃN TLE CHƯA KIỂM ĐƯỢC: O(n²) nhưng đúng mọi ca, và ở n = 30 000 (ca lớn nhất đo được do đầu ra danh sách bị giới hạn 64 KB ở hợp đồng worker) chỉ 633 ms. Với n lớn hơn không đo được vì đầu ra bị cắt. Ghi nhận như giới hạn của ma trận, không phải lỗi bài."
   },
   "16_frequencies_in_a_limited_array/compilation_error.java": {
     "expected": "compile_error",
@@ -399,9 +399,9 @@
     "expected": "timeout",
     "reason": "Đúng nhưng O(n²) (xét mọi cặp chỉ số). Quá 6 giây ở lon_1e5 (n = 10^5, giới hạn đề). BIÊN ĐỘ MỎNG: bị dừng ở khoảng 6,29 s; hai lần đo đều timeout. Lượt đầy đủ phải đo lại."
   },
-  "17_longest_subarray_with_sum_k/compilation_error.java": {
+  "17_longest_subarray_with_sum_k/correct_4.java": {
     "expected": "pass",
-    "reason": "NHÃN SAI: biên dịch được (worker báo không có lỗi) và đúng mọi ca, cùng thuật toán prefix sum của đáp án. Báo cáo như lỗi dữ liệu."
+    "reason": "Đổi tên từ compilation_error.java (tên cũ không khớp kết cục): NHÃN SAI: biên dịch được (worker báo không có lỗi) và đúng mọi ca, cùng thuật toán prefix sum của đáp án. Báo cáo như lỗi dữ liệu."
   },
   "17_longest_subarray_with_sum_k/wrong.java": {
     "expected": "timeout",
@@ -419,9 +419,9 @@
     "expected": "pass",
     "reason": "Đảo nửa sau lặp rồi so sánh; mọi ca đạt."
   },
-  "18_palindrome_linked_list/TLE.java": {
+  "18_palindrome_linked_list/correct_4.java": {
     "expected": "pass",
-    "reason": "NHÃN SAI: thuật toán O(n) (tìm giữa, đảo nửa sau, so sánh), đúng mọi ca; ca lớn lon_palindrome_1e5 chỉ ~710 ms so với giới hạn 6 s. Báo cáo như lỗi dữ liệu."
+    "reason": "Đổi tên từ TLE.java (tên cũ không khớp kết cục): NHÃN SAI: thuật toán O(n) (tìm giữa, đảo nửa sau, so sánh), đúng mọi ca; ca lớn lon_palindrome_1e5 chỉ ~710 ms so với giới hạn 6 s. Báo cáo như lỗi dữ liệu."
   },
   "18_palindrome_linked_list/compilation_error.java": {
     "expected": "compile_error",
@@ -443,9 +443,9 @@
     "expected": "pass",
     "reason": "Đảo lặp ba con trỏ; mọi ca đạt."
   },
-  "19_reverse_a_linked_list/TLE.java": {
+  "19_reverse_a_linked_list/correct_4.java": {
     "expected": "pass",
-    "reason": "NHÃN SAI: đảo lặp O(n), đúng mọi ca, không quá giờ. Báo cáo như lỗi dữ liệu."
+    "reason": "Đổi tên từ TLE.java (tên cũ không khớp kết cục): NHÃN SAI: đảo lặp O(n), đúng mọi ca, không quá giờ. Báo cáo như lỗi dữ liệu."
   },
   "19_reverse_a_linked_list/compilation_error.java": {
     "expected": "compile_error",
@@ -459,9 +459,9 @@
     "expected": "pass",
     "reason": "Đếm tần suất theo mã ký tự (256 ô); mọi ca đạt, kể cả n = 10^5."
   },
-  "20_anagram/correct_2.java": {
+  "20_anagram/wrong_1.java": {
     "expected": "fail",
-    "reason": "NHÃN SAI: if (len1 == 1 && len2 == 1) return true không kiểm tra ký tự. Sai với (\"a\",\"b\"): nhận true, đúng false. Bài thật sự sai; báo cáo như lỗi dữ liệu."
+    "reason": "Đổi tên từ correct_2.java (tên cũ không khớp kết cục): NHÃN SAI: if (len1 == 1 && len2 == 1) return true không kiểm tra ký tự. Sai với (\"a\",\"b\"): nhận true, đúng false. Bài thật sự sai; báo cáo như lỗi dữ liệu."
   },
   "20_anagram/correct_3.java": {
     "expected": "pass",
@@ -495,9 +495,9 @@
     "expected": "timeout",
     "reason": "Đúng trên ca nhỏ, nhưng dựng cạnh giữa các chuỗi bằng vòng lặp O(n²): quá giờ ở lon_vong_1e5 và lon_lech_bac_1e5 (n = 10^5)."
   },
-  "21_circle_of_strings/compilation_error.java": {
+  "21_circle_of_strings/runtime_crash.java": {
     "expected": "runtime_crash",
-    "reason": "NHÃN SAI: biên dịch được (worker báo không lỗi). Chữ ký isCircle(int n, String[] arr) khác đề (isCircle(String[])), nên mọi ca lỗi lúc chạy. Báo cáo như lỗi dữ liệu. Chưa đọc stderr của harness để xác nhận thông điệp."
+    "reason": "Đổi tên từ compilation_error.java (tên cũ không khớp kết cục): NHÃN SAI: biên dịch được (worker báo không lỗi). Chữ ký isCircle(int n, String[] arr) khác đề (isCircle(String[])), nên mọi ca lỗi lúc chạy. Báo cáo như lỗi dữ liệu. Chưa đọc stderr của harness để xác nhận thông điệp."
   },
   "21_circle_of_strings/wrong.java": {
     "expected": "fail",
@@ -539,9 +539,9 @@
     "expected": "pass",
     "reason": "Duyệt từng ký tự với bảng nguyên âm; mọi ca đạt."
   },
-  "23_remove_consonants_from_a_string/TLE.java": {
+  "23_remove_consonants_from_a_string/correct_4.java": {
     "expected": "pass",
-    "reason": "NHÃN TLE CHƯA KIỂM ĐƯỢC: deleteCharAt trong vòng lặp là O(n²) về lý thuyết, nhưng ca 10^5 chỉ 633 ms (dịch chuyển bộ nhớ nhanh) và đúng mọi ca. Không quan sát được TLE trong bộ này; ghi nhận như giới hạn của phép đo."
+    "reason": "Đổi tên từ TLE.java (tên cũ không khớp kết cục): NHÃN TLE CHƯA KIỂM ĐƯỢC: deleteCharAt trong vòng lặp là O(n²) về lý thuyết, nhưng ca 10^5 chỉ 633 ms (dịch chuyển bộ nhớ nhanh) và đúng mọi ca. Không quan sát được TLE trong bộ này; ghi nhận như giới hạn của phép đo."
   },
   "23_remove_consonants_from_a_string/compilation_error.java": {
     "expected": "compile_error",
