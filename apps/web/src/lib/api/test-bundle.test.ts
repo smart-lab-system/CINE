@@ -132,8 +132,21 @@ describe('lib/api/grading - tải mã đáp án (G2b-R Task 2, phía FE)', () =>
     expect(h.POST.mock.calls[0][1].body).toEqual({ extension: 'py' });
 
     h.POST.mockClear();
-    await expect(uploadAnswerSource('s1', new File(['x'], 'dap-an.java'))).rejects.toThrow(/\.cpp hoặc \.py/);
+    await expect(uploadAnswerSource('s1', new File(['x'], 'dap-an.txt'))).rejects.toThrow(/\.cpp, \.py hoặc \.java/);
     expect(h.POST).not.toHaveBeenCalled();
+  });
+
+  it('đuôi .java được nhận và xin URL với extension java (đáp án Java, spec C 5.6)', async () => {
+    h.POST
+      .mockResolvedValueOnce(ok({ storageKey: 'k-java', uploadUrl: 'https://kho/put', expiresIn: 300 }))
+      .mockResolvedValueOnce(ok({ sourceKey: 'k-java-final', sha256: 'h' }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+
+    await expect(uploadAnswerSource('s1', new File(['class Solution {}'], 'Bai.java'))).resolves.toEqual({
+      sourceKey: 'k-java-final',
+      sha256: 'h',
+    });
+    expect(h.POST.mock.calls[0][1].body).toEqual({ extension: 'java' });
   });
 
   it('PUT lên kho hỏng → ném lỗi và KHÔNG xác nhận (không lưu tham chiếu tới object không có)', async () => {

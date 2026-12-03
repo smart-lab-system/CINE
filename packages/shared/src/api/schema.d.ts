@@ -2904,7 +2904,7 @@ export interface components {
         };
         RequestAnswerSourceUploadDto: {
             /** @enum {string} */
-            extension: "cpp" | "py";
+            extension: "cpp" | "py" | "java";
         };
         ConfirmAnswerSourceDto: {
             storageKey: string;

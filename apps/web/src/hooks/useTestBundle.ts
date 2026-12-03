@@ -98,7 +98,7 @@ export function useGenerateTestBundle(examSessionId: string | undefined) {
   });
 }
 
-/** Tải mã nguồn đáp án mẫu (.cpp/.py) lên kho rồi xác nhận. Mã thành đáp án mẫu của phiên nên làm mới cả `readiness`. */
+/** Tải mã nguồn đáp án mẫu (.cpp/.py/.java) lên kho rồi xác nhận. Mã thành đáp án mẫu của phiên nên làm mới cả `readiness`. */
 export function useUploadAnswerSource(examSessionId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({

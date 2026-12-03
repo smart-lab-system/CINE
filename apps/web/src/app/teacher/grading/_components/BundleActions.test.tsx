@@ -219,9 +219,9 @@ describe('BundleActions - ba nút sinh và chạy thử (G2b-R)', () => {
   it('nút "Tải mã đáp án" luôn có, bật tắt form tải mã', () => {
     setup();
     expect(screen.queryByTestId('answer-source-form')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Tải mã đáp án (.cpp, .py)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tải mã đáp án (.cpp, .py, .java)' }));
     expect(screen.getByTestId('answer-source-form')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Tải mã đáp án (.cpp, .py)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tải mã đáp án (.cpp, .py, .java)' }));
     expect(screen.queryByTestId('answer-source-form')).not.toBeInTheDocument();
   });
 });
