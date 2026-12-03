@@ -73,6 +73,6 @@ Cột `harness` có kiểu `jsonb`, và có ràng buộc CHECK chỉ nhận obje
 
 ## Khắc phục nhanh
 
-- **Worker không khởi động, báo `thiếu image cine-sandbox-java:1`:** chạy bước 1, rồi khởi động lại worker (bước 2).
+- **Worker không khởi động, báo `thiếu image cine-sandbox-java:1 — chạy pnpm --filter api sandbox:images`:** chạy bước 1, rồi khởi động lại worker (bước 2).
 - **Bài Java ra `unavailable`:** worker còn bản cũ. Cập nhật và khởi động lại worker (bước 2).
 - **Worker báo `SANDBOX_RUNTIME=runsc nhưng Docker chưa đăng ký runtime runsc`:** đặt `SANDBOX_RUNTIME=runc` (mặc định, khai trong `config.ts`), hoặc đăng ký runtime runsc cho Docker trước khi khởi động worker.
