@@ -21,6 +21,19 @@ const submission = (reason: string): SourceFiles => ({ kind: 'ungradable', class
 const JAVA_PACKAGE_REFUSAL = 'bài Java có khai báo package — chế độ gọi hàm không hỗ trợ package';
 
 /**
+ * Bộ chạy gọi hàm nằm ở `/opt/cine/CineHarness.class`, còn lượt chạy đặt classpath `/work:/opt/cine`: lớp CineHarness
+ * do BÀI khai báo (kể cả không public, trong file khác) được nạp trước và che bộ chạy, khi đó mã thoát 86–88 không còn
+ * đúng nghĩa. Chỉ CineHarness bị chặn; các lớp phụ Node, ListNode, TreeNode bài vẫn khai báo được như trước.
+ */
+const JAVA_HARNESS_CLASS = 'CineHarness';
+const JAVA_HARNESS_REFUSAL = `bài Java khai báo lớp ${JAVA_HARNESS_CLASS} — tên này dành cho bộ chạy của hệ thống`;
+const HARNESS_DECLARATION = new RegExp(`\\b(class|interface|enum|record)\\s+${JAVA_HARNESS_CLASS}\\b`);
+
+function declaresHarness(path: string, content: string): boolean {
+  return /(^|\/)CineHarness\.java$/.test(path) || HARNESS_DECLARATION.test(content);
+}
+
+/**
  * Byte bài nộp → file mã nguồn cho `investigate()`. Không tin gì của bài nộp: file nén nhận dạng
  * bằng magic byte chứ không bằng đuôi tên; trần quyết từ header TRƯỚC khi mở stream nào, rồi đếm
  * byte thật lúc đọc vì header nói dối được. Hỏng ở đây là lỗi của BÀI — chấm lại ra đúng kết quả
@@ -37,7 +50,9 @@ export async function sourceFilesOf(bytes: Buffer, declaredFilename: string, lan
     if (content === null) return submission(`bài nộp "${short(declaredFilename)}" không phải file văn bản`);
     if (language === 'java') {
       if (hasPackage(content)) return submission(JAVA_PACKAGE_REFUSAL);
-      return { kind: 'ok', files: [{ path: javaFileName(content), content: prefixJava(content) }], entry: null, dropped: [] };
+      const path = javaFileName(content);
+      if (declaresHarness(path, content)) return submission(JAVA_HARNESS_REFUSAL);
+      return { kind: 'ok', files: [{ path, content: prefixJava(content) }], entry: null, dropped: [] };
     }
     const path = language === 'cpp' ? 'main.cpp' : 'main.py';
     return { kind: 'ok', files: [{ path, content }], entry: language === 'python' ? path : null, dropped: [] };
@@ -65,6 +80,7 @@ export async function sourceFilesOf(bytes: Buffer, declaredFilename: string, lan
   if (language === 'java') {
     for (const f of files) {
       if (hasPackage(f.content)) return submission(JAVA_PACKAGE_REFUSAL);
+      if (declaresHarness(f.path, f.content)) return submission(JAVA_HARNESS_REFUSAL);
       f.content = prefixJava(f.content);
     }
   }

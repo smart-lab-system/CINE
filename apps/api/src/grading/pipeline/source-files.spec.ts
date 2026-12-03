@@ -159,4 +159,27 @@ describe('sourceFilesOf — Java (spec C, 5.4)', () => {
     const r = await sourceFilesOf(zip, 'bai.zip', 'java');
     expect(r).toMatchObject({ kind: 'ungradable', class: 'submission' });
   });
+
+  it('bài khai báo lớp CineHarness (file lẻ) → submission: lớp của bài sẽ che bộ chạy trên classpath', async () => {
+    const r = await sourceFilesOf(Buffer.from('public class CineHarness { public static void main(String[] a) { } }'), 'bai.java', 'java');
+    expect(r).toMatchObject({ kind: 'ungradable', class: 'submission' });
+  });
+
+  it('lớp CineHarness không public nằm trong file khác của zip → submission', async () => {
+    const zip = await makeZip({ 'Solution.java': 'class Solution { }', 'Util.java': 'class CineHarness { }' });
+    const r = await sourceFilesOf(zip, 'bai.zip', 'java');
+    expect(r).toMatchObject({ kind: 'ungradable', class: 'submission' });
+  });
+
+  it('file tên CineHarness.java (kể cả trong thư mục con) → submission', async () => {
+    const zip = await makeZip({ 'src/CineHarness.java': 'class Helper { }' });
+    const r = await sourceFilesOf(zip, 'bai.zip', 'java');
+    expect(r).toMatchObject({ kind: 'ungradable', class: 'submission' });
+  });
+
+  it('lớp phụ Node và ListNode của bài vẫn được nhận như trước', async () => {
+    const zip = await makeZip({ 'Solution.java': 'class Solution { }', 'Node.java': 'class Node { }', 'ListNode.java': 'class ListNode { }' });
+    const r = await sourceFilesOf(zip, 'bai.zip', 'java');
+    expect(r.kind).toBe('ok');
+  });
 });
