@@ -83,7 +83,7 @@ export class ClaudeRulerProvider implements RulerProvider {
       .map((block) => block.text)
       .join('');
     try {
-      const proposal = parseRulerResponse(text, request.teacherAnswer === undefined ? 'statement' : 'answer');
+      const proposal = parseRulerResponse(text, request.teacherAnswer === undefined ? 'statement' : 'answer', request.language);
       this.logger.log(
         `sinh thước: ${proposal.cases.length} ca đề xuất, ${proposal.examples.length} ví dụ, ${request.language}, ` +
           `token in=${usage.inputTokens} out=${usage.outputTokens}`,

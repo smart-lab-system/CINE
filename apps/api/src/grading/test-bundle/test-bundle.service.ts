@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import { CreateTestBundleDto } from './dto/create-test-bundle.dto';
-import { javaHarness } from '../../sandbox/contract';
+import { javaHarness, JavaHarness } from '../../sandbox/contract';
 import { ensureDefaultProblem, setProblemTestBundle } from '../problem/resolve-problem-config';
 import { assertBundleRouteAllowed, assertSessionRouteAllowed } from '../problem/session-route-guard';
 import { lockTeacherScoring } from '../scoring/teacher-lock';
@@ -99,9 +99,13 @@ export class TestBundleService {
    * qua route `approve`. Ca bị hệ thống bỏ mang `autoDroppedReason` để giảng viên thấy vì sao. Gói phải còn ít nhất một
    * ca chấm được (cùng luật với `dropCase`), nếu không thì không ghi gì.
    */
+  /**
+   * `harness` chỉ có với bài Java (gói gọi phương thức đáp án); null với cpp và python. Phải là giá trị đã qua
+   * `javaHarness`: nơi dựng (ruler) đã tự dựng đúng khuôn, nên không kiểm lại ở đây.
+   */
   async createGeneratedWithin(
     manager: EntityManager,
-    input: { sessionId: string; teacherId: string; origin: 'generated' | 'from_model_answer'; cases: BundleCaseInput[] },
+    input: { sessionId: string; teacherId: string; origin: 'generated' | 'from_model_answer'; cases: BundleCaseInput[]; harness?: JavaHarness | null },
   ): Promise<{ id: string; version: number }> {
     if (!input.cases.some((c) => !c.autoDroppedReason)) {
       throw new ConflictException('Không còn ca nào chấm được sau khi lọc — không ghi gói. Một gói test phải còn ít nhất một ca.');
@@ -109,10 +113,11 @@ export class TestBundleService {
     await assertSessionRouteAllowed(manager, input.sessionId);
     const version = await this.nextVersion(manager, input.sessionId);
     const problemId = await ensureDefaultProblem(manager, input.sessionId);
+    const harness = input.harness ?? null;
     const [bundle] = await manager.query(
-      `INSERT INTO examcollect.grading_test_bundle (exam_session_id, version, origin, created_by, problem_id)
-       VALUES ($1, $2, $3, $4, $5) RETURNING id, version`,
-      [input.sessionId, version, input.origin, input.teacherId, problemId],
+      `INSERT INTO examcollect.grading_test_bundle (exam_session_id, version, origin, created_by, problem_id, harness)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb) RETURNING id, version`,
+      [input.sessionId, version, input.origin, input.teacherId, problemId, harness === null ? null : JSON.stringify(harness)],
     );
     await this.insertCases(manager, bundle.id, input.cases);
     return { id: bundle.id as string, version: bundle.version as number };

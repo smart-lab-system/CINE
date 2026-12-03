@@ -6,6 +6,7 @@ import {
   coverageWarnings,
   exampleIsInStatement,
   interpretRuns,
+  javaArgsProblem,
   LARGE_INPUT_CHARS,
   normalizeForQuote,
   normalizeGroup,
@@ -130,6 +131,23 @@ describe('prefilterCases() — lọc TRƯỚC khi chạy', () => {
     expect(r.kept.map((c) => c.key)).toEqual(['c0', 'c1', 'c2']);
     expect(r.dropped.map((d) => d.name)).toEqual(['c3', 'c4']);
     expect(r.dropped[0].reason).toMatch(/trần/);
+  });
+
+  it('Java: input không phải mảng JSON bị bỏ bằng luật của ngôn ngữ, các ca khác vẫn giữ', () => {
+    const r = prefilterCases(
+      [caseOf({ name: 'dung', input: '[5, [1, 2]]' }), caseOf({ name: 'sai', input: '5 1 2' }), caseOf({ name: 'so', input: '42' })],
+      STATEMENT,
+      200,
+      javaArgsProblem,
+    );
+    expect(r.kept.map((c) => c.key)).toEqual(['dung']);
+    expect(r.dropped.map((d) => d.name)).toEqual(['sai', 'so']);
+    expect(r.dropped[0].reason).toMatch(/JSON/);
+  });
+
+  it('không truyền luật riêng thì input không được kiểm hình dạng (cpp, python giữ nguyên)', () => {
+    const r = prefilterCases([caseOf({ name: 'sai', input: '5 1 2' })], STATEMENT, 200);
+    expect(r.kept.map((c) => c.key)).toEqual(['sai']);
   });
 
   it('lý do bỏ không chứa nội dung input (input có thể là dữ liệu nhạy)', () => {
