@@ -334,7 +334,7 @@ export class GradingReferenceService {
 
   /**
    * Object dùng để so JPlag vs đáp án mẫu: ưu tiên `model_answer_source_key`
-   * (file .cpp/.py), thiếu thì fallback gói `model_answer_storage_key` (.zip /
+   * (file .cpp/.py/.java), thiếu thì fallback gói `model_answer_storage_key` (.zip /
    * file mã). PDF thuần không dùng được cho JPlag.
    */
   async getAnswerCompareObject(
