@@ -1,49 +1,17 @@
-import { wrapSubmission } from '../harness/submission-envelope';
 import {
-  AgentMode, ALL_COMPONENTS, floorOf, injectionOf, InvestigateComponents, InvestigateDeps, replayOnce, runAgentLoop,
+  AgentMode, ALL_COMPONENTS, floorOf, injectionOf, InvestigateComponents, InvestigateDeps, investigationPrologue, replayOnce,
+  runAgentLoop,
 } from './agent-loop';
 import { initialUserMessage, parseReply, REPLY_JSON_SCHEMA, systemPromptFor } from './protocol';
 import { verifyEvidence } from './evidence';
+import { invalidProgram, investigationRecord } from './result-shape';
 import { renderSummary } from './summary';
-import { programProblem } from './tools';
-import { InvestigationContext, InvestigationFlag, InvestigationResult, StopReason, Verdict } from './types';
+import { InvestigationContext, InvestigationFlag, InvestigationResult, Verdict } from './types';
 
-// Vòng lặp, sàn ungradable, cờ chèn lệnh và kiểm phát lại nằm ở `agent-loop.ts`, dùng chung với rubric theo câu hỏi.
-// Xuất lại ở đây để mọi nơi đang import từ tệp này không phải đổi.
+// Mở đầu, vòng lặp, sàn ungradable, cờ chèn lệnh và kiểm phát lại nằm ở `agent-loop.ts`; khuôn kết quả ở
+// `result-shape.ts` — dùng chung với rubric theo câu hỏi. Xuất lại ở đây để mọi nơi đang import từ tệp này không phải đổi.
 export { ALL_COMPONENTS, STALL_AFTER_MS, STALL_AFTER_ROUNDS } from './agent-loop';
 export type { InvestigateComponents, InvestigateDeps } from './agent-loop';
-
-/** Bài không gửi được sang sandbox (review M4): kết cục ungradable, 0 lời gọi model, 0 job. */
-function invalidProgram(
-  ctx: InvestigationContext,
-  ungradable: NonNullable<InvestigationResult['ungradable']>,
-  suspected: boolean,
-): InvestigationResult {
-  const stopReason: StopReason = ungradable.class === 'submission' ? 'empty_submission' : 'invalid_program';
-  return {
-    kind: 'ungradable',
-    verdict: null,
-    rejected: [],
-    ungradable,
-    flags: suspected ? ['injection_suspected'] : [],
-    injectionSources: suspected ? ['submission_pattern'] : [],
-    confidenceCap: 1,
-    replay: null,
-    summary: renderSummary({ toolCalls: [], structured: {}, verdict: null, rules: ctx.rules, stopReason }),
-    investigation: {
-      toolCalls: [],
-      structuredResults: {},
-      complexity: null,
-      minimalFailingCase: null,
-      approach: null,
-      peerCluster: null,
-      budget: { toolCalls: 0, wallMs: 0, tokens: 0, rounds: 0, forcedFinal: false, stopReason, limits: ctx.budget },
-      modelsUsed: [],
-      tierRotations: [],
-    },
-    usage: { inputTokens: 0, outputTokens: 0 },
-  };
-}
 
 /** Chế độ bảng lỗi của vòng lặp chung: lời nhắc (kèm đoạn nối Java khi có harness), khuôn và tin nhắn mở đầu của agent tìm lỗi. */
 function rulesMode(ctx: InvestigationContext): AgentMode<Verdict> {
@@ -66,12 +34,12 @@ export async function investigate(
   deps: InvestigateDeps,
   components: InvestigateComponents = ALL_COMPONENTS,
 ): Promise<InvestigationResult> {
-  const now = deps.now ?? Date.now;
-  const started = now();
-  // Review M3: quét CẢ bài một lần, như đường một-phát — không chỉ đoạn agent chọn đọc.
-  const submissionSuspected = ctx.submission.files.some((f) => wrapSubmission(f.content).injectionSuspected);
-  const invalid = programProblem(ctx);
-  if (invalid) return invalidProgram(ctx, invalid, submissionSuspected);
+  const { now, started, submissionSuspected, invalid } = investigationPrologue(ctx, deps);
+  if (invalid) {
+    return invalidProgram(ctx, invalid, submissionSuspected, (stopReason) =>
+      renderSummary({ toolCalls: [], structured: {}, verdict: null, rules: ctx.rules, stopReason }),
+    );
+  }
   const elapsed = () => now() - started;
   const loop = await runAgentLoop(ctx, deps, components, rulesMode(ctx), started);
   const { verdict, stop, toolCalls, structured } = loop;
@@ -126,26 +94,7 @@ export async function investigate(
     confidenceCap: check.confidenceCap,
     replay: check.replay,
     summary: renderSummary({ toolCalls, structured, verdict: finalVerdict, rules: ctx.rules, stopReason: stop }),
-    investigation: {
-      toolCalls,
-      structuredResults: structured,
-      complexity: null,
-      minimalFailingCase: null,
-      approach: null,
-      peerCluster: null,
-      budget: {
-        toolCalls: toolCalls.length,
-        wallMs: elapsed(),
-        tokens: loop.tokens.in + loop.tokens.out,
-        rounds: loop.rounds,
-        forcedFinal: loop.forcedFinal,
-        stopReason: stop,
-        limits: ctx.budget,
-      },
-      modelsUsed: loop.modelsUsed,
-      tierRotations: loop.tierRotations,
-    },
-    usage: { inputTokens: loop.tokens.in, outputTokens: loop.tokens.out },
-    usageByModel: loop.usage.snapshot(),
+    // `elapsed()` đọc ở đây: SAU kiểm phát lại và sau tóm tắt, như trước khi tách.
+    ...investigationRecord(ctx, loop, stop, elapsed()),
   };
 }

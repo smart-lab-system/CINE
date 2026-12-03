@@ -1,3 +1,4 @@
+import type { JavaHarness } from '../../../sandbox/contract';
 import { ExecRequest } from '../../../sandbox/sandbox.client';
 import { ChatTextRequest } from '../../ai-provider/openai-chat';
 import { httpProviderError } from '../../ai-provider/provider-failure';
@@ -10,7 +11,7 @@ import { renderQsSummary } from '../summary';
 import { CTX, QS_CTX } from '../testing/context';
 import { execResult, fakeSandbox } from '../testing/fake-sandbox';
 import { InvestigationContext, QsContext, ToolCall } from '../types';
-import { investigateQs } from './investigate-qs';
+import { investigateQs, QS_JAVA_UNSUPPORTED_REASON } from './investigate-qs';
 import { QS_INVESTIGATOR_SYSTEM_PROMPT, QS_REPLY_JSON_SCHEMA } from './protocol';
 
 // Model kịch bản + sandbox giả: cùng khuôn với investigate.spec.ts:18-35.
@@ -46,6 +47,9 @@ const passAllResult = (req: ExecRequest) =>
   execResult(req.cases.map((c) => ({ name: c.name, group: c.group, status: c.expected ? 'pass' : 'ran', stdout: c.expected ? null : '6\n' })));
 const passAll = () => fakeSandbox(passAllResult);
 const deps = (models: ModelTier[], sandbox = passAll(), extra = {}) => ({ models, sandbox, sleep: async () => undefined, random: () => 0, ...extra });
+
+/** Bộ gọi hàm Java (spec C) — cùng khuôn với java-harness.spec.ts. */
+const JAVA_HARNESS: JavaHarness = { kind: 'java_function', method: 'twoSum', listOutput: 'json' };
 
 /** QS_CTX thêm một cách giải thứ ba, để thử trần hai cách giải (D6). */
 const QS_CTX_3: InvestigationContext & { qs: QsContext } = {
@@ -188,7 +192,10 @@ describe('investigateQs()', () => {
     const sandbox = passAll();
     const out = await investigateQs(QS_CTX, deps([model], sandbox));
     expect(out.result.kind).toBe('ungradable');
-    expect(out.result.ungradable).toEqual({ class: 'system', reason: expect.stringMatching(/không nêu cách giải nào có trong rubric/) });
+    expect(out.result.ungradable).toEqual({
+      class: 'system',
+      reason: expect.stringMatching(/^không cách giải nào qua sàn bằng chứng \(2 mục bị từ chối\)/),
+    });
     // Khoá do model đặt không bao giờ vào chữ giảng viên đọc.
     expect(out.result.ungradable?.reason).not.toMatch(/bia_/);
     expect(out.result.summary).not.toMatch(/bia_/);
@@ -199,6 +206,26 @@ describe('investigateQs()', () => {
     expect(out.result.replay).toBeNull();
     expect(sandbox.requests).toHaveLength(1);
     expect(out.result.summary).toMatch(/Không có kết luận\./);
+  });
+
+  it('cách giải CÓ trong rubric bị trần hai cách đẩy ra (hai khoá lạ chiếm chỗ) → ungradable; lý do không nói "agent không nêu cách giải nào có trong rubric"', async () => {
+    const model = scripted('A', [
+      turn(call('run_tests')),
+      qsFinal([
+        approach('bia_1', step('bia_1_s1', 'met', ['tc-1'])),
+        approach('bia_2', step('bia_2_s1', 'met', ['tc-1'])),
+        approach('tron', step('tron_s1', 'met', ['tc-1'])),
+      ]),
+    ]);
+    const out = await investigateQs(QS_CTX, deps([model]));
+    expect(out.result.kind).toBe('ungradable');
+    expect(out.result.ungradable).toEqual({
+      class: 'system',
+      reason: expect.stringMatching(/^không cách giải nào qua sàn bằng chứng \(3 mục bị từ chối\)/),
+    });
+    expect(out.result.ungradable?.reason).not.toMatch(/có trong rubric/);
+    expect(out.qs).toBeNull();
+    expect(out.result.flags).toEqual(['evidence_rejected']);
   });
 
   it('chỉ nêu bước not_met → verdict, điểm 0 ở tầng decide, không ungradable (Review Focus 5)', async () => {
@@ -254,6 +281,32 @@ describe('investigateQs()', () => {
     expect(out.qs).toBeNull();
     expect(model.requests).toHaveLength(0);
     expect(sandbox.requests).toHaveLength(0);
+  });
+
+  it('R-S — bài Java (có harness) → ungradable lớp system NGAY: lời nhắc QS chưa có đoạn nối Java nên không gọi model, không gửi job', async () => {
+    const model = scripted('A', [turn(call('run_tests')), qsFinal([approach('tron', step('tron_s1', 'met', ['tc-1']))])]);
+    const sandbox = passAll();
+    const java: InvestigationContext & { qs: QsContext } = {
+      ...QS_CTX,
+      language: 'java',
+      driver: null,
+      entry: null,
+      harness: JAVA_HARNESS,
+      submission: { files: [{ path: 'Solution.java', content: 'class Solution { int[] twoSum(int[] a, int t) { return a; } }\n' }] },
+    };
+    const out = await investigateQs(java, deps([model], sandbox));
+    expect(out.result.kind).toBe('ungradable');
+    expect(out.result.ungradable).toEqual({ class: 'system', reason: QS_JAVA_UNSUPPORTED_REASON });
+    expect(out.result.ungradable?.reason).toMatch(/^rubric theo câu hỏi chưa hỗ trợ bộ chấm Java/);
+    expect(out.result.verdict).toBeNull();
+    expect(out.result.flags).toEqual([]);
+    expect(out.result.summary).toMatch(/Không có kết luận\./);
+    expect(out.qs).toBeNull();
+    expect(model.requests).toHaveLength(0);
+    expect(sandbox.requests).toHaveLength(0);
+    // Cùng bài, cùng gói nhưng không harness: chạy như thường — chặn là vì harness, không vì ngữ cảnh hỏng.
+    const cpp = await investigateQs({ ...java, language: 'cpp', driver: CTX.driver, harness: null, submission: QS_CTX.submission }, deps([model]));
+    expect(cpp.result.kind).toBe('verdict');
   });
 });
 

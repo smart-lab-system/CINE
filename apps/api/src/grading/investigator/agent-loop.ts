@@ -1,10 +1,10 @@
 import { UsageSink } from './usage-sink';
 import { ChatTextRequest } from '../ai-provider/openai-chat';
-import { quoteAppearsInSubmission } from '../harness/submission-envelope';
+import { quoteAppearsInSubmission, wrapSubmission } from '../harness/submission-envelope';
 import { DuplicateGuard } from './dedup';
 import { DeadlineExceededError, ModelPool, ModelsExhaustedError, ModelTier, PoolReply } from './model-pool';
 import { argsFor, FORCE_FINAL_MESSAGE, MAX_CALLS_PER_ROUND, ModelCall, renderToolResults } from './protocol';
-import { SandboxPort, ToolRunner } from './tools';
+import { programProblem, SandboxPort, ToolRunner } from './tools';
 import {
   InjectionSource, Investigation, InvestigationContext, InvestigationFlag, InvestigationResult, StopReason, StructuredResult,
   ToolCall, ToolCallStatus, ToolName,
@@ -99,11 +99,28 @@ export interface AgentLoopOutput<V> {
 }
 
 /**
+ * Mở đầu của mọi chế độ, trước lời gọi model đầu tiên: đọc mốc bắt đầu (lần đọc đồng hồ ĐẦU TIÊN của cuộc điều tra,
+ * như trước khi tách), quét cả bài tìm dấu chèn lệnh, kiểm bài có gửi được sang sandbox không. Không dừng thay người
+ * gọi: `invalid` khác null thì người gọi trả kết cục ungradable của chế độ mình (`invalidProgram`, `result-shape.ts`).
+ */
+export function investigationPrologue(
+  ctx: InvestigationContext,
+  deps: InvestigateDeps,
+): { now: () => number; started: number; submissionSuspected: boolean; invalid: ReturnType<typeof programProblem> } {
+  const now = deps.now ?? Date.now;
+  const started = now();
+  // Review M3: quét CẢ bài một lần, như đường một-phát — không chỉ đoạn agent chọn đọc.
+  const submissionSuspected = ctx.submission.files.some((f) => wrapSubmission(f.content).injectionSuspected);
+  const invalid = programProblem(ctx);
+  return { now, started, submissionSuspected, invalid };
+}
+
+/**
  * Vòng lặp của cuộc điều tra (spec §3, §5, §7): hỏi model, chạy công cụ, chống trùng, xoay bậc, và khi chạm trần lời
  * gọi hay trần vòng thì xin MỘT kết luận. Không ném vì model hay sandbox hỏng: mọi sự cố thành một lý do dừng.
  *
- * `started` do NGƯỜI GỌI đọc, trước khi quét bài và kiểm `programProblem` — đúng chỗ `investigate()` đã đọc nó trước
- * khi tách, nên thứ tự đọc đồng hồ, hạn chót và `wallMs` không đổi.
+ * `started` đến từ `investigationPrologue`, đọc trước khi quét bài và kiểm `programProblem` — đúng chỗ `investigate()`
+ * đã đọc nó trước khi tách, nên thứ tự đọc đồng hồ, hạn chót và `wallMs` không đổi.
  */
 export async function runAgentLoop<V>(
   ctx: InvestigationContext,
