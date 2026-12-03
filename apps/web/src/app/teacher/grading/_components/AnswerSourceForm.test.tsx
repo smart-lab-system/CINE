@@ -36,12 +36,12 @@ describe('AnswerSourceForm - tải mã đáp án của giảng viên (G2b-R)', (
     expect(h.mutate.mock.calls[0][0]).toBe(file);
   });
 
-  it('file .java tải xong: nói rõ chạy thử và sinh gói từ đáp án chưa hỗ trợ Java, không bảo bấm hai nút đó', () => {
+  it('file .java tải xong: báo bấm lại hai nút như mã .cpp và .py (Java sinh gói và chạy thử được)', () => {
     h.state = { isPending: false, isSuccess: true, isError: false, error: null };
     render(<AnswerSourceForm sessionId="s1" />);
     pick(new File(['class Solution {}'], 'Bai.java'));
-    expect(screen.getByRole('status')).toHaveTextContent('chưa hỗ trợ Java');
-    expect(screen.getByRole('status')).not.toHaveTextContent('Bấm lại');
+    expect(screen.getByRole('status')).toHaveTextContent('Bấm lại');
+    expect(screen.getByRole('status')).not.toHaveTextContent('chưa hỗ trợ');
   });
 
   it('đang tải: nút khoá và đổi chữ; thành công: nói rõ bước tiếp theo; hỏng: hiện lỗi nguyên văn', () => {

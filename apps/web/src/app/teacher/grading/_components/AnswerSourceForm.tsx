@@ -17,8 +17,6 @@ export function AnswerSourceForm({ sessionId }: { sessionId: string }) {
   const inputId = useId();
   const upload = useUploadAnswerSource(sessionId);
   const [file, setFile] = useState<File | null>(null);
-  // Sinh gói từ đáp án và chạy thử chưa nhận Java; với file Java thì không bảo giảng viên bấm hai nút đó.
-  const javaSource = file !== null && /\.java$/i.test(file.name);
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-accent/40 bg-accent/5 p-4">
@@ -43,11 +41,7 @@ export function AnswerSourceForm({ sessionId }: { sessionId: string }) {
       {upload.isSuccess && (
         <Alert variant="success" role="status">
           <AlertDescription>
-            {javaSource ? (
-              'Đã tải mã đáp án Java. Chạy thử và sinh gói test từ đáp án chưa hỗ trợ Java.'
-            ) : (
-              <>Đã tải mã đáp án. Bấm lại &quot;Sinh gói test từ đáp án của bạn&quot; hoặc &quot;Chạy thử đáp án mẫu với gói test&quot;.</>
-            )}
+            Đã tải mã đáp án. Bấm lại &quot;Sinh gói test từ đáp án của bạn&quot; hoặc &quot;Chạy thử đáp án mẫu với gói test&quot;.
           </AlertDescription>
         </Alert>
       )}
