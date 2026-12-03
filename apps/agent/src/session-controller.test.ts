@@ -47,6 +47,19 @@ type MaterialsReply =
 let nextMaterialsReply: MaterialsReply = { ok: true, materials: [] };
 let materialsRequestCount = 0;
 
+/** Kết luận kiểm file nén mà server trả cho mỗi deliverable. Mặc định:
+ *  passed. Là HÀM chứ không phải giá trị cố định, để một test đổi kết luận
+ *  theo thời điểm (ví dụ chỉ passed sau khi lượt "Thu lại" đã nộp xong). */
+type ArchiveRowFixture = { archiveCheckStatus: string | null; archiveMissingEntries: string[] | null };
+let archiveVerdictFor: (requiredDeliverableId: string) => ArchiveRowFixture = () => ({
+  archiveCheckStatus: 'passed',
+  archiveMissingEntries: [],
+});
+let archiveStatusRequestCount = 0;
+/** Giữ lượt hỏi kết luận TIẾP THEO cho tới khi test mở cổng - dùng để tạo
+ *  một kết luận cũ đến sau khi lượt "Thu lại" đã bắt đầu. */
+let holdNextArchiveStatus: Promise<void> | null = null;
+
 function baseAck(overrides: Partial<AgentJoinAck> = {}): AgentJoinAck {
   return {
     examSessionId: 'exam-1',
@@ -140,6 +153,28 @@ beforeAll(async () => {
       materialsRequestCount += 1;
       ack(nextMaterialsReply);
     });
+
+    socket.on(
+      'submission:archive-status',
+      async (
+        payload: { requiredDeliverableIds: string[] },
+        ack: (reply: { ok: true; results: (ArchiveRowFixture & { requiredDeliverableId: string })[] }) => void,
+      ) => {
+        archiveStatusRequestCount += 1;
+        const gate = holdNextArchiveStatus;
+        holdNextArchiveStatus = null;
+        if (gate) {
+          await gate;
+        }
+        ack({
+          ok: true,
+          results: payload.requiredDeliverableIds.map((id) => ({
+            requiredDeliverableId: id,
+            ...archiveVerdictFor(id),
+          })),
+        });
+      },
+    );
   });
 
   await new Promise<void>((resolve) => httpServer.listen(0, resolve));
@@ -167,6 +202,9 @@ afterEach(() => {
   accessRequestReply = { ok: true, requestId: 'req-1' };
   nextMaterialsReply = { ok: true, materials: [] };
   materialsRequestCount = 0;
+  archiveVerdictFor = () => ({ archiveCheckStatus: 'passed', archiveMissingEntries: [] });
+  archiveStatusRequestCount = 0;
+  holdNextArchiveStatus = null;
 });
 
 function tmpWorkspaceRoot(): string {
@@ -815,6 +853,135 @@ describe('SessionController - exam:recollect', () => {
     expect(ack).toEqual({ ok: true });
     // Và lỗi không bị chôn: nó phải hiện ra ở đâu đó sinh viên đọc được.
     await waitFor(() => controller.getState().submission.summary?.failed === 2, 5000);
+    controller.quit();
+  }, 15_000);
+});
+
+/**
+ * Thư mục làm bài chỉ bị xoá khi server xác nhận file nén đạt (spec
+ * 2026-12-01-workspace-cleanup-after-archive-verdict §7). Mọi ca dùng một
+ * deliverable .zip thật, có file bên trong để việc đóng gói thành công.
+ */
+describe('SessionController - xoá thư mục sau kết luận kiểm file nén', () => {
+  async function joinWithZipAndWork(
+    options: { archiveVerdictTimeoutMs?: number; archiveVerdictPollMs?: number } = {},
+  ) {
+    nextJoinReply = {
+      type: 'ack',
+      ack: {
+        requiredFiles: ['Bai.zip'],
+        requiredDeliverables: [
+          { id: 'd-zip', requiredFilename: 'Bai.zip', deliverableType: 'code_project' },
+        ],
+      },
+    };
+    const controller = new SessionController({
+      backendUrl: baseUrl,
+      workspaceRoot: tmpWorkspaceRoot(),
+      archiveVerdictPollMs: 10,
+      archiveVerdictTimeoutMs: 5_000,
+      ...options,
+    });
+    controller.join({ studentId: 'SV20120001', sessionCode: 'ABC123' });
+    await waitForState(controller, (s) => s.joinPhase === 'joined' && s.requiredFiles.length > 0);
+
+    const workspaceDir = controllerWorkspaceDir(controller);
+    const stemDir = path.join(workspaceDir, 'Bai');
+    fs.mkdirSync(stemDir, { recursive: true });
+    fs.writeFileSync(path.join(stemDir, 'Main.java'), 'class Main {}');
+
+    const socket = [...ns.sockets.values()][ns.sockets.size - 1];
+    return { controller, socket, workspaceDir };
+  }
+
+  it('passed: server xác nhận file nén đạt thì thư mục làm bài bị xoá', async () => {
+    const { controller, socket, workspaceDir } = await joinWithZipAndWork();
+
+    socket.emit('exam:finalize', { examSessionId: 'exam-1', reason: 'manual' });
+
+    await waitFor(() => !fs.existsSync(workspaceDir), 5000);
+    expect(uploadedBodies).toHaveLength(1);
+    expect(controller.getState().log.some((l) => l.message.includes('dọn thư mục làm bài'))).toBe(true);
+    controller.quit();
+  }, 15_000);
+
+  it('failed: file nén thiếu file bắt buộc thì giữ thư mục và báo tên file còn thiếu', async () => {
+    archiveVerdictFor = () => ({ archiveCheckStatus: 'failed', archiveMissingEntries: ['Main.java'] });
+    const { controller, socket, workspaceDir } = await joinWithZipAndWork();
+
+    socket.emit('exam:finalize', { examSessionId: 'exam-1', reason: 'manual' });
+
+    const state = await waitForState(controller, (s) =>
+      s.log.some((l) => l.message.startsWith('Bài nộp chưa đạt kiểm tra')),
+    );
+    expect(fs.existsSync(workspaceDir)).toBe(true);
+    expect(state.log.some((l) => l.message.includes('Giữ thư mục làm bài'))).toBe(true);
+    expect(state.log.some((l) => l.message.includes('Main.java'))).toBe(true);
+    controller.quit();
+  }, 15_000);
+
+  it('hết giờ mà vẫn chưa có kết luận thì giữ thư mục', async () => {
+    archiveVerdictFor = () => ({ archiveCheckStatus: 'pending', archiveMissingEntries: null });
+    const { controller, socket, workspaceDir } = await joinWithZipAndWork({ archiveVerdictTimeoutMs: 150 });
+
+    socket.emit('exam:finalize', { examSessionId: 'exam-1', reason: 'manual' });
+
+    const state = await waitForState(controller, (s) =>
+      s.log.some((l) => l.message.startsWith('Bài nộp chưa đạt kiểm tra')),
+    );
+    expect(fs.existsSync(workspaceDir)).toBe(true);
+    expect(state.log.some((l) => l.message.includes('hết thời gian chờ'))).toBe(true);
+    expect(archiveStatusRequestCount).toBeGreaterThan(1); // đã hỏi lại nhiều lần, không chỉ một lần
+    controller.quit();
+  }, 15_000);
+
+  it('Thu lại gửi trong lúc đang chờ kết luận không bị bỏ qua', async () => {
+    // Kết luận chỉ passed sau khi lượt "Thu lại" đã nộp xong (2 lần upload).
+    // Lượt đầu phải đang chờ khi lệnh "Thu lại" tới, và lệnh đó không được
+    // bị nuốt bởi cờ `finalizing` (cờ này chỉ giữ trong lúc upload).
+    archiveVerdictFor = () =>
+      uploadedBodies.length >= 2
+        ? { archiveCheckStatus: 'passed', archiveMissingEntries: [] }
+        : { archiveCheckStatus: 'pending', archiveMissingEntries: null };
+    const { controller, socket, workspaceDir } = await joinWithZipAndWork();
+
+    socket.emit('exam:finalize', { examSessionId: 'exam-1', reason: 'manual' });
+    await waitFor(() => archiveStatusRequestCount >= 1, 5000);
+    expect(controller.getState().submission.summary?.uploaded).toBe(1);
+
+    await socket.timeout(2000).emitWithAck('exam:recollect', { examSessionId: 'exam-1' });
+
+    await waitFor(() => !fs.existsSync(workspaceDir), 5000);
+    expect(uploadedBodies).toHaveLength(2);
+    expect(controller.getState().log.some((l) => l.message.includes('bỏ qua lệnh thu lại'))).toBe(false);
+    controller.quit();
+  }, 15_000);
+
+  it('chặn kết luận cũ xoá thư mục của lượt mới', async () => {
+    // Lượt đầu hỏi kết luận và bị giữ ở server (chưa trả lời). Trong lúc đó
+    // "Thu lại" bắt đầu lượt mới và nộp xong. Khi kết luận cũ (passed) mới
+    // đến, lượt đầu phải tự dừng và KHÔNG được xoá thư mục mà lượt mới dùng.
+    let release!: () => void;
+    holdNextArchiveStatus = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { controller, socket, workspaceDir } = await joinWithZipAndWork();
+
+    socket.emit('exam:finalize', { examSessionId: 'exam-1', reason: 'manual' });
+    await waitFor(() => archiveStatusRequestCount === 1, 5000); // lượt đầu đang bị giữ
+    await socket.timeout(2000).emitWithAck('exam:recollect', { examSessionId: 'exam-1' });
+    await waitFor(() => uploadedBodies.length === 2, 5000); // lượt mới đã nộp xong
+
+    release(); // kết luận cũ đến bây giờ
+    await waitFor(
+      () => controller.getState().log.some((l) => l.message.includes('Có lượt nộp mới hơn')),
+      5000,
+    );
+    await waitFor(() => !fs.existsSync(workspaceDir), 5000);
+
+    // Chỉ lượt mới được dọn thư mục, đúng một lần.
+    const removals = controller.getState().log.filter((l) => l.message.includes('dọn thư mục làm bài'));
+    expect(removals).toHaveLength(1);
     controller.quit();
   }, 15_000);
 });

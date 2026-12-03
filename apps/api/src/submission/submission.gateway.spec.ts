@@ -61,6 +61,7 @@ function createHarness() {
       ack: { ok: true, status: 'collected', submittedAt: '2026-08-29T04:00:00.000Z' },
       broadcast: null,
     }),
+    getArchiveStatuses: jest.fn().mockResolvedValue({ ok: true, results: [] }),
   };
   const emit = jest.fn();
   const to = jest.fn(() => ({ emit }));
@@ -212,6 +213,82 @@ describe('SubmissionGateway — broadcast and failure handling', () => {
     // An exception escaping into Nest's generic WS error event would leave
     // the agent waiting on a callback that never arrives — at the end of an
     // exam, with the student's work still unsaved.
+    expect(ack).toMatchObject({ ok: false, code: 'STORAGE_UNAVAILABLE' });
+  });
+});
+
+describe('SubmissionGateway — archive status', () => {
+  const archiveRequest = {
+    examSessionId: SESSION_ID,
+    studentId: MSSV,
+    requiredDeliverableIds: [DELIVERABLE_ID],
+  };
+
+  it('refuses a socket that never completed agent:join', async () => {
+    const { gateway, submissions } = createHarness();
+    const stranger = { id: 'socket-2', data: {} } as unknown as Socket;
+
+    const ack = await gateway.handleArchiveStatus(stranger, archiveRequest);
+
+    expect(ack).toMatchObject({ ok: false, code: 'NOT_JOINED' });
+    expect(submissions.getArchiveStatuses).not.toHaveBeenCalled();
+  });
+
+  it('refuses a payload claiming a different student, and reads no verdicts', async () => {
+    // Ca 7 trong Review Focus, phía gateway: không ai đọc được kết luận của
+    // bạn cùng lớp bằng cách đổi MSSV trong payload.
+    const { gateway, submissions } = createHarness();
+
+    const ack = await gateway.handleArchiveStatus(joinedSocket(), {
+      ...archiveRequest,
+      studentId: 'SV99999999',
+    });
+
+    expect(ack).toMatchObject({ ok: false, code: 'NOT_JOINED' });
+    expect(submissions.getArchiveStatuses).not.toHaveBeenCalled();
+  });
+
+  it('passes the socket identity and the requested ids to the service, and returns its result unchanged', async () => {
+    const { gateway, submissions } = createHarness();
+    const result = {
+      ok: true,
+      results: [
+        { requiredDeliverableId: DELIVERABLE_ID, archiveCheckStatus: 'passed', archiveMissingEntries: [] },
+      ],
+    };
+    submissions.getArchiveStatuses.mockResolvedValue(result);
+
+    const ack = await gateway.handleArchiveStatus(joinedSocket(), archiveRequest);
+
+    expect(ack).toEqual(result);
+    const [identity, ids] = submissions.getArchiveStatuses.mock.calls[0];
+    expect(identity.studentId).toBe(MSSV);
+    expect(identity.examSessionId).toBe(SESSION_ID);
+    expect(ids).toEqual([DELIVERABLE_ID]);
+  });
+
+  it('refuses a list of more than 50 deliverables', async () => {
+    const { gateway, submissions } = createHarness();
+    const tooMany = Array.from({ length: 51 }, (_, i) => {
+      const hex = i.toString(16).padStart(12, '0');
+      return `00000000-0000-4000-8000-${hex}`;
+    });
+
+    const ack = await gateway.handleArchiveStatus(joinedSocket(), {
+      ...archiveRequest,
+      requiredDeliverableIds: tooMany,
+    });
+
+    expect(ack).toMatchObject({ ok: false });
+    expect(submissions.getArchiveStatuses).not.toHaveBeenCalled();
+  });
+
+  it('answers the callback with STORAGE_UNAVAILABLE when the service throws', async () => {
+    const { gateway, submissions } = createHarness();
+    submissions.getArchiveStatuses.mockRejectedValue(new Error('db is down'));
+
+    const ack = await gateway.handleArchiveStatus(joinedSocket(), archiveRequest);
+
     expect(ack).toMatchObject({ ok: false, code: 'STORAGE_UNAVAILABLE' });
   });
 });

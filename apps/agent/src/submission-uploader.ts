@@ -16,6 +16,13 @@
 
 import { createHash } from 'node:crypto';
 import type { Socket } from 'socket.io-client';
+import {
+  ARCHIVE_VERDICT_POLL_MS,
+  ARCHIVE_VERDICT_TIMEOUT_MS,
+  isTerminalVerdict,
+  type ArchiveVerdictRow,
+  type WaitOutcome,
+} from './archive-verdict';
 
 // ---------------------------------------------------------------------------
 // Contract shapes
@@ -294,6 +301,107 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+// ---------------------------------------------------------------------------
+// Archive verdicts
+// ---------------------------------------------------------------------------
+
+export interface WaitForArchiveVerdictsOptions {
+  socket: Socket;
+  examSessionId: string;
+  studentId: string;
+  requiredDeliverableIds: string[];
+  /** Mặc định `ARCHIVE_VERDICT_TIMEOUT_MS`. Chỉ test ghi đè. */
+  timeoutMs?: number;
+  /** Mặc định `ARCHIVE_VERDICT_POLL_MS`. Chỉ test ghi đè. */
+  pollMs?: number;
+  /** Trả true để dừng ngay: agent đã thoát, hoặc đã có lượt nộp mới hơn. */
+  isCancelled?: () => boolean;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  log?: (message: string) => void;
+}
+
+export interface ArchiveVerdictWaitResult {
+  outcome: WaitOutcome;
+  /** Kết luận mới nhất của từng deliverable đã hỏi được. */
+  verdicts: Map<string, ArchiveVerdictRow>;
+}
+
+type ArchiveStatusReply = { ok: true; results: ArchiveVerdictRow[] } | SubmissionAckError;
+
+/**
+ * Hỏi server kết luận kiểm file nén, định kỳ, cho đến khi mọi deliverable có
+ * kết luận, hết giờ, hoặc bị huỷ. Chỉ hỏi lại các deliverable chưa có kết
+ * luận. Lỗi mạng hoặc ack lỗi không dừng vòng: lần sau hỏi lại. Một lỗi cụ
+ * thể chỉ được ghi log một lần, không ghi lại mỗi chu kỳ.
+ */
+export async function waitForArchiveVerdicts(
+  options: WaitForArchiveVerdictsOptions,
+): Promise<ArchiveVerdictWaitResult> {
+  const timeoutMs = options.timeoutMs ?? ARCHIVE_VERDICT_TIMEOUT_MS;
+  const pollMs = options.pollMs ?? ARCHIVE_VERDICT_POLL_MS;
+  const now = options.now ?? Date.now;
+  const sleep =
+    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const log = options.log ?? (() => {});
+  const verdicts = new Map<string, ArchiveVerdictRow>();
+  const deadline = now() + timeoutMs;
+  let lastFailure: string | null = null;
+
+  for (;;) {
+    if (options.isCancelled?.()) {
+      return { outcome: 'cancelled', verdicts };
+    }
+    const pending = options.requiredDeliverableIds.filter(
+      (id) => !isTerminalVerdict(verdicts.get(id)?.archiveCheckStatus),
+    );
+    if (pending.length === 0) {
+      return { outcome: 'complete', verdicts };
+    }
+    if (now() >= deadline) {
+      return { outcome: 'timeout', verdicts };
+    }
+
+    const reply = await queryArchiveStatus(options, pending);
+    if (typeof reply === 'string') {
+      if (reply !== lastFailure) {
+        log(`[CẢNH BÁO] Chưa hỏi được kết quả kiểm bài nén: ${reply}`);
+      }
+      lastFailure = reply;
+    } else {
+      lastFailure = null;
+      for (const row of reply) {
+        verdicts.set(row.requiredDeliverableId, row);
+      }
+    }
+
+    const remaining = deadline - now();
+    if (remaining > 0) {
+      await sleep(Math.min(pollMs, remaining));
+    }
+  }
+}
+
+/** Trả về các dòng kết luận, hoặc một chuỗi mô tả lỗi nếu không hỏi được. */
+async function queryArchiveStatus(
+  options: WaitForArchiveVerdictsOptions,
+  requiredDeliverableIds: string[],
+): Promise<ArchiveVerdictRow[] | string> {
+  try {
+    const ack = await emitWithAck<ArchiveStatusReply>(options.socket, 'submission:archive-status', {
+      examSessionId: options.examSessionId,
+      studentId: options.studentId,
+      requiredDeliverableIds,
+    });
+    if (!ack.ok) {
+      return `${ack.code}: ${ack.message}`;
+    }
+    return ack.results;
+  } catch (error) {
+    return describe(error);
+  }
 }
 
 /**
