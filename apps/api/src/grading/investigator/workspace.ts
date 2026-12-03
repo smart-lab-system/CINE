@@ -1,6 +1,6 @@
 import { wrapSubmission } from '../harness/submission-envelope';
 import type { JavaHarness } from '../../sandbox/contract';
-import { BundleCase, InvestigationContext, RuleEntry } from './types';
+import { BundleCase, InvestigationContext, QsContext, RuleEntry } from './types';
 
 export interface WorkspaceFile {
   path: string;
@@ -37,6 +37,37 @@ export function renderRulesFile(rules: RuleEntry[]): string {
     ...(machine.length > 0
       ? ['', '# Luật máy kiểm', 'KHÔNG đề xuất các luật dưới: hệ thống tự quyết chúng từ kết quả run_tests. Đề xuất sẽ bị bỏ qua.', '', ...machine.map(line)]
       : []),
+  ].join('\n');
+}
+
+/** Chữ của giảng viên trên MỘT dòng: mô tả nhiều dòng không được tách một bước thành nhiều dòng. */
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/** 1.5 → "1,5 điểm", 0.25 → "0,25 điểm", 2 → "2 điểm". */
+function stepPoints(points: number): string {
+  return `${String(points).replace('.', ',')} điểm`;
+}
+
+/**
+ * Rubric theo câu hỏi thành FILE `buoc-cham.md` (spec B §5.2), cùng lý do với `bang-loi.md`: tiền tố prompt đứng
+ * yên. Liệt kê MỌI cách giải theo thứ tự rubric — agent tự chọn tối đa hai cách để xác minh, code không chọn thay.
+ * Mỗi bước một dòng: `step_key — nội dung (điểm)`. Model thấy khoá, không bao giờ thấy uuid.
+ */
+export function renderStepsFile(qs: QsContext): string {
+  return [
+    '# Các bước chấm',
+    'Rubric theo câu hỏi: bài được chấm theo MỘT cách giải. Dưới đây là mọi cách giải của rubric, theo thứ tự của giảng viên.',
+    'Mỗi bước một dòng: step_key — nội dung (điểm).',
+    ...qs.approaches.flatMap((a, i) => [
+      '',
+      `## Cách giải ${i + 1}: ${oneLine(a.name)}`,
+      `approach_key: ${a.key}`,
+      ...(a.steps.length > 0
+        ? a.steps.map((s) => `- ${s.key} — ${oneLine(s.description)} (${stepPoints(s.maxPoints)})`)
+        : ['(cách giải này không có bước nào)']),
+    ]),
   ].join('\n');
 }
 
@@ -87,7 +118,11 @@ export class Workspace {
   static fromContext(ctx: InvestigationContext): Workspace {
     return new Workspace([
       { path: 'de-bai.md', content: renderStatement(ctx), source: 'system' },
-      { path: 'bang-loi.md', content: renderRulesFile(ctx.rules), source: 'system' },
+      // Rubric theo câu hỏi: buoc-cham.md THAY bang-loi.md — agent xác minh bước, không tìm lỗi. Lăng kính dựng lại
+      // workspace từ cùng ngữ cảnh nên cũng thấy nó.
+      ctx.qs
+        ? { path: 'buoc-cham.md', content: renderStepsFile(ctx.qs), source: 'system' as const }
+        : { path: 'bang-loi.md', content: renderRulesFile(ctx.rules), source: 'system' as const },
       { path: 'goi-test.md', content: renderTestGroups(ctx.testBundle), source: 'system' },
       ...(ctx.harness ? [{ path: 'HARNESS.md', content: renderHarness(ctx.harness), source: 'system' as const }] : []),
       ...ctx.submission.files.map((f) => ({

@@ -28,6 +28,27 @@ const nullableString = { anyOf: [{ type: 'string' }, { type: 'null' }] };
 const nullableInteger = { anyOf: [{ type: 'integer' }, { type: 'null' }] };
 const idList = { type: 'array', items: { type: 'string' } };
 
+/**
+ * Phần `calls` của một lượt — MỘT hằng cho cả đường bảng lỗi lẫn đường rubric theo câu hỏi
+ * (`qs/protocol.ts`), để hai chế độ không có hai bản công cụ lệch nhau.
+ */
+export const CALLS_JSON_SCHEMA: Record<string, unknown> = {
+  type: 'array',
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['tool', 'input', 'group', 'path', 'fromLine', 'toLine'],
+    properties: {
+      tool: { type: 'string', enum: [...TOOL_NAMES] },
+      input: nullableString,
+      group: nullableString,
+      path: nullableString,
+      fromLine: nullableInteger,
+      toLine: nullableInteger,
+    },
+  },
+};
+
 /** Hình dạng MỘT lượt, cho `response_format: json_schema` strict (Q2). */
 export const REPLY_JSON_SCHEMA: Record<string, unknown> = {
   type: 'object',
@@ -35,22 +56,7 @@ export const REPLY_JSON_SCHEMA: Record<string, unknown> = {
   required: ['action', 'calls', 'verdict'],
   properties: {
     action: { type: 'string', enum: ['call', 'final'] },
-    calls: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['tool', 'input', 'group', 'path', 'fromLine', 'toLine'],
-        properties: {
-          tool: { type: 'string', enum: [...TOOL_NAMES] },
-          input: nullableString,
-          group: nullableString,
-          path: nullableString,
-          fromLine: nullableInteger,
-          toLine: nullableInteger,
-        },
-      },
-    },
+    calls: CALLS_JSON_SCHEMA,
     verdict: {
       anyOf: [
         { type: 'null' },
@@ -100,7 +106,8 @@ export const REPLY_JSON_SCHEMA: Record<string, unknown> = {
  */
 const NEEDED_FIELD: Partial<Record<ModelCallTool, 'input' | 'path'>> = { run: 'input', read_file: 'path' };
 type ModelCallTool = (typeof TOOL_NAMES)[number];
-const callSchema = z
+/** Một lời gọi công cụ của model — dùng chung với `qs/protocol.ts` (cùng luật trường vắng / trường cần). */
+export const callSchema = z
   .object({
     tool: z.enum(TOOL_NAMES),
     input: z.string().nullish(),

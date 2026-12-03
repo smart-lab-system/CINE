@@ -1,4 +1,5 @@
 import type { UsageByModel } from './usage-sink';
+import type { QsApproach } from '../qs/qs.types';
 import { CaseStatus, CompileInfo, HostFingerprint, JavaHarness, SandboxLanguage } from '../../sandbox/contract';
 
 /**
@@ -126,6 +127,14 @@ export interface BundleCase {
 }
 
 /**
+ * Rubric theo câu hỏi (spec B §5.2): MỌI cách giải của rubric đã ghim cho kết quả, theo `sort_order`, mỗi cách với
+ * các bước (khoá, nội dung, điểm). Agent đọc chúng ở `buoc-cham.md` và chọn tối đa hai cách để xác minh.
+ */
+export interface QsContext {
+  approaches: QsApproach[];
+}
+
+/**
  * Đầu vào THUẦN của `investigate()` — không có gì đọc từ DB bên trong hàm (§12.5).
  * Mở rộng hình dạng ở §5 bằng những thứ công cụ cần để chạy thật: file bài nộp, driver của
  * đề, và các ca của gói test đã đóng băng (thay cho `testBundleId` trần).
@@ -145,6 +154,11 @@ export interface InvestigationContext {
   modelAnswerAvailable: boolean;
   rules: RuleEntry[];
   budget: InvestigationBudget;
+  /**
+   * Có mặt = rubric theo câu hỏi: workspace có `buoc-cham.md` thay `bang-loi.md`, và `rules` rỗng. Vắng mặt = đường
+   * bảng lỗi, hành vi cũ không đổi.
+   */
+  qs?: QsContext;
 }
 
 export interface Investigation {

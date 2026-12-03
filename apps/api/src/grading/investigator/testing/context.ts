@@ -1,5 +1,5 @@
 import { DEFAULT_BUDGET } from '../budget';
-import { InvestigationContext } from '../types';
+import { InvestigationContext, QsContext } from '../types';
 
 /** Ngữ cảnh tí hon cho test đơn vị của vòng điều tra — không có Docker, không có model. */
 export const CTX: InvestigationContext = {
@@ -23,4 +23,33 @@ export const CTX: InvestigationContext = {
     { ruleKey: 'chu_thich_sai', title: 'Chú thích sai', criterionKey: 'trinh_bay', priced: false, checkedBy: 'model', machineNote: null },
   ],
   budget: DEFAULT_BUDGET,
+};
+
+/**
+ * `CTX` với rubric theo câu hỏi: hai cách giải nhỏ, không bảng lỗi. Khoá bước theo quy ước `{approachKey}_s{n}`
+ * (`assignQsStepKeys`). Tổng mark: tron 5, chen 2,5 → M = 5.
+ */
+export const QS_CTX: InvestigationContext & { qs: QsContext } = {
+  ...CTX,
+  rules: [],
+  qs: {
+    approaches: [
+      {
+        key: 'tron',
+        name: 'Sắp xếp trộn',
+        steps: [
+          { key: 'tron_s1', description: 'Chia đôi mảng đệ quy', maxPoints: 2 },
+          { key: 'tron_s2', description: 'Trộn hai nửa đã sắp', maxPoints: 3 },
+        ],
+      },
+      {
+        key: 'chen',
+        name: 'Sắp xếp chèn',
+        steps: [
+          { key: 'chen_s1', description: 'Duyệt từ phần tử thứ hai', maxPoints: 1 },
+          { key: 'chen_s2', description: 'Chèn phần tử vào đúng vị trí', maxPoints: 1.5 },
+        ],
+      },
+    ],
+  },
 };
