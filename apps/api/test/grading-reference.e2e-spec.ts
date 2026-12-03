@@ -572,10 +572,11 @@ describe('Tài liệu tham chiếu để chấm (e2e)', () => {
       expect(res.body.expiresIn).toBeGreaterThan(0);
     });
 
-    it('đuôi py được nhận; đuôi khác (java, rỗng, thiếu) → 400', async () => {
+    it('đuôi cpp, py, java được nhận; đuôi khác (js, rỗng, hoa, đường dẫn) → 400', async () => {
       const session = await seedSession();
       expect((await uploadUrl(session.id, 'py')).body.storageKey).toMatch(/\.py$/);
-      for (const extension of ['java', '', 'CPP', '../x']) {
+      expect((await uploadUrl(session.id, 'java')).body.storageKey).toMatch(/\.java$/);
+      for (const extension of ['js', '', 'CPP', '../x']) {
         expect((await uploadUrl(session.id, extension)).status).toBe(400);
       }
       expect((await post(`/exam-sessions/${session.id}/grading-reference/answer-source/upload-url`, {})).status).toBe(400);
