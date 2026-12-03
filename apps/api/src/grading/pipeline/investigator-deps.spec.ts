@@ -63,6 +63,25 @@ describe('buildInvestigatorDeps — bậc model và cổng sandbox của đườ
     expect(log).toHaveBeenCalledWith(expect.stringContaining('cùng họ'));
   });
 
+  describe('cờ QS_INVESTIGATION_ENABLED — cảnh báo ghi một lần lúc dựng, cùng chỗ cảnh báo model', () => {
+    const qsWarnings = (log: jest.Mock) => log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('QS_INVESTIGATION_ENABLED'));
+
+    it.each(['yes', '1', 'TRUE', ''])('giá trị %j → ghi đúng một cảnh báo nêu tên biến', (raw) => {
+      const log = jest.fn();
+      buildInvestigatorDeps({ QS_INVESTIGATION_ENABLED: raw }, { tiers: () => [], sandbox: jest.fn() }, log);
+      const lines = qsWarnings(log);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain(JSON.stringify(raw));
+    });
+
+    it.each([undefined, 'true', 'false', ' true '])('giá trị %j → không cảnh báo', (raw) => {
+      const log = jest.fn();
+      const env: NodeJS.ProcessEnv = raw === undefined ? {} : { QS_INVESTIGATION_ENABLED: raw };
+      buildInvestigatorDeps(env, { tiers: () => [], sandbox: jest.fn() }, log);
+      expect(qsWarnings(log)).toHaveLength(0);
+    });
+  });
+
   it('P0 — priceOf: giá của bậc có model đó; model không giá hoặc lạ → undefined (không đoán)', () => {
     const priced: ModelTier = { ...tier('m-a', 0.9), price: { inPerMTok: 3, outPerMTok: 15 } };
     const deps = buildInvestigatorDeps({}, { tiers: () => [priced, tier('m-b', 0.7)], sandbox: jest.fn() });

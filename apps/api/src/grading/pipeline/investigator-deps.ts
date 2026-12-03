@@ -10,6 +10,7 @@ import { SeverityLens } from '../investigator/lenses/severity-lens';
 import { warnIfSameFamily } from '../investigator/model-family';
 import { buildInvestigatorTiers, ModelTier } from '../investigator/model-pool';
 import type { SandboxPort } from '../investigator/tools';
+import { readQsInvestigationEnabled } from '../qs-investigator-guard';
 
 export const INVESTIGATOR_DEPS = Symbol('INVESTIGATOR_DEPS');
 
@@ -56,6 +57,10 @@ export function buildInvestigatorDeps(
   // `grading.module.ts`: một họ model thứ hai chỉ để phản biện là một `.env` khác, một cảnh
   // báo cùng họ khác — không đáng cho một demo). Warning §6.3 CHỦ ĐỘNG bắt đúng ca này.
   warnIfSameFamily(models.map((m) => m.model), models.map((m) => m.model), log);
+  // Cờ nới chốt chặn D10 (rubric theo câu hỏi): đọc MỘT lần lúc khởi động chỉ để ghi cảnh báo gõ nhầm. Quyết định
+  // chặn thật nằm ở `isQsOnInvestigator`, đọc lại `process.env` mỗi lần gọi; ở đây không giữ lại giá trị nào.
+  const qsFlag = readQsInvestigationEnabled(env);
+  if (qsFlag.warning) log(qsFlag.warning);
   const lensDeps = { models, sandbox: sandbox as never };
   const challengers: Challenger[] = sandbox
     ? [new CorrectnessLens(lensDeps), new SeverityLens(lensDeps)]
