@@ -393,6 +393,45 @@ describe('scoreQsInvestigation', () => {
       expect(out.ambiguous).toBe(false);
     });
 
+    it('R-A: top2 = 0 với 0 < top1 ≤ round(0,1·M) vẫn gắn ambiguous', () => {
+      // M = 700 → ngưỡng 70. A đạt 50 (một phần bước 1 điểm), B đạt 0, cả hai đều được xác minh:
+      // chênh 50 ≤ 70 nên mơ hồ. Chỉ "cả hai bằng 0" mới được miễn.
+      const a = synth('a', [
+        ['a1', 1],
+        ['a2', 6],
+      ]);
+      const b = synth('b', [['b1', 7]]);
+      const out = scoreQsInvestigation({
+        approaches: [a, b],
+        records: [
+          { approachKey: 'a', steps: [step('a1', 'partially_met'), step('a2', 'not_met')] },
+          { approachKey: 'b', steps: [step('b1', 'not_met')] },
+        ],
+      })!;
+      expect(out.scored.scaleMaxHundredths).toBe(700);
+      expect(out.candidates.map((c) => c.earnedHundredths)).toEqual([50, 0]);
+      expect(out.ambiguous).toBe(true);
+    });
+
+    it('ngưỡng ambiguous dùng M của CẢ rubric, không phải M của các cách đã xác minh', () => {
+      // Hai cách đã xác minh đều max 200 (M_verified = 200 → ngưỡng 20); cách `big` chưa xác minh max 1000
+      // (M_all = 1000 → ngưỡng 100). A đạt 200, B đạt 140 → chênh 60: 20 < 60 ≤ 100.
+      // Dùng M_verified sẽ cho false; dùng M_all cho true.
+      const a = synth('a', [['a1', 2]]);
+      const b = synth('b', [
+        ['b1', 1.4],
+        ['b2', 0.6],
+      ]);
+      const big = synth('big', [['big1', 10]]);
+      const out = scoreQsInvestigation({
+        approaches: [a, b, big],
+        records: [metAll(a), metAll(b, ['b1'])],
+      })!;
+      expect(out.candidates.map((c) => c.earnedHundredths)).toEqual([200, 140]);
+      expect(out.scored.scaleMaxHundredths).toBe(1000);
+      expect(out.ambiguous).toBe(true);
+    });
+
     it('chỉ một cách được xác minh → false', () => {
       const out = scoreQsInvestigation({
         approaches: rubric,

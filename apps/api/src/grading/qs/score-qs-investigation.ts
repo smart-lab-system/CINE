@@ -7,7 +7,7 @@ import type { QsApproach, QsScoreOutput, QsStepResult } from './qs.types';
 import { scoreQs } from './score-qs';
 import { selectWinningApproach } from './select-approach';
 
-/** D6: tối đa hai cách giải ứng viên do agent chọn. Bộ dựng hồ sơ (task 3) dùng hằng số này. */
+/** D6: tối đa hai cách giải ứng viên do agent chọn. Bộ dựng hồ sơ (task 4) dùng hằng số này. */
 export const QS_MAX_VERIFIED_APPROACHES = 2;
 /** Cách tốt nhất đạt DƯỚI tỉ lệ này của max chính nó mà còn cách chưa xác minh → `unverifiedBest`. Khởi đầu, đo lại ở task 15. */
 export const QS_APPROACH_UNVERIFIED_RATIO = 0.5;
