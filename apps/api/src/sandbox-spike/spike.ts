@@ -12,7 +12,7 @@ import { decide, RuntimeFacts, sessionOf, summarize } from './stats';
 
 type Mode = 'in_process' | 'process';
 type Runtime = 'runc' | 'runsc';
-const IMAGES = { cpp: 'cine-sandbox-cpp:1', python: 'cine-sandbox-python:1' };
+const IMAGES = { cpp: 'cine-sandbox-cpp:1', python: 'cine-sandbox-python:1', java: 'cine-sandbox-java:1' };
 
 function arg(name: string): string | undefined {
   return process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);

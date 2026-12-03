@@ -1,0 +1,13 @@
+{
+  "method": "missingNumber",
+  "cases": [
+    { "name": "vi_du_1", "group": "co_ban", "args": [[1, 2, 3, 5]] },
+    { "name": "vi_du_2", "group": "co_ban", "args": [[8, 2, 4, 5, 3, 7, 1]] },
+    { "name": "mot_phan_tu", "group": "co_ban", "args": [[1]] },
+    { "name": "mot_phan_tu_2", "group": "bien", "args": [[2]] },
+    { "name": "dao_nguoc", "group": "bien", "args": [[5, 4, 3, 2]] },
+    { "name": "thieu_dau", "group": "bien", "args": [[2, 3, 4, 5, 6]] },
+    { "name": "thieu_cuoi", "group": "bien", "args": [[1, 2, 3, 4, 5]] },
+    { "name": "trung_binh", "group": "bien", "args": [[1, 2, 3, 4, 6, 7, 8, 9, 10]] }
+  ]
+}

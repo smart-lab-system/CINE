@@ -23,6 +23,7 @@ import { RubricEntity } from '../grading/entities/rubric.entity';
 import { SemesterEntity } from '../master-data/entities/semester.entity';
 import { RoomEntity } from '../master-data/entities/room.entity';
 import { pipelineFor } from '../grading/pipeline';
+import { harnessByDeliverable } from '../grading/problem/resolve-problem-config';
 import { CreateExamSessionDto } from './dto/create-exam-session.dto';
 import { ReplaceRequiredDeliverablesDto } from './dto/replace-required-deliverables.dto';
 import { UpdateExamSessionDto } from './dto/update-exam-session.dto';
@@ -1196,12 +1197,14 @@ export class ExamSessionService {
    * Deliverable không có trong map (hoặc map rỗng) = không khai file bên
    * trong, hiện mảng rỗng.
    */
-  private toResponseDto(
+  private async toResponseDto(
     session: ExamSessionEntity,
     deliverables: RequiredDeliverableEntity[],
     rubricVersion: number | null = null,
     entriesByDeliverable: Map<string, string[]> = new Map(),
-  ): ExamSessionResponseDto {
+  ): Promise<ExamSessionResponseDto> {
+    // Bộ chạy Java của gói đã ghim theo yêu cầu nộp (spec C): quyết định `pipeline` hiển thị, cùng cách với startGrading.
+    const harnessOf = await harnessByDeliverable(this.dataSource.manager, session.id);
     const dto = new ExamSessionResponseDto();
     dto.id = session.id;
     dto.name = session.name;
@@ -1232,7 +1235,7 @@ export class ExamSessionService {
       view.requiredFilename = deliverable.requiredFilename;
       view.deliverableType = deliverable.deliverableType;
       view.language = deliverable.language;
-      view.pipeline = pipelineFor(deliverable);
+      view.pipeline = pipelineFor({ ...deliverable, bundleHarness: harnessOf.of(deliverable.id) });
       view.entries = entriesByDeliverable.get(deliverable.id) ?? [];
       return view;
     });

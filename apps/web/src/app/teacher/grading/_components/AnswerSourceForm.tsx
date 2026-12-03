@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { useUploadAnswerSource } from '@/hooks/useTestBundle';
 
 /**
- * Tải MÃ NGUỒN đáp án mẫu (.cpp hoặc .py) của giảng viên (G2b-R). Khác ô "Đáp án mẫu" ở khối tài liệu (file docx, pdf hay một
+ * Tải MÃ NGUỒN đáp án mẫu (.cpp, .py hoặc .java) của giảng viên (G2b-R). Khác ô "Đáp án mẫu" ở khối tài liệu (file docx, pdf hay một
  * dòng ghi chú để AI đọc): mã này là thứ máy chạy bài thực sự chạy, để chạy thử đáp án trên gói test và để sinh gói từ đáp án.
  *
  * File đi thẳng lên kho, không qua API (Security rule 5); đường tải dừng nếu PUT hỏng nên không bao giờ lưu một tham chiếu tới
@@ -21,7 +21,7 @@ export function AnswerSourceForm({ sessionId }: { sessionId: string }) {
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-accent/40 bg-accent/5 p-4">
       <label htmlFor={inputId} className="text-small font-semibold">
-        Mã đáp án (.cpp hoặc .py)
+        Mã đáp án (.cpp, .py hoặc .java)
       </label>
       <p className="text-caption text-muted-foreground">
         Mã đi thẳng lên kho lưu trữ và chỉ máy chạy bài đọc nó; không hiện cho sinh viên và không vào ngữ cảnh của AI chấm.
@@ -30,7 +30,7 @@ export function AnswerSourceForm({ sessionId }: { sessionId: string }) {
         <Input
           id={inputId}
           type="file"
-          accept=".cpp,.py"
+          accept=".cpp,.py,.java"
           className="max-w-xs"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />

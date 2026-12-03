@@ -77,6 +77,7 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
   function proposal(over: Partial<RulerProposal> = {}): RulerProposal {
     return {
       modelAnswer: MODEL_CODE,
+      harnessMethod: null,
       examples: [{ input: EX_INPUT, output: '6 5\n', quote: Q_EXAMPLE }],
       cases: [
         { name: 'co ban', group: 'Cơ bản', input: '3\n1 2 3\n', quote: Q_FORMAT, answerIsUnique: true },
@@ -153,6 +154,10 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
         examType: 'TK',
         startTime: window.startTime,
         endTime: window.endTime,
+        // Tiết và thời lượng là trường bắt buộc của DTO phiên; thiếu chúng thì mọi lượt tạo phiên ra 400.
+        startPeriod: window.startPeriod,
+        endPeriod: window.endPeriod,
+        durationMinutes: window.durationMinutes,
         requiredFilenames: [{ filename: `bai.${ext}`, deliverableType: 'code_project', language }],
       });
     expect(created.status).toBe(201);
@@ -172,8 +177,8 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
     await references.upsert(await entityOf(sessionId), { questionMaterialId: material.id }, who.id);
   }
 
-  async function giveSource(who: Who, sessionId: string, code: string, origin: 'teacher' | 'authoring' | 'generated') {
-    const key = `grading-reference/${sessionId}/source-${sha(code)}.cpp`;
+  async function giveSource(who: Who, sessionId: string, code: string, origin: 'teacher' | 'authoring' | 'generated', ext = 'cpp') {
+    const key = `grading-reference/${sessionId}/source-${sha(code)}.${ext}`;
     await storage.putObject(key, Buffer.from(code, 'utf8'), 'text/plain; charset=utf-8');
     await references.upsert(await entityOf(sessionId), { modelAnswerNote: 'Đáp án mẫu' }, who.id, origin, true, { key, sha256: sha(code) });
   }
@@ -184,8 +189,9 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
     return sessionId;
   }
 
-  const post = (who: Who, sessionId: string, mode: 'statement' | 'answer', token = who.token) =>
-    request(app.getHttpServer()).post(`/exam-sessions/${sessionId}/test-bundles/generate-from-${mode}`).set('Authorization', `Bearer ${token}`).send({});
+  const post = async (who: Who, sessionId: string, mode: 'statement' | 'answer', token = who.token) => {
+    return request(app.getHttpServer()).post(`/exam-sessions/${sessionId}/test-bundles/generate-from-${mode}`).set('Authorization', `Bearer ${token}`).send({});
+  };
 
   const bundlesOf = (sessionId: string) =>
     ds.query(`SELECT id, version, origin, approved_at, created_by FROM examcollect.grading_test_bundle WHERE exam_session_id = $1 ORDER BY version`, [sessionId]);
@@ -337,7 +343,7 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
       const sandbox = reverseSandbox();
       deps.sandbox = sandbox;
 
-      await post(a, sessionId, 'statement').expect(201);
+      expect((await post(a, sessionId, 'statement')).status).toBe(201);
 
       const work = workRequests(sandbox);
       expect(work).toHaveLength(2);
@@ -653,6 +659,138 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
     });
   });
 
+  describe('Java — thước gọi hàm (spec 5.6)', () => {
+    // Đáp án đảo một mảng: bộ chạy gọi `reverseArr` với đối số là MẢNG JSON, kết quả in ra là mảng JSON đã đảo.
+    const JAVA_CODE = 'class Solution { public int[] reverseArr(int[] a) { return a; } }\n';
+
+    // Mỗi test một giảng viên mới: hạn mức đếm theo từng giảng viên (20 lượt / 10 phút), mà `a` đã dùng hết ở các nhóm trước.
+    let j: Who;
+    beforeEach(async () => {
+      j = await makeWho('rg_java');
+    });
+
+    /** Sandbox giả cho Java: preflight trả `ran`; ca đảo mảng của đối số đầu tiên. */
+    function javaSandbox() {
+      return fakeSandbox((req) => {
+        if (req.cases[0]?.name === 'preflight') return execResult([{ name: 'preflight', status: 'ran', stdout: '' }]);
+        return execResult(
+          req.cases.map((cs) => {
+            const input = cs.stdin.kind === 'inline' ? cs.stdin.content : '';
+            const [arr] = JSON.parse(input) as number[][];
+            return { name: cs.name, group: cs.group, status: 'ran', stdout: `${JSON.stringify([...arr].reverse())}\n` };
+          }),
+        );
+      });
+    }
+
+    const javaProposal = (over: Partial<RulerProposal> = {}): RulerProposal =>
+      proposal({
+        modelAnswer: JAVA_CODE,
+        harnessMethod: 'reverseArr',
+        examples: [],
+        cases: [
+          { name: 'co ban', group: 'co_ban', input: '[[5, 6]]', quote: Q_FORMAT, answerIsUnique: true },
+          { name: 'bien', group: 'bien', input: '[[7]]', quote: Q_LIMIT, answerIsUnique: true },
+          { name: 'khong json', group: 'bien', input: '5 6', quote: Q_FORMAT, answerIsUnique: true },
+        ],
+        ...over,
+      });
+
+    it('sinh từ đề: bài không có ví dụ → unverified kèm cảnh báo; gói ghi harness; ca không phải JSON bị bỏ trước khi chạy', async () => {
+      const sessionId = await prepare(j, 'java');
+      const sandbox = javaSandbox();
+      deps.sandbox = sandbox;
+      provider.next = async () => outcome(javaProposal());
+
+      const res = await post(j, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(res.body.ruler).toEqual({ trust: 'unverified', examplesChecked: 0 });
+      expect(res.body.warnings[0]).toMatch(/Bài Java/);
+      expect(res.body.testBundle).toMatchObject({ caseCount: 2, droppedCount: 1 });
+
+      const [bundle] = await bundlesOf(sessionId);
+      const [{ harness }] = await ds.query(`SELECT harness FROM examcollect.grading_test_bundle WHERE id = $1`, [bundle.id]);
+      expect(harness).toEqual({ kind: 'java_function', method: 'reverseArr', listOutput: 'json' });
+
+      const cases = (await casesOf(bundle.id)) as { case_key: string; expected_output: string; auto_dropped_reason: string | null }[];
+      expect(cases.find((c) => c.case_key === 'co-ban')?.expected_output).toBe('[6,5]\n');
+      expect(cases.find((c) => c.case_key === 'khong-json')?.auto_dropped_reason).toMatch(/JSON/);
+
+      const [job] = workRequests(sandbox);
+      expect(job.program.files[0].path).toBe('Solution.java');
+      expect(job.program.harness).toEqual({ kind: 'java_function', method: 'reverseArr', listOutput: 'json' });
+      expect(job.cases.map((c) => c.name)).toEqual(['co-ban', 'bien']);
+
+      expect(await referenceOf(sessionId)).toMatchObject({
+        model_answer_unverified: true,
+        ruler_trust: 'unverified',
+        model_answer_source_sha256: sha(JAVA_CODE),
+        model_answer_source_key: `grading-reference/${sessionId}/source-${sha(JAVA_CODE)}.java`,
+      });
+    });
+
+    it('preflight gọi probe() không đối số, qua bộ chạy gọi hàm; trước khi tốn lời gọi model', async () => {
+      const sessionId = await prepare(j, 'java');
+      const sandbox = javaSandbox();
+      deps.sandbox = sandbox;
+      provider.next = async () => outcome(javaProposal());
+
+      await post(j, sessionId, 'statement');
+
+      const [preflight] = sandbox.requests;
+      expect(preflight.program.harness).toEqual({ kind: 'java_function', method: 'probe', listOutput: 'json' });
+      expect(preflight.cases[0].stdin).toEqual({ kind: 'inline', content: '[]' });
+    });
+
+    it('model không khai tên phương thức → 422, không ghi gì, dòng chạy fail, không chạy đáp án', async () => {
+      const sessionId = await prepare(j, 'java');
+      const sandbox = javaSandbox();
+      deps.sandbox = sandbox;
+      provider.next = async () => outcome(javaProposal({ harnessMethod: null }));
+
+      const res = await post(j, sessionId, 'statement');
+
+      expect(res.status).toBe(422);
+      await expectNothingWritten(sessionId);
+      const [run] = await runsOf(sessionId);
+      expect(run.status).toBe('fail');
+      expect(workRequests(sandbox)).toHaveLength(0);
+    });
+
+    it('trần ca của Java là 40: phần dư bị bỏ với lý do vượt trần, đúng 40 ca vào job', async () => {
+      const sessionId = await prepare(j, 'java');
+      const sandbox = javaSandbox();
+      deps.sandbox = sandbox;
+      const many = Array.from({ length: 45 }, (_, i) => ({ name: `ca ${i}`, group: 'co_ban', input: `[[${i}, 1]]`, quote: Q_FORMAT, answerIsUnique: true }));
+      provider.next = async () => outcome(javaProposal({ cases: many }));
+
+      const res = await post(j, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(res.body.testBundle).toMatchObject({ caseCount: 40, droppedCount: 5 });
+      expect(workRequests(sandbox)[0].cases).toHaveLength(40);
+    });
+
+    it('từ đáp án của giảng viên (Java): mã .java theo băm, model chỉ khai phương thức, gói from_model_answer có harness', async () => {
+      const sessionId = await prepare(j, 'java');
+      await giveSource(j, sessionId, JAVA_CODE, 'teacher', 'java');
+      const sandbox = javaSandbox();
+      deps.sandbox = sandbox;
+      provider.next = async () => outcome(javaProposal({ modelAnswer: null }));
+
+      const res = await post(j, sessionId, 'answer');
+
+      expect(res.status).toBe(201);
+      expect(provider.calls.at(-1)).toMatchObject({ language: 'java', teacherAnswer: JAVA_CODE });
+      const [bundle] = await bundlesOf(sessionId);
+      expect(bundle.origin).toBe('from_model_answer');
+      const [{ harness }] = await ds.query(`SELECT harness FROM examcollect.grading_test_bundle WHERE id = $1`, [bundle.id]);
+      expect(harness).toEqual({ kind: 'java_function', method: 'reverseArr', listOutput: 'json' });
+      expect(workRequests(sandbox)[0].program.files[0].path).toBe('Solution.java');
+    });
+  });
+
   describe('cổng kiểm chặn trước khi gọi model', () => {
     it('máy chạy bài chưa khai (sandbox null) → 503, model chưa được gọi, không có dòng chạy', async () => {
       const sessionId = await prepare(b);
@@ -714,13 +852,13 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
       expect(provider.calls).toHaveLength(0);
     });
 
-    it.each(['java', 'node'])('câu khai ngôn ngữ %s → 400, model chưa được gọi', async (language) => {
+    it.each(['node'])('câu khai ngôn ngữ %s (không có sandbox) → 400, model chưa được gọi', async (language) => {
       const sessionId = await prepare(b, language);
 
       const res = await post(b, sessionId, 'statement');
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toMatch(/C\+\+|Python/);
+      expect(res.body.message).toMatch(/C\+\+, Python hoặc Java/);
       expect(provider.calls).toHaveLength(0);
     });
 

@@ -19,9 +19,9 @@ beforeEach(() => {
 const pick = (file: File) => fireEvent.change(screen.getByLabelText(/Mã đáp án/), { target: { files: [file] } });
 
 describe('AnswerSourceForm - tải mã đáp án của giảng viên (G2b-R)', () => {
-  it('chỉ nhận .cpp và .py; nút tải chưa bấm được khi chưa chọn file', () => {
+  it('chỉ nhận .cpp, .py và .java; nút tải chưa bấm được khi chưa chọn file', () => {
     render(<AnswerSourceForm sessionId="s1" />);
-    expect(screen.getByLabelText(/Mã đáp án/)).toHaveAttribute('accept', '.cpp,.py');
+    expect(screen.getByLabelText(/Mã đáp án/)).toHaveAttribute('accept', '.cpp,.py,.java');
     expect(screen.getByRole('button', { name: 'Tải mã đáp án lên' })).toBeDisabled();
   });
 
@@ -34,6 +34,14 @@ describe('AnswerSourceForm - tải mã đáp án của giảng viên (G2b-R)', (
 
     expect(h.mutate).toHaveBeenCalledTimes(1);
     expect(h.mutate.mock.calls[0][0]).toBe(file);
+  });
+
+  it('file .java tải xong: báo bấm lại hai nút như mã .cpp và .py (Java sinh gói và chạy thử được)', () => {
+    h.state = { isPending: false, isSuccess: true, isError: false, error: null };
+    render(<AnswerSourceForm sessionId="s1" />);
+    pick(new File(['class Solution {}'], 'Bai.java'));
+    expect(screen.getByRole('status')).toHaveTextContent('Bấm lại');
+    expect(screen.getByRole('status')).not.toHaveTextContent('chưa hỗ trợ');
   });
 
   it('đang tải: nút khoá và đổi chữ; thành công: nói rõ bước tiếp theo; hỏng: hiện lỗi nguyên văn', () => {

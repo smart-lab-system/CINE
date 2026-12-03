@@ -1,11 +1,16 @@
 import { IsIn, IsString, MaxLength } from 'class-validator';
 
-/** Đuôi file mã đáp án — chỉ hai ngôn ngữ sandbox chạy được (`sandboxLanguage`: cpp, python). */
-export const ANSWER_SOURCE_EXTENSIONS = ['cpp', 'py'] as const;
+/**
+ * Đuôi file mã đáp án — ba ngôn ngữ mà `sandboxLanguage` nhận (cpp, python, java). Java chỉ chạy qua bộ chạy gọi hàm khi
+ * gói test có harness `java_function` (spec C, 5.6); đuôi này chỉ cho phép lưu mã, không đổi đường chạy.
+ */
+export const ANSWER_SOURCE_EXTENSIONS = ['cpp', 'py', 'java'] as const;
+
+export type AnswerSourceExtension = (typeof ANSWER_SOURCE_EXTENSIONS)[number];
 
 export class RequestAnswerSourceUploadDto {
-  @IsIn(ANSWER_SOURCE_EXTENSIONS, { message: 'extension phải là "cpp" hoặc "py"' })
-  extension!: (typeof ANSWER_SOURCE_EXTENSIONS)[number];
+  @IsIn(ANSWER_SOURCE_EXTENSIONS, { message: 'extension phải là "cpp", "py" hoặc "java"' })
+  extension!: AnswerSourceExtension;
 }
 
 /**

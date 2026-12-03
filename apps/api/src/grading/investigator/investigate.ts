@@ -4,7 +4,7 @@ import { quoteAppearsInSubmission, wrapSubmission } from '../harness/submission-
 import { DuplicateGuard } from './dedup';
 import { DeadlineExceededError, ModelPool, ModelsExhaustedError, ModelTier, PoolReply } from './model-pool';
 import {
-  argsFor, FORCE_FINAL_MESSAGE, initialUserMessage, INVESTIGATOR_SYSTEM_PROMPT, MAX_CALLS_PER_ROUND,
+  argsFor, FORCE_FINAL_MESSAGE, initialUserMessage, systemPromptFor, MAX_CALLS_PER_ROUND,
   ModelReply, parseReply, renderToolResults, REPLY_JSON_SCHEMA,
 } from './protocol';
 import { verifyEvidence } from './evidence';
@@ -139,7 +139,7 @@ export async function investigate(
     try {
       reply = await pool.ask(
         {
-          system: INVESTIGATOR_SYSTEM_PROMPT,
+          system: systemPromptFor(ctx),
           // Bản CHỤP: vòng lặp còn đẩy tiếp vào `messages`, và một provider (hay một test) giữ
           // tham chiếu tới request thì không được thấy lịch sử đổi dưới chân nó.
           messages: messages.slice(),

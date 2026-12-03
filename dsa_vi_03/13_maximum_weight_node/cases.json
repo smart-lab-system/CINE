@@ -1,0 +1,11 @@
+{
+  "method": "maxWeightCell",
+  "cases": [
+    { "name": "vi_du", "group": "co_ban", "args": [[2, 0, -1, 2]] },
+    { "name": "tat_ca_khong_ra", "group": "bien", "args": [[-1, -1, -1]] },
+    { "name": "hoa_chon_chi_so_lon", "group": "bien", "args": [[3, 4, 4, 3, -1]] },
+    { "name": "mot_cell", "group": "bien", "args": [[-1]] },
+    { "name": "chu_trinh_nho", "group": "bien", "args": [[1, 0]] },
+    { "name": "lon_1e5", "group": "lon", "args": [{ "gen": "int_array", "n": 100000, "lo": -1, "hi": 99999, "seed": 13 }] }
+  ]
+}

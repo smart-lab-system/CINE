@@ -1,0 +1,15 @@
+{
+  "method": "areAnagrams",
+  "outputs": {
+    "vi_du_1": "true\n",
+    "vi_du_2": "false\n",
+    "mot_ky_tu_bang_nhau": "true\n",
+    "mot_ky_tu_khac_nhau": "false\n",
+    "khac_do_dai": "false\n",
+    "dem_tan_suat": "false\n",
+    "bien_a_z": "true\n",
+    "day_du_bang_chu_cai": "true\n",
+    "lon_anagram_1e5": "true\n",
+    "lon_sai_1_ky_tu_1e5": "false\n"
+  }
+}

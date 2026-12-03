@@ -59,7 +59,11 @@ describe('Exam authoring — gắn đề vào phiên (e2e)', () => {
         examType: 'TK',
         startTime: window.startTime,
         endTime: window.endTime,
-        requiredFilenames: ['BaiLam.docx'],
+        // Tiết và thời lượng là trường bắt buộc của DTO phiên; danh sách tệp là object chứ không phải chuỗi.
+        startPeriod: window.startPeriod,
+        endPeriod: window.endPeriod,
+        durationMinutes: window.durationMinutes,
+        requiredFilenames: [{ filename: 'BaiLam.docx', deliverableType: 'document' }],
       });
     expect(created.status).toBe(201);
     return created.body.id as string;

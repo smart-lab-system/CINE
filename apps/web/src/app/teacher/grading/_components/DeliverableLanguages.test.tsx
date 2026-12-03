@@ -55,9 +55,15 @@ describe('DeliverableLanguages (G1 §3.5)', () => {
     expect(screen.queryByText('Chưa khai')).not.toBeInTheDocument();
   });
 
-  it('java says the run environment only runs Python and C++', () => {
+  it('java on the one_shot path is graded by reading and runs only with a pinned function bundle (spec 5.5)', () => {
     renderIt([code({ language: 'java', pipeline: 'one_shot' })]);
-    expect(screen.getByText(/Chấm bằng đọc mã, không chạy mã \(môi trường chạy bài chỉ chạy Python và C\+\+\)/)).toBeInTheDocument();
+    expect(screen.getByText('Chấm bằng đọc mã, không chạy mã. Java chỉ được chạy khi câu có gói test đã ghim dạng hàm.')).toBeInTheDocument();
+    expect(screen.queryByText(/chỉ chạy Python và C\+\+/)).not.toBeInTheDocument();
+  });
+
+  it('other languages on the one_shot path keep the run-environment sentence', () => {
+    renderIt([code({ language: 'javascript', pipeline: 'one_shot' })]);
+    expect(screen.getByText(/môi trường chạy bài chỉ chạy Python và C\+\+/)).toBeInTheDocument();
   });
 
   it('read-only review shows the language and the grading path without a select', () => {

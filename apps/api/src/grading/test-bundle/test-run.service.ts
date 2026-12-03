@@ -62,7 +62,12 @@ export class TestRunService {
     const cfg = await resolveProblemConfig(this.ds.manager, sessionId);
     const language = sandboxLanguage.safeParse(cfg?.language);
     if (!language.success) {
-      throw new BadRequestException('Chạy thử chỉ hỗ trợ bài C++ hoặc Python; phiên này chưa khai ngôn ngữ cpp hay python.');
+      throw new BadRequestException('Chạy thử chỉ hỗ trợ bài C++, Python hoặc Java; phiên này chưa khai ngôn ngữ nào trong ba thứ đó.');
+    }
+    // Java chỉ chạy được qua bộ chạy gọi hàm ghim trên chính gói này. Gói không có harness thì không biết gọi phương thức nào,
+    // nên chặn trước khi ghi dòng chạy và trước khi gửi job.
+    if (language.data === 'java' && bundle.harness === null) {
+      throw new ConflictException('Gói test này chưa ghim harness cho bài Java — hãy sinh lại gói từ đề hoặc từ đáp án để có harness.');
     }
 
     const source = await this.references.getAnswerSource(sessionId);
@@ -114,6 +119,8 @@ export class TestRunService {
           language.data,
           code,
           picked.map((c) => ({ name: c.caseKey, group: c.group, input: c.input, expected: c.expectedOutput })),
+          undefined,
+          bundle.harness,
         ),
       );
       summary = summarizeExec(result, picked.map((c) => c.caseKey));

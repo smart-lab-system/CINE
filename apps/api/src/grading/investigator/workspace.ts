@@ -1,4 +1,5 @@
 import { wrapSubmission } from '../harness/submission-envelope';
+import type { JavaHarness } from '../../sandbox/contract';
 import { BundleCase, InvestigationContext, RuleEntry } from './types';
 
 export interface WorkspaceFile {
@@ -88,6 +89,7 @@ export class Workspace {
       { path: 'de-bai.md', content: renderStatement(ctx), source: 'system' },
       { path: 'bang-loi.md', content: renderRulesFile(ctx.rules), source: 'system' },
       { path: 'goi-test.md', content: renderTestGroups(ctx.testBundle), source: 'system' },
+      ...(ctx.harness ? [{ path: 'HARNESS.md', content: renderHarness(ctx.harness), source: 'system' as const }] : []),
       ...ctx.submission.files.map((f) => ({
         path: `bai-nop/${f.path}`,
         content: f.content,
@@ -109,4 +111,18 @@ export class Workspace {
     const path = normalizePath(raw);
     return path ? (this.files.get(path) ?? null) : null;
   }
+}
+
+/** Tệp HARNESS.md của bài Java: phương thức cần gọi, cách in kết quả và cách viết đối số (spec C, mục 5.2). */
+export function renderHarness(h: JavaHarness): string {
+  return [
+    '# Bộ gọi hàm (Java)',
+    '',
+    'Phương thức: ' + h.method,
+    'Kết quả in dưới dạng: ' + (h.listOutput === 'lines' ? 'mỗi phần tử một dòng' : 'JSON một dòng'),
+    '',
+    'Mỗi ca là MỘT mảng JSON các đối số, ví dụ [[2,7,11,15],9].',
+    'Danh sách liên kết: {"list":[1,2,3]}. Cây nhị phân (theo tầng, null cho nút vắng): {"tree":[2,1,3,null,4]}.',
+    'Dãy số sinh tự động: {"gen":"int_array","n":300000,"lo":1,"hi":1000,"seed":7}.',
+  ].join('\n');
 }

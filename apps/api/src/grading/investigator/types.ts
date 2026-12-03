@@ -1,5 +1,5 @@
 import type { UsageByModel } from './usage-sink';
-import { CaseStatus, CompileInfo, HostFingerprint, SandboxLanguage } from '../../sandbox/contract';
+import { CaseStatus, CompileInfo, HostFingerprint, JavaHarness, SandboxLanguage } from '../../sandbox/contract';
 
 /**
  * Kiểu dữ liệu của vòng điều tra (spec 2026-09-20 §5). Bước 2 cài bốn công cụ đầu; các
@@ -139,6 +139,8 @@ export interface InvestigationContext {
   driver: string | null;
   /** Python không driver: file chạy. */
   entry: string | null;
+  /** Java (spec C): bộ gọi hàm của gói đã ghim; null với cpp/python. */
+  harness?: JavaHarness | null;
   testBundle: { id: string; cases: BundleCase[] };
   modelAnswerAvailable: boolean;
   rules: RuleEntry[];

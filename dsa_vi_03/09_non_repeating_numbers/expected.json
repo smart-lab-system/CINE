@@ -1,0 +1,12 @@
+{
+  "method": "singleNumber",
+  "outputs": {
+    "vi_du_1": "[3,4]\n",
+    "vi_du_2": "[1,3]\n",
+    "vi_du_3": "[1,2]\n",
+    "hai_so_nho": "[5,7]\n",
+    "cac_cap_xen": "[3,4]\n",
+    "so_lon": "[1,2]\n",
+    "lon_100k": "[50001,50002]\n"
+  }
+}

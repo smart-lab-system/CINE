@@ -503,8 +503,8 @@ export async function requestAnswerKeyUpload(
   return data as unknown as { storageKey: string; uploadUrl: string; expiresIn: number };
 }
 
-/** Đuôi file mã đáp án - chỉ hai ngôn ngữ sandbox chạy được. */
-export type AnswerSourceExtension = 'cpp' | 'py';
+/** Đuôi file mã đáp án - ba ngôn ngữ mà sandbox nhận (Java chạy qua bộ chạy gọi hàm khi gói có harness, spec C). */
+export type AnswerSourceExtension = 'cpp' | 'py' | 'java';
 
 /**
  * Xin URL để tải MÃ NGUỒN đáp án mẫu thẳng lên kho (G2b-R). Khác `requestAnswerKeyUpload` (file đáp án dạng tài liệu): mã
@@ -538,8 +538,8 @@ export async function confirmAnswerSource(examSessionId: string, storageKey: str
  * chối ngay ở đây, trước khi tốn một lời gọi.
  */
 export async function uploadAnswerSource(examSessionId: string, file: File): Promise<{ sourceKey: string; sha256: string }> {
-  const extension = /\.(cpp|py)$/i.exec(file.name)?.[1].toLowerCase() as AnswerSourceExtension | undefined;
-  if (!extension) throw new Error('Mã đáp án phải là file .cpp hoặc .py.');
+  const extension = /\.(cpp|py|java)$/i.exec(file.name)?.[1].toLowerCase() as AnswerSourceExtension | undefined;
+  if (!extension) throw new Error('Mã đáp án phải là file .cpp, .py hoặc .java.');
   const { storageKey, uploadUrl } = await requestAnswerSourceUpload(examSessionId, extension);
   const put = await fetch(uploadUrl, { method: 'PUT', body: file });
   if (!put.ok) throw new Error('Chưa tải được file mã đáp án lên kho lưu trữ. Thử lại giúp tôi.');

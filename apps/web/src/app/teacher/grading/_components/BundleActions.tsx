@@ -94,7 +94,7 @@ export function BundleActions({
           Chạy thử đáp án mẫu với gói test
         </Button>
         <Button type="button" variant="ghost" size="sm" aria-expanded={showSource} onClick={() => setShowSource((open) => !open)}>
-          Tải mã đáp án (.cpp, .py)
+          Tải mã đáp án (.cpp, .py, .java)
         </Button>
       </div>
 

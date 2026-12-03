@@ -1,6 +1,6 @@
-import { LimitHit, RECURSION_EXIT_CODE, SandboxLanguage } from '../sandbox/contract';
+import { HARNESS_EXIT_CODE, LimitHit, RECURSION_EXIT_CODE, SandboxLanguage } from '../sandbox/contract';
 
-export type RunOutcome = 'ran' | 'timeout' | 'runtime_crash' | 'recursion_limit' | 'output_limit';
+export type RunOutcome = 'ran' | 'timeout' | 'runtime_crash' | 'recursion_limit' | 'output_limit' | 'harness_error';
 
 /**
  * Mã thoát → kết cục của một ca (spec §4.5). Thứ tự các nhánh là có chủ đích:
@@ -29,6 +29,11 @@ export function classifyExit(p: {
     if (p.elapsedMs >= p.wallMs) return { status: 'timeout', limitsHit: ['time'] };
     return { status: 'runtime_crash', limitsHit: p.oomKilled === null ? ['memory'] : [] };
   }
+  // Java (spec C): 86 là tràn ngăn xếp của bộ chạy; 87 là lỗi của bộ chạy hoặc gói test (lỗi hệ thống); 88 là lỗi
+  // hình dạng của bài (SHAPE_EXIT_CODE trong contract.ts). CỐ Ý không có nhánh riêng cho 88: nó rơi xuống runtime_crash
+  // bên dưới để giữ nguyên phân loại của hợp đồng. Thêm nhánh 88 ở đây là đổi kết cục của bài, phải duyệt lại.
+  if (p.language === 'java' && p.exitCode === RECURSION_EXIT_CODE) return { status: 'recursion_limit', limitsHit: [] };
+  if (p.language === 'java' && p.exitCode === HARNESS_EXIT_CODE) return { status: 'harness_error', limitsHit: [] };
   if (p.language === 'python' && p.exitCode === RECURSION_EXIT_CODE) {
     return { status: 'recursion_limit', limitsHit: [] };
   }

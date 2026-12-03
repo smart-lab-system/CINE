@@ -1,0 +1,16 @@
+{
+  "method": "isPalindrome",
+  "outputs": {
+    "vi_du_1": "true\n",
+    "vi_du_2": "false\n",
+    "mot_nut": "true\n",
+    "hai_nut_bang_nhau": "true\n",
+    "hai_nut_khac_nhau": "false\n",
+    "le_palindrome": "true\n",
+    "le_dau_cuoi_khac": "false\n",
+    "sai_o_nua_sau": "false\n",
+    "sai_gan_giua": "false\n",
+    "toan_bang_nhau": "true\n",
+    "lon_palindrome_1e5": "true\n"
+  }
+}

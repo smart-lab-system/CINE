@@ -1,0 +1,14 @@
+{
+  "method": "maxWater",
+  "cases": [
+    { "name": "vi_du_1", "group": "co_ban", "args": [[3, 0, 1, 0, 4, 0, 2]] },
+    { "name": "vi_du_2", "group": "co_ban", "args": [[3, 0, 2, 0, 4]] },
+    { "name": "tang_dan", "group": "co_ban", "args": [[1, 2, 3, 4]] },
+    { "name": "vi_du_4", "group": "co_ban", "args": [[2, 1, 5, 3, 1, 0, 4]] },
+    { "name": "toan_0", "group": "bien", "args": [[0, 0, 0]] },
+    { "name": "mot_phan_tu", "group": "bien", "args": [[5]] },
+    { "name": "hai_dau_cao", "group": "bien", "args": [[5, 0, 0, 0, 5]] },
+    { "name": "lon_1e5_cao", "group": "lon", "args": [{ "gen": "int_array", "n": 100000, "lo": 0, "hi": 1000, "seed": 21 }] },
+    { "name": "lon_1e5_thap", "group": "lon", "args": [{ "gen": "int_array", "n": 100000, "lo": 0, "hi": 10, "seed": 4 }] }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "method": "isCircle",
+  "outputs": {
+    "vi_du_1": "0\n",
+    "vi_du_2": "1\n",
+    "vi_du_3_for_geek": "1\n",
+    "mot_chuoi_vong": "1\n",
+    "mot_chuoi_khong_vong": "0\n",
+    "hai_chuoi_vong": "1\n",
+    "hai_vong_roi_nhau": "0\n",
+    "nhieu_canh_tu_khep": "1\n",
+    "lech_bac": "0\n",
+    "lon_vong_1e5": "1\n",
+    "lon_lech_bac_1e5": "0\n"
+  }
+}

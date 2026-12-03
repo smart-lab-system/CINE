@@ -8,6 +8,8 @@ import { StorageService } from '../storage/storage.service';
 import { GradingReferenceEntity } from './entities/grading-reference.entity';
 import { GradingResultEntity } from './entities/grading-result.entity';
 import { UpsertGradingReferenceDto } from './dto/upsert-grading-reference.dto';
+import type { AnswerSourceExtension } from './dto/answer-source.dto';
+import { pendingKeyPattern, sourceKeyPattern } from './answer-source-keys';
 import type { ModelAnswerOrigin } from './grading-model.types';
 import { GRADING_LOCKED_MESSAGE, isGradingLocked } from './grading-lock';
 import { ensureDefaultProblem, resolveProblemConfig } from './problem/resolve-problem-config';
@@ -184,7 +186,7 @@ export class GradingReferenceService {
    */
   async requestAnswerSourceUpload(
     session: ExamSessionEntity,
-    extension: 'cpp' | 'py',
+    extension: AnswerSourceExtension,
   ): Promise<{ storageKey: string; uploadUrl: string; expiresIn: number }> {
     await this.assertNotGradedYet(session);
     const storageKey = `grading-reference/${session.id}/pending-${randomUUID()}.${extension}`;
@@ -205,7 +207,7 @@ export class GradingReferenceService {
     await this.assertNotGradedYet(session);
 
     // Chỉ nhận khoá pending của CHÍNH phiên này: một khoá tuỳ ý sẽ cho phép trỏ bản ghi vào object bất kỳ trong bucket.
-    const pending = new RegExp(`^grading-reference/${session.id}/pending-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(cpp|py)$`).exec(storageKey);
+    const pending = pendingKeyPattern(session.id).exec(storageKey);
     if (!pending) {
       throw new BadRequestException('Khoá mã đáp án tạm không hợp lệ.');
     }
@@ -265,7 +267,7 @@ export class GradingReferenceService {
    * là lời khai sai. Và object phải có thật trên kho. Kiểm TRƯỚC transaction, cùng chỗ với kiểm khoá đáp án.
    */
   private async assertAnswerSource(session: ExamSessionEntity, source: AnswerSource): Promise<void> {
-    const match = new RegExp(`^grading-reference/${session.id}/source-([0-9a-f]{64})\\.(cpp|py)$`).exec(source.key);
+    const match = sourceKeyPattern(session.id).exec(source.key);
     if (!match || match[1] !== source.sha256) {
       throw new BadRequestException('Khoá mã nguồn đáp án không hợp lệ.');
     }
@@ -332,7 +334,7 @@ export class GradingReferenceService {
 
   /**
    * Object dùng để so JPlag vs đáp án mẫu: ưu tiên `model_answer_source_key`
-   * (file .cpp/.py), thiếu thì fallback gói `model_answer_storage_key` (.zip /
+   * (file .cpp/.py/.java), thiếu thì fallback gói `model_answer_storage_key` (.zip /
    * file mã). PDF thuần không dùng được cho JPlag.
    */
   async getAnswerCompareObject(

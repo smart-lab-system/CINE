@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { execJob, ExecResult, SANDBOX_CONTRACT_VERSION } from '../../sandbox/contract';
+import { execJob, ExecResult, JAVA_LIMITS, JAVA_MAX_CASES_PER_JOB, SANDBOX_CONTRACT_VERSION } from '../../sandbox/contract';
 import { ExecRequest } from '../../sandbox/sandbox.client';
 import { wrapSubmission } from '../harness/submission-envelope';
 import { TOOL_OUTPUT_MAX_BYTES, truncateOutput } from './truncate';
@@ -31,6 +31,10 @@ interface Dispatched {
 const MAX_RUN_INPUT_BYTES = 1024 * 1024;
 /** `execJob.cases.max(200)` trong `sandbox/contract.ts`. */
 const MAX_CASES_PER_JOB = 200;
+/** Trần ca một job theo ngôn ngữ: Java theo đo (Task 12, trần đề xuất 40 chờ duyệt gói), còn lại theo hợp đồng. */
+const maxCasesFor = (language: string): number => (language === 'java' ? JAVA_MAX_CASES_PER_JOB : MAX_CASES_PER_JOB);
+/** Giới hạn đã chốt của job: chỉ Java khai (không để worker rơi về 2 000 ms / 64 pids); cpp và python giữ mặc định. */
+const limitsFor = (language: string) => (language === 'java' ? { limits: JAVA_LIMITS } : {});
 /** Ngân sách mặc định của job exec trong hợp đồng — không xin nhiều hơn chỉ vì còn giờ. */
 const MAX_EXEC_BUDGET_MS = 120_000;
 /** Còn ít hơn thế thì một job sandbox chỉ có thể bị cắt giữa chừng. */
@@ -93,6 +97,7 @@ export function programOf(ctx: InvestigationContext): ExecRequest['program'] {
     files: ctx.submission.files.map((f) => ({ path: f.path, ref: inline(f.content) })),
     driver: ctx.driver === null ? null : inline(ctx.driver),
     entry: ctx.entry,
+    harness: ctx.harness ?? null,
   };
 }
 
@@ -122,27 +127,29 @@ export function programProblem(ctx: InvestigationContext): { class: 'system' | '
   const system = (reason: string) => ({ class: 'system' as const, reason: `bài nộp không gửi được sang sandbox: ${reason}` });
   // Lỗi của GÓI TEST, không phải của bài — lời lẽ phải nói đúng thế (lớp vẫn là system).
   const bundle = (reason: string) => ({ class: 'system' as const, reason: `gói test không gửi được sang sandbox: ${reason}` });
-  // `run_tests` chạy theo nhóm, tối đa 200 ca một job: một nhóm lớn hơn thế không bao giờ chạy
+  // `run_tests` chạy theo nhóm, tối đa `maxCasesFor` ca một job: một nhóm lớn hơn thế không bao giờ chạy
   // đủ, và sàn T-FLOOR-3 sẽ chỉ ra điều đó SAU KHI đã tiêu hết ngân sách model.
+  const cap = maxCasesFor(ctx.language);
   const sizes = new Map<string, number>();
   for (const c of ctx.testBundle.cases) sizes.set(c.group, (sizes.get(c.group) ?? 0) + 1);
   for (const [group, n] of sizes) {
-    if (n > MAX_CASES_PER_JOB) {
+    if (n > cap) {
       return {
         class: 'system' as const,
-        reason: `gói test không chạy đủ được: nhóm ${quoted(group)} có ${n} ca, vượt trần ${MAX_CASES_PER_JOB} ca một lần chạy`,
+        reason: `gói test không chạy đủ được: nhóm ${quoted(group)} có ${n} ca, vượt trần ${cap} ca một lần chạy`,
       };
     }
   }
   const program = programOf(ctx);
   const all = ctx.testBundle.cases.map((c) => ({ name: c.name, group: c.group, stdin: inline(c.input), expected: inline(c.expected) }));
-  // Gói rỗng vẫn phải kiểm được chương trình — một ca `run` là đủ. `run_tests` chia job theo 200 ca.
+  // Gói rỗng vẫn phải kiểm được chương trình — một ca `run` là đủ. `run_tests` chia job theo `cap` ca.
   const chunks: { name: string; group: string | null; stdin: ReturnType<typeof inline>; expected: ReturnType<typeof inline> | null }[][] =
     all.length === 0 ? [[{ name: 'run', group: null, stdin: inline(''), expected: null }]] : [];
-  for (let i = 0; i < all.length; i += MAX_CASES_PER_JOB) chunks.push(all.slice(i, i + MAX_CASES_PER_JOB));
+  for (let i = 0; i < all.length; i += cap) chunks.push(all.slice(i, i + cap));
   for (const cases of chunks) {
     const parsed = execJob.safeParse({
       contract: SANDBOX_CONTRACT_VERSION, kind: 'exec', jobId: randomUUID(), language: ctx.language, program, cases,
+      ...limitsFor(ctx.language),
     });
     if (parsed.success) continue;
     const issue = parsed.error.issues[0];
@@ -262,6 +269,7 @@ export class ToolRunner {
       language: this.ctx.language,
       program: programOf(this.ctx),
       cases: [{ name: 'run', group: null, stdin: inline(input), expected: null }],
+      ...limitsFor(this.ctx.language),
       ...(budgetMs === undefined ? {} : { budgetMs }),
     });
     if (r.unavailable !== null) return unavailable(r.unavailable);
@@ -299,10 +307,11 @@ export class ToolRunner {
       const groups = [...new Set(all.map((c) => c.group))].join(', ');
       return fail(`không có nhóm ${JSON.stringify(group)} — các nhóm có: ${groups}`);
     }
-    // Hợp đồng sandbox nhận tối đa 200 ca một job; vượt thì SandboxClient ném lúc dựng job,
+    // Hợp đồng sandbox nhận tối đa 200 ca một job (Java: trần riêng); vượt thì SandboxClient ném lúc dựng job,
     // và lỗi của gói test sẽ bị ghi nhầm thành "sandbox không phản hồi".
-    if (cases.length > MAX_CASES_PER_JOB) {
-      return fail(`${cases.length} ca vượt trần ${MAX_CASES_PER_JOB} ca một lần chạy — chạy theo từng nhóm`);
+    const cap = maxCasesFor(this.ctx.language);
+    if (cases.length > cap) {
+      return fail(`${cases.length} ca vượt trần ${cap} ca một lần chạy — chạy theo từng nhóm`);
     }
     const budgetMs = this.sandboxBudget();
     if (budgetMs === 'late') return fail(LATE);
@@ -310,6 +319,7 @@ export class ToolRunner {
       language: this.ctx.language,
       program: programOf(this.ctx),
       cases: cases.map((c) => ({ name: c.name, group: c.group, stdin: inline(c.input), expected: inline(c.expected) })),
+      ...limitsFor(this.ctx.language),
       ...(budgetMs === undefined ? {} : { budgetMs }),
     });
     if (r.unavailable !== null) return unavailable(r.unavailable);

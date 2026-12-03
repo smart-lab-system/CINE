@@ -1,0 +1,14 @@
+{
+  "method": "longestCommonSubstr",
+  "outputs": {
+    "vi_du_1": "4\n",
+    "vi_du_2": "1\n",
+    "vi_du_3_hoa_thuong": "0\n",
+    "mot_ky_tu_bang": "1\n",
+    "mot_ky_tu_khac": "0\n",
+    "dau_cuoi": "3\n",
+    "bao_nhau": "2\n",
+    "lap_nhieu": "7\n",
+    "lon_1000": "300\n"
+  }
+}

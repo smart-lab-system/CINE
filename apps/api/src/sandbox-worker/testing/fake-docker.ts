@@ -110,7 +110,7 @@ export function testDeps(docker: DockerCli, workRoot: string): WorkerDeps {
     runner: {
       docker,
       runtime: 'runc',
-      images: { cpp: 'cpp-img', python: 'py-img' },
+      images: { cpp: 'cpp-img', python: 'py-img', java: 'java-img' },
       fetchPolicy: { allowedHosts: [], allowHttp: false, maxBytes: 1_000_000 },
     },
     host: TEST_HOST,

@@ -31,6 +31,8 @@ export interface RulerProposal {
   modelAnswer: string | null;
   examples: ExampleProposal[];
   cases: CaseProposal[];
+  /** Java: tên phương thức đáp án mà bộ chạy gọi (`harness.method`). null với cpp và python. */
+  harnessMethod: string | null;
 }
 
 export interface KeptCase {
@@ -103,11 +105,30 @@ function uniqueKey(name: string, index: number, taken: Set<string>): string {
 }
 
 /**
- * Lọc TRƯỚC khi chạy (spec §4.4 bước 5). Một ca bị bỏ nếu: không trích được đề; đáp án không duy nhất (gói chưa có bộ so
- * sánh cho nó); input quá 4 MiB; hay vượt trần số ca. Thứ tự đề xuất của LLM được giữ.
- * `limit` là số ca tối đa còn được phép (đã trừ chỗ của các ví dụ trong đề, vì chúng chạy chung job).
+ * Java (spec 5.6): input của ca là MẢNG JSON các đối số của phương thức. Không phải mảng thì bộ chạy không nạp được đối số,
+ * nên ca bị bỏ ngay, trước khi tốn một lượt chạy. Trả lý do, hoặc null nếu hợp lệ. Lý do KHÔNG chứa nội dung input.
  */
-export function prefilterCases(proposed: CaseProposal[], statement: string, limit: number): { kept: KeptCase[]; dropped: DroppedCase[] } {
+export function javaArgsProblem(input: string): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input);
+  } catch {
+    return 'đối số Java không phải JSON hợp lệ (cần một mảng JSON các đối số)';
+  }
+  return Array.isArray(parsed) ? null : 'đối số Java phải là mảng JSON (ví dụ [5, [1, 2]])';
+}
+
+/**
+ * Lọc TRƯỚC khi chạy (spec §4.4 bước 5). Một ca bị bỏ nếu: không trích được đề; đáp án không duy nhất (gói chưa có bộ so
+ * sánh cho nó); input quá 4 MiB; input sai khuôn của ngôn ngữ (`inputProblem`, chỉ Java); hay vượt trần số ca. Thứ tự đề xuất
+ * của LLM được giữ. `limit` là số ca tối đa còn được phép (đã trừ chỗ của các ví dụ trong đề, vì chúng chạy chung job).
+ */
+export function prefilterCases(
+  proposed: CaseProposal[],
+  statement: string,
+  limit: number,
+  inputProblem: (input: string) => string | null = () => null,
+): { kept: KeptCase[]; dropped: DroppedCase[] } {
   const taken = new Set<string>();
   const kept: KeptCase[] = [];
   const dropped: DroppedCase[] = [];
@@ -119,6 +140,8 @@ export function prefilterCases(proposed: CaseProposal[], statement: string, limi
     if (!quoteAppearsInStatement(c.quote, statement)) return drop('không trích được câu nào trong đề');
     // Postgres `text` từ chối \u0000: một ca như vậy làm lệnh ghi gói hỏng (500) SAU khi đã tốn tiền model.
     if (c.input.includes('\u0000')) return drop('input chứa ký tự NUL (cơ sở dữ liệu không lưu được)');
+    const shape = inputProblem(c.input);
+    if (shape !== null) return drop(shape);
     if (!c.answerIsUnique) return drop('đáp án không duy nhất và gói chưa có bộ so sánh phù hợp');
     if (c.input.length > INLINE_MAX_CHARS) return drop('input vượt 4 MiB');
     if (kept.length >= limit) return drop(`vượt trần ${limit} ca của một job`);

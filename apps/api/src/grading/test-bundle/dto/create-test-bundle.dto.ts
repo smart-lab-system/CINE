@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsOptional, IsString, IsUUID, Length, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsObject, IsOptional, IsString, IsUUID, Length, Matches, MaxLength, ValidateNested } from 'class-validator';
 
 /** Khuôn `case_key` khớp CHECK của DB (`^[A-Za-z0-9_-]{1,64}$`). */
 export const CASE_KEY_REGEX = /^[A-Za-z0-9_-]{1,64}$/;
@@ -46,4 +46,9 @@ export class CreateTestBundleDto {
   @IsOptional()
   @IsUUID()
   problemId?: string;
+
+  /** Java (spec C): mô tả bộ chạy gọi hàm. Kiểm đầy đủ ở service bằng `javaHarness` của hợp đồng sandbox. */
+  @IsOptional()
+  @IsObject()
+  harness?: Record<string, unknown>;
 }

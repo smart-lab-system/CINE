@@ -1,0 +1,14 @@
+{
+  "method": "lastIndex",
+  "cases": [
+    { "name": "vi_du_1", "group": "co_ban", "args": ["00001"] },
+    { "name": "vi_du_2", "group": "co_ban", "args": ["0"] },
+    { "name": "mot_1", "group": "bien", "args": ["1"] },
+    { "name": "dau_va_cuoi", "group": "bien", "args": ["10001"] },
+    { "name": "nhieu_mot_giua", "group": "bien", "args": ["0110100"] },
+    { "name": "cuoi_la_0", "group": "bien", "args": ["1000"] },
+    { "name": "toan_0", "group": "bien", "args": ["0000"] },
+    { "name": "toan_1", "group": "bien", "args": ["1111"] },
+    { "name": "mot_o_giua_dai", "group": "lon", "args": ["00000000000000000000000000000000000000001000000000000000000000000000000000000000"] }
+  ]
+}

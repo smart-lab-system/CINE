@@ -124,6 +124,7 @@ export function readWorkerConfig(env: NodeJS.ProcessEnv, opts: { nproc?: number 
     runtime: runtime as Runtime,
     images: {
       cpp: get('SANDBOX_IMAGE_CPP') ?? 'cine-sandbox-cpp:1',
+      java: get('SANDBOX_IMAGE_JAVA') ?? 'cine-sandbox-java:1',
       python: get('SANDBOX_IMAGE_PYTHON') ?? 'cine-sandbox-python:1',
     },
     timingCpusets,

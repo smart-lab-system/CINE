@@ -35,3 +35,15 @@ describe('isDockerFailure — Review Focus 2', () => {
   });
   it('mã thường → không phải', () => expect(isDockerFailure(1, 'docker: x')).toBe(false));
 });
+
+describe('classifyExit — Java (spec C)', () => {
+  const java = { ...base, language: 'java' as const };
+  it('Java 86 → recursion_limit (bộ chạy gọi hàm tràn ngăn xếp)', () =>
+    expect(classifyExit({ ...java, exitCode: 86 }).status).toBe('recursion_limit'));
+  it('Java 87 → harness_error, không gán trần nào (lỗi của bộ chạy hoặc gói test)', () =>
+    expect(classifyExit({ ...java, exitCode: 87 })).toEqual({ status: 'harness_error', limitsHit: [] }));
+  it('Java 88 → runtime_crash (lỗi hình dạng của bài)', () =>
+    expect(classifyExit({ ...java, exitCode: 88 }).status).toBe('runtime_crash'));
+  it('mã 87 của python vẫn là runtime_crash: chỉ Java dùng mã này', () =>
+    expect(classifyExit({ ...base, language: 'python', exitCode: 87 }).status).toBe('runtime_crash'));
+});

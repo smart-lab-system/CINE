@@ -1,0 +1,14 @@
+{
+  "method": "findMaxProduct",
+  "cases": [
+    { "name": "vi_du_1", "group": "co_ban", "args": [[1, 2, 3, 4], 2] },
+    { "name": "vi_du_2", "group": "co_ban", "args": [[1, 6, 7, 8], 3] },
+    { "name": "k_bang_1", "group": "bien", "args": [[5, 9, 2], 1] },
+    { "name": "n_bang_k", "group": "bien", "args": [[3, 4, 5], 3] },
+    { "name": "mot_phan_tu", "group": "bien", "args": [[7], 1] },
+    { "name": "toan_mot", "group": "bien", "args": [[1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 8] },
+    { "name": "day_hon_hop", "group": "bien", "args": [[2, 3, 1, 4, 5, 2, 9, 1, 2, 3], 8] },
+    { "name": "lon_n_1e5", "group": "lon", "args": [{ "gen": "int_array", "n": 100000, "lo": 1, "hi": 3, "seed": 11 }, 8] },
+    { "name": "lon_n_1e6", "group": "lon", "args": [{ "gen": "int_array", "n": 1000000, "lo": 1, "hi": 2, "seed": 5 }, 8] }
+  ]
+}

@@ -18,6 +18,7 @@ import { AnchorService } from './anchor.service';
 import { GRADING_ANCHORS_ENABLED } from './grading.types';
 import { usesAiGrading } from './ai-grading-courses';
 import { pipelineFor } from './pipeline';
+import type { JavaHarness } from '../sandbox/contract';
 import type { GradingPipeline } from './grading-model.types';
 import { isQsOnInvestigator, qsOnInvestigatorMessage, type BlockedCell } from './qs-investigator-guard';
 import { ensureDefaultProblem, resolveProblemConfig } from './problem/resolve-problem-config';
@@ -269,6 +270,23 @@ export class GradingRunService {
     const routeByDeliverable = new Map(routedProblems.map((p) => [p.required_deliverable_id, p]));
     const routeOf = (submission: { requiredDeliverableId: string }) => routeByDeliverable.get(submission.requiredDeliverableId) ?? null;
     const rubricOf = (submission: { requiredDeliverableId: string }): string => routeOf(submission)?.rubric_id ?? rubric.id;
+    // Bộ chạy gọi hàm Java của gói đã ghim cho từng bài (spec C, D4): gói của CÂU của bài; bài không có câu ghép dùng gói
+    // của câu mặc định. Không có gói thì null, và Java rơi về one_shot như trước.
+    const bundleIds = [...new Set([cfg.testBundleId, ...routedProblems.map((p) => p.test_bundle_id)])].filter(
+      (b): b is string => b !== null,
+    );
+    const harnessRows: { id: string; harness: JavaHarness | null }[] =
+      bundleIds.length === 0
+        ? []
+        : await this.results.manager.query(
+            `SELECT id, harness FROM examcollect.grading_test_bundle WHERE id = ANY($1::uuid[])`,
+            [bundleIds],
+          );
+    const harnessByBundle = new Map(harnessRows.map((r) => [r.id, r.harness ?? null]));
+    const harnessOf = (submission: { requiredDeliverableId: string }): JavaHarness | null => {
+      const bundle = routeOf(submission)?.test_bundle_id ?? cfg.testBundleId;
+      return bundle ? (harnessByBundle.get(bundle) ?? null) : null;
+    };
 
     // Loại và tên của mọi rubric sẽ dùng, để chốt chặn D10 (bên dưới) kiểm theo rubric của TỪNG bài.
     const rubricInfo = new Map<string, { kind: 'qa' | 'qs'; name: string }>([[rubric.id, { kind: rubric.kind, name: rubric.name }]]);
@@ -321,7 +339,7 @@ export class GradingRunService {
         if (info === undefined) continue;
         const rubricId = rubricOf(submission);
         const used = rubricInfo.get(rubricId);
-        if (used === undefined || !isQsOnInvestigator({ pipeline: pipelineFor(info), rubricKind: used.kind })) continue;
+        if (used === undefined || !isQsOnInvestigator({ pipeline: pipelineFor({ ...info, bundleHarness: harnessOf(submission) }), rubricKind: used.kind })) continue;
         const route = routeOf(submission);
         const key = `${route?.id ?? 'default'}|${rubricId}`;
         const cell = cells.get(key) ?? {
@@ -349,7 +367,7 @@ export class GradingRunService {
       todo.some((submission) => {
         const info = deliverables.get(submission.requiredDeliverableId);
         const bundle = routeOf(submission)?.test_bundle_id ?? cfg.testBundleId;
-        return info !== undefined && pipelineFor(info) === 'investigator' && !bundle;
+        return info !== undefined && pipelineFor({ ...info, bundleHarness: harnessOf(submission) }) === 'investigator' && !bundle;
       });
     if (needsBundle) {
       throw new BadRequestException(
@@ -401,12 +419,13 @@ export class GradingRunService {
             status: 'ai_grading',
             // AI: pipeline theo deliverable. Chấm tay: luôn one_shot (form tiêu chí).
             pipeline: aiMode
-              ? pipelineFor(
-                  deliverables.get(submission.requiredDeliverableId) ?? {
+              ? pipelineFor({
+                  ...(deliverables.get(submission.requiredDeliverableId) ?? {
                     deliverableType: 'document',
                     language: null,
-                  },
-                )
+                  }),
+                  bundleHarness: harnessOf(submission),
+                })
               : 'one_shot',
           }),
         ),

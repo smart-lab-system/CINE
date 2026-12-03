@@ -62,6 +62,10 @@ describe('G2b-R — chạy thử đáp án mẫu với gói test (e2e)', () => {
         examType: 'TK',
         startTime: window.startTime,
         endTime: window.endTime,
+        // Tiết và thời lượng là trường bắt buộc của DTO phiên; thiếu chúng thì mọi lượt tạo phiên ra 400.
+        startPeriod: window.startPeriod,
+        endPeriod: window.endPeriod,
+        durationMinutes: window.durationMinutes,
         requiredFilenames: [{ filename: `bai.${language === 'python' ? 'py' : language === 'java' ? 'java' : 'cpp'}`, deliverableType: 'code_project', language }],
       });
     expect(created.status).toBe(201);
@@ -73,11 +77,15 @@ describe('G2b-R — chạy thử đáp án mẫu với gói test (e2e)', () => {
     { caseKey: 'bi1', group: 'bien', input: '1\n7\n', expectedOutput: '7\n' },
   ];
 
-  async function makeBundle(sessionId: string, cases = CASES): Promise<string> {
+  async function makeBundle(
+    sessionId: string,
+    cases = CASES,
+    harness?: { kind: 'java_function'; method: string; listOutput: 'json' },
+  ): Promise<string> {
     const res = await request(app.getHttpServer())
       .post(`/exam-sessions/${sessionId}/test-bundles`)
       .set('Authorization', `Bearer ${teacherToken}`)
-      .send({ cases });
+      .send(harness === undefined ? { cases } : { cases, harness });
     expect(res.status).toBe(201);
     return res.body.id as string;
   }
@@ -417,13 +425,50 @@ describe('G2b-R — chạy thử đáp án mẫu với gói test (e2e)', () => {
     await expect(insertRunning()).rejects.toThrow(/uq_grading_test_run_one_running/);
   });
 
-  it('ngôn ngữ ngoài cpp và python → 400, không ghi dòng nào', async () => {
-    const sessionId = await makeSession('java');
+  it('ngôn ngữ ngoài cpp, python và java → 400, không ghi dòng nào', async () => {
+    const sessionId = await makeSession('javascript');
     const bundleId = await makeBundle(sessionId);
-    await giveSource(sessionId, 'class A {}', 'cpp');
+    await giveSource(sessionId, 'console.log(1)', 'cpp');
     deps.sandbox = passAll();
 
     expect((await run(sessionId, bundleId)).status).toBe(400);
     expect(await runRows(sessionId)).toHaveLength(0);
+  });
+
+  describe('Java — bộ chạy gọi hàm ghim trên gói', () => {
+    const JAVA_CODE = 'class Solution { public int[] reverseArr(int[] a) { return a; } }\n';
+    const JAVA_CASES = [{ caseKey: 'co_ban', group: 'co_ban', input: '[[5, 6]]', expectedOutput: '[6,5]\n' }];
+
+    it('harness của gói đi kèm job, file Java đặt theo tên lớp; kết quả ghi theo ca', async () => {
+      const sessionId = await makeSession('java');
+      const bundleId = await makeBundle(sessionId, JAVA_CASES, { kind: 'java_function', method: 'reverseArr', listOutput: 'json' });
+      await giveSource(sessionId, JAVA_CODE, 'java');
+      const sandbox = passAll();
+      deps.sandbox = sandbox;
+
+      const res = await run(sessionId, bundleId);
+
+      expect(res.status).toBe(201);
+      expect(sandbox.requests).toHaveLength(1);
+      expect(sandbox.requests[0].language).toBe('java');
+      expect(sandbox.requests[0].program.harness).toMatchObject({ method: 'reverseArr' });
+      expect(sandbox.requests[0].program.files[0].path).toBe('Solution.java');
+      expect(res.body.cases.map((c: { name: string; status: string }) => [c.name, c.status])).toEqual([['co_ban', 'pass']]);
+    });
+
+    it('gói Java không có harness → 409 nói phải sinh lại gói, không ghi dòng nào và không gửi job', async () => {
+      const sessionId = await makeSession('java');
+      const bundleId = await makeBundle(sessionId, JAVA_CASES);
+      await giveSource(sessionId, JAVA_CODE, 'java');
+      const sandbox = passAll();
+      deps.sandbox = sandbox;
+
+      const res = await run(sessionId, bundleId);
+
+      expect(res.status).toBe(409);
+      expect(res.body.message).toMatch(/harness/);
+      expect(sandbox.requests).toHaveLength(0);
+      expect(await runRows(sessionId)).toHaveLength(0);
+    });
   });
 });

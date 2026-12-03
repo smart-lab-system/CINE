@@ -1,0 +1,13 @@
+{
+  "method": "isSubsetSum",
+  "outputs": {
+    "vi_du_1": "true\n",
+    "vi_du_2": "false\n",
+    "vi_du_3": "true\n",
+    "target_0": "true\n",
+    "khong_co_tong": "false\n",
+    "mot_phan_tu": "true\n",
+    "phan_tu_cuoi": "true\n",
+    "lon_n200": "true\n"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "method": "longestSubarray",
+  "outputs": {
+    "vi_du_1": "6\n",
+    "vi_du_2": "5\n",
+    "vi_du_3_khong_co": "0\n",
+    "mot_phan_tu_bang_k": "1\n",
+    "mot_phan_tu_khac_k": "0\n",
+    "k_bang_0_tien_to": "4\n",
+    "am_lien_tiep": "2\n",
+    "toan_so_1": "2\n",
+    "lon_1e5": "67800\n"
+  }
+}

@@ -141,8 +141,8 @@ export const SPIKE_PROGRAMS: SpikeProgram[] = [
 
 export function specOf(p: Pick<SpikeProgram, 'language' | 'work'>, mode: 'in_process' | 'process'): ProgramSpec {
   return p.language === 'cpp'
-    ? { files: [{ path: 'main.cpp', ref: inline(p.work) }], driver: inline(CPP_DRIVER[mode]), entry: null }
-    : { files: [{ path: 'bai.py', ref: inline(p.work) }], driver: inline(PY_DRIVER[mode]), entry: null };
+    ? { files: [{ path: 'main.cpp', ref: inline(p.work) }], driver: inline(CPP_DRIVER[mode]), entry: null, harness: null }
+    : { files: [{ path: 'bai.py', ref: inline(p.work) }], driver: inline(PY_DRIVER[mode]), entry: null, harness: null };
 }
 
 /** Đáp án mẫu chạy xen kẽ trong mọi job đo của buổi thử: bản n log n cùng ngôn ngữ. */

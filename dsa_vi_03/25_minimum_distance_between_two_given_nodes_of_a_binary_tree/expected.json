@@ -1,0 +1,12 @@
+{
+  "method": "findDist",
+  "outputs": {
+    "vi_du_1": "2\n",
+    "vi_du_2": "3\n",
+    "vi_du_3_goc": "1\n",
+    "cha_con": "1\n",
+    "chuoi_lech": "3\n",
+    "hai_nhanh_sau": "4\n",
+    "lon_chuoi_1e5": "99999\n"
+  }
+}

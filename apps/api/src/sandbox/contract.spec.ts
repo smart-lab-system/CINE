@@ -1,9 +1,14 @@
 import {
+  caseStatus,
   execJob,
   execResult,
+  HARNESS_EXIT_CODE,
   measureJob,
-  unavailableExec,
+  programSpec,
+  sandboxLanguage,
   SANDBOX_CONTRACT_VERSION,
+  SHAPE_EXIT_CODE,
+  unavailableExec,
 } from './contract';
 
 const JOB_ID = '6f1c2a4e-9d7b-4c1a-8e3f-2b5d7a9c0e11';
@@ -45,8 +50,8 @@ describe('execJob', () => {
     expect(execJob.safeParse({ ...py, program: { ...py.program, entry: 'bai.py' } }).success).toBe(true);
   });
 
-  it('ngôn ngữ ngoài cpp | python bị từ chối', () => {
-    expect(execJob.safeParse({ ...base, language: 'java' }).success).toBe(false);
+  it('ngôn ngữ ngoài cpp | python | java bị từ chối', () => {
+    expect(execJob.safeParse({ ...base, language: 'ruby' }).success).toBe(false);
   });
 
   it('URL phải kèm sha256 và kích thước', () => {
@@ -103,5 +108,62 @@ describe('execResult', () => {
     expect(execResult.parse(r).unavailable).toBe('docker không chạy');
     expect(r.cases).toEqual([]);
     expect(r.aborted).toBeNull();
+  });
+});
+
+describe('Java — harness gọi hàm (spec C)', () => {
+  const javaProgram = {
+    files: [{ path: 'Solution.java', ref: inline('class Solution { static int f(int x) { return x; } }') }],
+    driver: null,
+    entry: null,
+    harness: { kind: 'java_function' as const, method: 'reverseList' },
+  };
+  const javaBase = {
+    contract: SANDBOX_CONTRACT_VERSION, kind: 'exec', jobId: JOB_ID, language: 'java',
+    program: javaProgram,
+    cases: [{ name: 'c1', group: 'co_ban', stdin: inline('[[1,2,3]]'), expected: inline('[3,2,1]') }],
+  };
+
+  it('sandboxLanguage nhận java', () => {
+    expect(sandboxLanguage.safeParse('java').success).toBe(true);
+  });
+
+  it('job java có harness hợp lệ được nhận, listOutput mặc định là json', () => {
+    const parsed = execJob.parse(javaBase);
+    expect(parsed.program.harness).toEqual({ kind: 'java_function', method: 'reverseList', listOutput: 'json' });
+  });
+
+  it('job java KHÔNG có harness bị từ chối, thông báo nêu harness', () => {
+    const noHarness = { ...javaBase, program: { ...javaProgram, harness: null } };
+    const res = execJob.safeParse(noHarness);
+    expect(res.success).toBe(false);
+    expect(JSON.stringify(res)).toMatch(/harness/);
+  });
+
+  it('cpp và python không có harness vẫn hợp lệ (job cũ, tương thích ngược)', () => {
+    const cppJob = { contract: SANDBOX_CONTRACT_VERSION, kind: 'exec', jobId: JOB_ID, language: 'cpp', program: { files: [{ path: 'main.cpp', ref: inline('int main(){}') }], driver: null, entry: null }, cases: [{ name: 'c1', group: null, stdin: inline(''), expected: null }] };
+    expect(execJob.safeParse(cppJob).success).toBe(true);
+  });
+
+  it('tên method phải là định danh Java: reverseList được nhận, Solution.x và 9a bị từ chối', () => {
+    const with_ = (method: string) => execJob.safeParse({ ...javaBase, program: { ...javaProgram, harness: { kind: 'java_function', method } } }).success;
+    expect(with_('reverseList')).toBe(true);
+    expect(with_('Solution.x')).toBe(false);
+    expect(with_('9a')).toBe(false);
+  });
+
+  it('programSpec thiếu trường harness (job cũ) → harness là null', () => {
+    expect(programSpec.parse({ files: [{ path: 'a.cpp', ref: inline('int main(){}') }], driver: null, entry: null }).harness).toBeNull();
+  });
+
+  it('measure java bị từ chối: bản đầu không đo độ phức tạp cho Java (D11)', () => {
+    const m = { contract: SANDBOX_CONTRACT_VERSION, kind: 'measure', jobId: JOB_ID, language: 'java', timingMode: 'in_process', submission: javaProgram, reference: null, points: [{ n: 10, stdin: inline('[]') }] };
+    expect(measureJob.safeParse(m).success).toBe(false);
+  });
+
+  it('caseStatus nhận harness_error; mã 87 và 88 là hằng của hợp đồng', () => {
+    expect(caseStatus.safeParse('harness_error').success).toBe(true);
+    expect(HARNESS_EXIT_CODE).toBe(87);
+    expect(SHAPE_EXIT_CODE).toBe(88);
   });
 });

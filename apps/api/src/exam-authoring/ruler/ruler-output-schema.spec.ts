@@ -48,7 +48,7 @@ describe('RULER_OUTPUT_SCHEMA (khuôn structured outputs)', () => {
   it('mọi object đều additionalProperties: false và liệt kê đủ mọi trường trong required', () => {
     const objects = objectNodes(RULER_OUTPUT_SCHEMA);
 
-    expect(objects).toHaveLength(3); // gốc, examples[], cases[]
+    expect(objects).toHaveLength(4); // gốc, harness, examples[], cases[]
     for (const o of objects) {
       expect(o.additionalProperties).toBe(false);
       expect(Object.keys(o.properties as Node).sort()).toEqual([...(o.required as string[])].sort());
@@ -60,8 +60,8 @@ describe('RULER_OUTPUT_SCHEMA (khuôn structured outputs)', () => {
   });
 
   it('instance sinh từ chính schema đi qua parseRulerResponse, cả hai chế độ', () => {
-    const statement = parseRulerResponse(JSON.stringify(sampleOf(RULER_OUTPUT_SCHEMA, false)), 'statement');
-    const answer = parseRulerResponse(JSON.stringify(sampleOf(RULER_OUTPUT_SCHEMA, true)), 'answer');
+    const statement = parseRulerResponse(JSON.stringify(sampleOf(RULER_OUTPUT_SCHEMA, false)), 'statement', 'cpp');
+    const answer = parseRulerResponse(JSON.stringify(sampleOf(RULER_OUTPUT_SCHEMA, true)), 'answer', 'cpp');
 
     expect(statement.modelAnswer).toBe('x');
     expect(statement.cases).toHaveLength(1);

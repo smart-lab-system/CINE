@@ -1,0 +1,13 @@
+{
+  "method": "isBST",
+  "outputs": {
+    "vi_du_1": "true\n",
+    "vi_du_2": "false\n",
+    "mot_nut": "true\n",
+    "cay_rong": "true\n",
+    "trung_khoa": "false\n",
+    "lech_trai": "true\n",
+    "vi_pham_tu_to_tien": "false\n",
+    "lon_chuoi_1e5": "true\n"
+  }
+}

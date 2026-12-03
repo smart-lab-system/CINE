@@ -23,19 +23,36 @@ import { TestRunStatus } from '../grading/entities/grading-test-run.entity';
 import { buildExecRequest, MAX_CASES_PER_JOB, RunnableCase } from '../grading/test-bundle/run-source';
 import { BundleCaseInput, TestBundleService } from '../grading/test-bundle/test-bundle.service';
 import { busyMessage, FinishRun, TestRunStore } from '../grading/test-bundle/test-run.store';
-import { ExecResult, SandboxLanguage, sandboxLanguage } from '../sandbox/contract';
+import { ExecResult, JAVA_MAX_CASES_PER_JOB, JavaHarness, SandboxLanguage, sandboxLanguage } from '../sandbox/contract';
 import { StorageService } from '../storage/storage.service';
 import { AiUsageEntity } from './entities/ai-usage.entity';
 import { GenerateQuotaService } from './generate-quota.service';
 import { AuthoringUsage } from './ai-provider/exam-authoring-provider';
-import { checkExamples, coverageWarnings, describeDropped, DroppedRef, exampleIsInStatement, interpretRuns, KeptCase, prefilterCases, RulerProposal } from './ruler/ruler-core';
+import { checkExamples, coverageWarnings, describeDropped, DroppedRef, exampleIsInStatement, interpretRuns, javaArgsProblem, KeptCase, prefilterCases, RulerProposal } from './ruler/ruler-core';
 import { RULER_PROMPT_VERSION, RulerMode } from './ruler/ruler-prompt';
 import { RULER_PROVIDER, RulerProvider, RulerProviderFailure } from './ruler/ruler-provider';
 
 /** Job nhỏ để biết worker còn sống TRƯỚC khi tốn một lời gọi model. */
 const PREFLIGHT_BUDGET_MS = 10_000;
 const PREFLIGHT_CASE = 'preflight';
-const PREFLIGHT_CODE: Record<SandboxLanguage, string> = { cpp: 'int main() { return 0; }\n', python: 'pass\n' };
+// Java: preflight gọi `probe()` (không đối số) qua bộ chạy gọi hàm, nên ca có đối số `[]`.
+const PREFLIGHT_CODE: Record<SandboxLanguage, string> = {
+  cpp: 'int main() { return 0; }\n',
+  python: 'pass\n',
+  java: 'class Solution { public int probe() { return 0; } }\n',
+};
+const PREFLIGHT_INPUT: Record<SandboxLanguage, string> = { cpp: '', python: '', java: '[]' };
+/** Đuôi file mã đáp án theo ngôn ngữ (khoá kho: `source-<băm>.<đuôi>`). Khớp `ANSWER_SOURCE_EXTENSIONS`. */
+const SOURCE_EXTENSION: Record<SandboxLanguage, string> = { cpp: 'cpp', python: 'py', java: 'java' };
+/** Cảnh báo luôn có với bài Java: ví dụ trong đề là dạng nhập/xuất nên thước không được kiểm bằng ví dụ. */
+const JAVA_UNVERIFIED_WARNING =
+  'Bài Java: không kiểm được bằng ví dụ trong đề (ví dụ trong đề là dạng nhập/xuất). Hãy xem các ca và kết quả trước khi duyệt gói.';
+
+/** Bộ chạy gọi hàm chỉ có với Java. `null` cho cpp, python, và cho Java chưa có tên phương thức (đã chặn trước khi gọi). */
+function harnessOf(language: SandboxLanguage, method: string | null): JavaHarness | null {
+  if (language !== 'java' || method === null) return null;
+  return { kind: 'java_function', method, listOutput: 'json' };
+}
 /**
  * Tên ca của ví dụ trong job. Có dấu chấm, mà khoá ca của gói không bao giờ có (`uniqueKey` chỉ giữ `[a-z0-9_-]`), nên
  * ví dụ không thể đụng tên một ca của model.
@@ -124,7 +141,7 @@ export class RulerGenerateService {
     const cfg = await resolveProblemConfig(this.ds.manager, session.id);
     const language = sandboxLanguage.safeParse(cfg?.language);
     if (!language.success) {
-      throw new BadRequestException('Sinh gói test chỉ hỗ trợ bài C++ hoặc Python; câu này chưa khai ngôn ngữ cpp hay python.');
+      throw new BadRequestException('Sinh gói test chỉ hỗ trợ bài C++, Python hoặc Java; câu này chưa khai ngôn ngữ nào trong ba thứ đó.');
     }
 
     const live = await this.store.liveRunKind(session.id);
@@ -142,10 +159,14 @@ export class RulerGenerateService {
     }
 
     const loaded = await this.references.loadForGrading(session.id);
-    if (!loaded.questionPdf) {
+    if (loaded.questionText === undefined && loaded.questionPdf === undefined) {
       throw new ConflictException('Phiên chưa có đề bài (hoặc không đọc được file đề) — hãy chọn đề bài trước khi sinh gói test.');
     }
-    const statement = (await extractText(loaded.questionPdf, loaded.questionFilename ?? '')).trim();
+    // loadForGrading đã trích chữ của DOCX/TXT vào questionText. PDF chỉ có bytes, và extractText trả rỗng cho PDF,
+    // nên rơi xuống nhánh 422 bên dưới — đúng như thông báo ghi.
+    const statement = (
+      loaded.questionText ?? (loaded.questionPdf ? await extractText(loaded.questionPdf, loaded.questionFilename ?? '') : '')
+    ).trim();
     if (!statement) {
       const name = loaded.questionFilename ? ` (${loaded.questionFilename})` : '';
       throw new UnprocessableEntityException(`Đề bài chưa đọc được thành chữ${name} — cần đề dạng DOCX hoặc TXT.`);
@@ -177,7 +198,13 @@ export class RulerGenerateService {
     let result: ExecResult;
     try {
       result = await sandbox.exec(
-        buildExecRequest(language, PREFLIGHT_CODE[language], [{ name: PREFLIGHT_CASE, group: null, input: '', expected: null }], PREFLIGHT_BUDGET_MS),
+        buildExecRequest(
+          language,
+          PREFLIGHT_CODE[language],
+          [{ name: PREFLIGHT_CASE, group: null, input: PREFLIGHT_INPUT[language], expected: null }],
+          PREFLIGHT_BUDGET_MS,
+          harnessOf(language, 'probe'),
+        ),
       );
     } catch (error) {
       this.logger.warn(`preflight sandbox ném lỗi: ${String(error)}`);
@@ -238,11 +265,25 @@ export class RulerGenerateService {
       return stop('fail', new UnprocessableEntityException('Mã đáp án model viết quá lớn — thử lại hoặc tự tạo gói test.'));
     }
 
-    // 3. Lọc TRƯỚC khi chạy. Ví dụ chạy chung job với ca nên chiếm chỗ trong trần 200.
-    const runnableExamples = proposal.examples
+    // Java: đáp án là một phương thức được bộ chạy gọi theo tên, nên phải có tên đó.
+    if (plan.language === 'java' && proposal.harnessMethod === null) {
+      return stop('fail', new UnprocessableEntityException('Model không khai tên phương thức đáp án cho bài Java — thử lại.'));
+    }
+
+    // 3. Lọc TRƯỚC khi chạy. Java: ví dụ trong đề là dạng nhập/xuất (stdin), không gọi được qua bộ chạy đối số, nên không
+    // kiểm ví dụ và trần ca là trần Java đã đo (spec D9). Ví dụ chạy chung job với ca nên chiếm chỗ trong trần.
+    const java = plan.language === 'java';
+    const examples = java ? [] : proposal.examples;
+    const runnableExamples = examples
       .map((example, index) => ({ example, index }))
       .filter(({ example }) => exampleIsInStatement(example, plan.statement));
-    const { kept, dropped } = prefilterCases(proposal.cases, plan.statement, MAX_CASES_PER_JOB - runnableExamples.length);
+    const caseCap = java ? JAVA_MAX_CASES_PER_JOB : MAX_CASES_PER_JOB;
+    const { kept, dropped } = prefilterCases(
+      proposal.cases,
+      plan.statement,
+      caseCap - runnableExamples.length,
+      java ? javaArgsProblem : undefined,
+    );
     if (kept.length === 0) {
       return stop('dropped_all', new ConflictException(this.droppedAllMessage(proposal.cases.length, dropped.map((d) => ({ name: d.name, reason: d.reason })))));
     }
@@ -252,7 +293,8 @@ export class RulerGenerateService {
       ...kept.map((k) => ({ name: k.key, group: k.group, input: k.input, expected: null })),
       ...runnableExamples.map(({ example, index }) => ({ name: `${EXAMPLE_PREFIX}${index}`, group: null, input: example.input, expected: null })),
     ];
-    const request = buildExecRequest(plan.language, code, jobCases);
+    const harness = harnessOf(plan.language, proposal.harnessMethod);
+    const request = buildExecRequest(plan.language, code, jobCases, undefined, harness);
     const first = await this.execOrStop(sandbox, request, stop);
     const second = await this.execOrStop(sandbox, request, stop);
     const runCases = first.cases.map((c) => ({ name: c.name, status: c.status, ms: c.ms, diff: null }));
@@ -261,14 +303,14 @@ export class RulerGenerateService {
     const { stable, dropped: unstable } = interpretRuns(first, second, jobCases.map((c) => c.name));
 
     // 5. Ví dụ trong đề: đáp án chạy thật phải tái tạo đúng chúng. Lệch → không ghi gì; hệ thống không kết luận đáp án sai.
-    const examples = checkExamples(proposal.examples, plan.statement, (index) => stable.get(`${EXAMPLE_PREFIX}${index}`) ?? null);
-    if (examples.mismatches.length > 0) {
+    const checked = checkExamples(examples, plan.statement, (index) => stable.get(`${EXAMPLE_PREFIX}${index}`) ?? null);
+    if (checked.mismatches.length > 0) {
       return stop(
         'fail',
         new UnprocessableEntityException({
           message:
             'Đáp án chạy thật không tái tạo đúng ví dụ trong đề. Hệ thống không kết luận đáp án sai (ví dụ trong đề có thể sai chính tả) — hãy xem và quyết định.',
-          mismatches: examples.mismatches.slice(0, MAX_MISMATCHES_SHOWN).map((m) => ({
+          mismatches: checked.mismatches.slice(0, MAX_MISMATCHES_SHOWN).map((m) => ({
             input: clip(m.input),
             expected: clip(m.expected),
             actual: clip(m.actual),
@@ -300,9 +342,10 @@ export class RulerGenerateService {
       stableKept,
       [...dropped.map((d) => ({ name: d.name, reason: d.reason })), ...unstableKept.map((k) => ({ name: k.key, reason: unstableReason.get(k.key) ?? 'không chạy ổn định' }))],
     );
+    if (java) warnings.unshift(JAVA_UNVERIFIED_WARNING);
 
     // 7. Ghi. Mã của model lên kho TRƯỚC transaction (như đường gắn đề): lỗi DB để lại object mồ côi, chấp nhận.
-    const trust: 'verified' | 'unverified' = examples.checked > 0 ? 'verified' : 'unverified';
+    const trust: 'verified' | 'unverified' = checked.checked > 0 ? 'verified' : 'unverified';
     const source: AnswerSource = plan.teacher
       ? { key: plan.teacher.key, sha256: plan.teacher.sha256 }
       : await this.putGeneratedSource(session.id, plan.language, code);
@@ -312,6 +355,7 @@ export class RulerGenerateService {
         teacherId,
         origin: mode === 'statement' ? 'generated' : 'from_model_answer',
         cases: bundleCases,
+        harness,
       });
       // Đáp án của giảng viên KHÔNG đổi (nguồn gốc, mã, độ tin cậy): chỉ đường đề mới ghi `grading_reference`.
       if (mode === 'statement') await this.references.writeGeneratedSource(m, session, teacherId, source, trust);
@@ -325,7 +369,7 @@ export class RulerGenerateService {
 
     return {
       testBundle: { id: bundle.id, version: bundle.version, caseCount: stableKept.length, droppedCount: bundleCases.length - stableKept.length },
-      ...(mode === 'statement' ? { ruler: { trust, examplesChecked: examples.checked } } : {}),
+      ...(mode === 'statement' ? { ruler: { trust, examplesChecked: checked.checked } } : {}),
       run: { runId, status: 'pass' },
       warnings,
     };
@@ -375,7 +419,7 @@ export class RulerGenerateService {
 
   private async putGeneratedSource(sessionId: string, language: SandboxLanguage, code: string): Promise<AnswerSource> {
     const sha256 = createHash('sha256').update(code, 'utf8').digest('hex');
-    const key = `grading-reference/${sessionId}/source-${sha256}.${language === 'python' ? 'py' : 'cpp'}`;
+    const key = `grading-reference/${sessionId}/source-${sha256}.${SOURCE_EXTENSION[language]}`;
     await this.storage.putObject(key, Buffer.from(code, 'utf8'), 'text/plain; charset=utf-8');
     return { key, sha256 };
   }
