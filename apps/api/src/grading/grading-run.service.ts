@@ -18,6 +18,8 @@ import { AnchorService } from './anchor.service';
 import { GRADING_ANCHORS_ENABLED } from './grading.types';
 import { usesAiGrading } from './ai-grading-courses';
 import { pipelineFor } from './pipeline';
+import type { GradingPipeline } from './grading-model.types';
+import { isQsOnInvestigator, qsOnInvestigatorMessage, type BlockedCell } from './qs-investigator-guard';
 import { ensureDefaultProblem, resolveProblemConfig } from './problem/resolve-problem-config';
 
 export interface StartGradingResult {
@@ -255,11 +257,12 @@ export class GradingRunService {
     // một câu cũ) rơi về câu mặc định như trước.
     const routedProblems: {
       id: string;
+      ordinal: number;
       rubric_id: string | null;
       test_bundle_id: string | null;
       required_deliverable_id: string;
     }[] = await this.results.manager.query(
-      `SELECT id, rubric_id, test_bundle_id, required_deliverable_id FROM examcollect.exam_problem
+      `SELECT id, ordinal, rubric_id, test_bundle_id, required_deliverable_id FROM examcollect.exam_problem
         WHERE exam_session_id = $1 AND required_deliverable_id IS NOT NULL`,
       [session.id],
     );
@@ -267,6 +270,8 @@ export class GradingRunService {
     const routeOf = (submission: { requiredDeliverableId: string }) => routeByDeliverable.get(submission.requiredDeliverableId) ?? null;
     const rubricOf = (submission: { requiredDeliverableId: string }): string => routeOf(submission)?.rubric_id ?? rubric.id;
 
+    // Loại và tên của mọi rubric sẽ dùng, để chốt chặn D10 (bên dưới) kiểm theo rubric của TỪNG bài.
+    const rubricInfo = new Map<string, { kind: 'qa' | 'qs'; name: string }>([[rubric.id, { kind: rubric.kind, name: rubric.name }]]);
     // Rubric của từng câu được kiểm như rubric chính: có tiêu chí, và đóng băng anchor (nếu bật) trước khi xếp hàng.
     for (const rubricId of new Set(todo.map((submission) => rubricOf(submission)))) {
       if (rubricId === rubric.id) continue;
@@ -274,6 +279,7 @@ export class GradingRunService {
       if (!other) {
         throw new BadRequestException('Rubric của một câu không còn tồn tại.');
       }
+      rubricInfo.set(rubricId, { kind: other.kind, name: other.name });
       const otherCriteria = await this.criteria.find({ where: { rubricId } });
       if (otherCriteria.length === 0) {
         throw new BadRequestException('Rubric của một câu không có tiêu chí nào.');
@@ -303,6 +309,33 @@ export class GradingRunService {
         ],
       ),
     );
+
+    // D10 — rubric theo câu hỏi chưa chấm được bằng đường điều tra: đường đó nạp mọi tiêu chí của mọi cách giải và
+    // ra điểm sai thang. Kiểm theo rubric đã giải ra của TỪNG bài (phiên nhiều câu có thể trộn loại), TRƯỚC kiểm gói
+    // test (không để giảng viên ghim gói test cho một lượt rồi mới bị từ chối) và TRƯỚC khi ghi dòng nào: một bài bị
+    // chặn thì cả lượt không bắt đầu. Môn chấm tay không chạy đường điều tra nên không bị chặn.
+    if (aiMode) {
+      const cells = new Map<string, BlockedCell>();
+      for (const submission of todo) {
+        const info = deliverables.get(submission.requiredDeliverableId);
+        if (info === undefined) continue;
+        const rubricId = rubricOf(submission);
+        const used = rubricInfo.get(rubricId);
+        if (used === undefined || !isQsOnInvestigator({ pipeline: pipelineFor(info), rubricKind: used.kind })) continue;
+        const route = routeOf(submission);
+        const key = `${route?.id ?? 'default'}|${rubricId}`;
+        const cell = cells.get(key) ?? {
+          problemLabel: route ? `Câu ${route.ordinal}` : 'Câu mặc định',
+          rubricName: used.name,
+          submissions: 0,
+        };
+        cell.submissions += 1;
+        cells.set(key, cell);
+      }
+      if (cells.size > 0) {
+        throw new BadRequestException(qsOnInvestigatorMessage([...cells.values()]));
+      }
+    }
 
     // §14.3 — một phiên có bài đường điều tra mà chưa ghim gói test là
     // chưa đủ điều kiện bắt đầu chấm: InvestigationContextService sẽ trả
@@ -491,13 +524,41 @@ export class GradingRunService {
     const stuck = await this.results
       .createQueryBuilder('g')
       .innerJoin('submission', 's', 's.id = g.submission_id')
-      .select(['g.id AS id', 'g.submission_id AS submission_id', 'g.rubric_id_version AS rubric_id'])
+      .innerJoin('rubric', 'r', 'r.id = g.rubric_id_version')
+      .select([
+        'g.id AS id',
+        'g.submission_id AS submission_id',
+        'g.rubric_id_version AS rubric_id',
+        'g.pipeline AS pipeline',
+        'r.kind AS rubric_kind',
+        'r.name AS rubric_name',
+      ])
       .where('s.exam_session_id = :sessionId', { sessionId: session.id })
       .andWhere('g.status = :status', { status: 'ai_grading' })
-      .getRawMany<{ id: string; submission_id: string; rubric_id: string }>();
+      .getRawMany<{
+        id: string;
+        submission_id: string;
+        rubric_id: string;
+        pipeline: GradingPipeline;
+        rubric_kind: 'qa' | 'qs';
+        rubric_name: string;
+      }>();
 
     if (stuck.length === 0) {
       return { stuck: 0, requeued: 0 };
+    }
+
+    // D10: dòng đã tồn tại từ trước chốt chặn (hoặc dữ liệu dựng tay) mà đi đường điều tra với rubric theo câu hỏi thì
+    // xếp lại sẽ chấm sai thang. Một dòng bị chặn thì KHÔNG xếp lại dòng nào: không xếp lại một nửa.
+    const blocked = new Map<string, BlockedCell>();
+    for (const row of stuck) {
+      if (!isQsOnInvestigator({ pipeline: row.pipeline, rubricKind: row.rubric_kind })) continue;
+      const cell = blocked.get(row.rubric_id) ?? { problemLabel: 'Bài treo', rubricName: row.rubric_name, submissions: 0 };
+      cell.submissions += 1;
+      blocked.set(row.rubric_id, cell);
+    }
+    if (blocked.size > 0) {
+      throw new BadRequestException(qsOnInvestigatorMessage([...blocked.values()]));
     }
 
     // Chỉ xếp lại những bài KHÔNG còn job sống. Một bài đang được worker

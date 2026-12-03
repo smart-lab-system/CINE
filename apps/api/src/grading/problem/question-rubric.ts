@@ -32,6 +32,14 @@ export function scaleDeduction(deduction: string, targetHundredths: number, temp
   return (Math.round((d100 * targetHundredths) / templateTotalHundredths) / 100).toFixed(2);
 }
 
+/**
+ * Rubric mẫu theo câu hỏi chưa nhân bản được: hàm dưới chép mọi bước của mọi cách giải thành tiêu chí phẳng và đặt
+ * `kind` mặc định `qa`, nên bản sao lọt qua chốt chặn D10 (rubric `qa` trên bài đi đường điều tra) và ra điểm sai thang.
+ * Từ chối ở chỗ ghi thay vì làm hỏng im lặng; xoá khi có nhân bản đúng cho rubric theo câu hỏi (spec B, mục 5.9).
+ */
+export const QS_TEMPLATE_REFUSAL =
+  'Rubric theo câu hỏi chưa tách được thành rubric riêng cho từng câu của phiên nhiều câu. Dùng rubric chung làm rubric mẫu của phiên.';
+
 export interface QuestionRubricInput {
   teacherId: string;
   templateRubricId: string;
@@ -50,9 +58,12 @@ export interface QuestionRubricInput {
  * dòng lỗi và giá. Giá của các phiên bản bảng giá cũ hơn không được sao chép.
  */
 export async function cloneRubricForQuestion(m: EntityManager, input: QuestionRubricInput): Promise<string> {
-  const [tpl] = await m.query(`SELECT name, teacher_id FROM examcollect.rubric WHERE id = $1`, [input.templateRubricId]);
+  const [tpl] = await m.query(`SELECT name, teacher_id, kind FROM examcollect.rubric WHERE id = $1`, [input.templateRubricId]);
   if (!tpl || (tpl.teacher_id as string) !== input.teacherId) {
     throw new BadRequestException('Rubric mẫu không thuộc giảng viên chủ phiên.');
+  }
+  if (tpl.kind === 'qs') {
+    throw new BadRequestException(QS_TEMPLATE_REFUSAL);
   }
   const criteria: { key: string; description: string; sort_order: number; h: number }[] = await m.query(
     `SELECT key, description, sort_order, ROUND(max_points * 100)::int AS h
