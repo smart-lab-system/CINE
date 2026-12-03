@@ -181,6 +181,47 @@ describe('floorQsVerdict() — sàn bằng chứng theo bước (spec B §5.4, R
     expect(out.approaches[0].steps[0]).toMatchObject({ stepKey: 'tron_s1', ...expected });
   });
 
+  it.each<[string, RawStep[], QsStepRecord, 'fabricated_tool_call' | 'no_valid_tool_call']>([
+    [
+      'đạt dẫn tc-1, rồi đạt dẫn tc-99 → fabricated_tool_call',
+      [claim('tron_s1', 'met', ['tc-1']), claim('tron_s1', 'met', ['tc-99'])],
+      { stepKey: 'tron_s1', verdict: 'met', claimedVerdict: 'met', toolCallIds: ['tc-1'], evidenceKind: 'executed', note: null },
+      'fabricated_tool_call',
+    ],
+    [
+      'chưa đạt, rồi đạt dẫn tc-99 → fabricated_tool_call',
+      [claim('tron_s1', 'not_met', []), claim('tron_s1', 'met', ['tc-99'])],
+      { stepKey: 'tron_s1', verdict: 'not_met', claimedVerdict: 'not_met', toolCallIds: [], evidenceKind: 'none', note: null },
+      'fabricated_tool_call',
+    ],
+    [
+      'đạt dẫn tc-1, rồi đạt không dẫn lời gọi ok nào → no_valid_tool_call',
+      [claim('tron_s1', 'met', ['tc-1']), claim('tron_s1', 'partially_met', ['tc-2'])],
+      { stepKey: 'tron_s1', verdict: 'met', claimedVerdict: 'met', toolCallIds: ['tc-1'], evidenceKind: 'executed', note: null },
+      'no_valid_tool_call',
+    ],
+  ])(
+    'bản trùng khẳng định đạt mà bằng chứng hỏng vẫn được GHI NHẬN trong rejectedSteps; bản ghi lần đầu không đổi (%s)',
+    (_name, steps, firstRecord, reason) => {
+      const out = floor([{ approachKey: 'tron', steps }]);
+      expect(out.approaches).toEqual([{ approachKey: 'tron', steps: [firstRecord] }]);
+      expect(out.rejectedSteps).toEqual([{ approachKey: 'tron', stepKey: 'tron_s1', reason }]);
+    },
+  );
+
+  it('bản trùng "not_met" dẫn mã bịa KHÔNG vào rejectedSteps — sàn chỉ từ chối khẳng định đạt (§5.4)', () => {
+    const out = floor([{ approachKey: 'tron', steps: [claim('tron_s1', 'met', ['tc-1']), claim('tron_s1', 'not_met', ['tc-99'])] }]);
+    expect(out.approaches[0].steps).toEqual([expect.objectContaining({ stepKey: 'tron_s1', verdict: 'met', toolCallIds: ['tc-1'] })]);
+    expect(out.rejectedSteps).toEqual([]);
+  });
+
+  it('bản trùng có bằng chứng hợp lệ không vào rejectedSteps; bản trùng của bước lạ không ghi unknown_step lần nữa', () => {
+    const out = floor([
+      { approachKey: 'tron', steps: [claim('tron_s1', 'not_met', []), claim('tron_s1', 'met', ['tc-1']), claim('zz', 'met', ['tc-99']), claim('zz', 'met', ['tc-99'])] },
+    ]);
+    expect(out.rejectedSteps).toEqual([{ approachKey: 'tron', stepKey: 'zz', reason: 'unknown_step' }]);
+  });
+
   it('bước trùng không tới được scoreQs (hôm nay scoreQs lấy bản SAU): điểm tính theo lần nêu đầu', () => {
     const out = floor([{ approachKey: 'chen', steps: [claim('chen_s1', 'not_met', []), claim('chen_s1', 'met', ['tc-1']), claim('chen_s2', 'met', ['tc-1'])] }]);
     const scored = scoreQsInvestigation({ approaches: QS_CTX.qs.approaches, records: out.approaches })!;

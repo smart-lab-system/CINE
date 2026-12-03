@@ -246,6 +246,19 @@ describe('QS_INVESTIGATOR_SYSTEM_PROMPT', () => {
     expect(P).toMatch(/ghi lý do vào "selectionReason"/);
   });
 
+  it('câu "cả lượt bị bỏ" chỉ nói chỗ giữ chỗ của approach_key, step_key, tc-N — khớp parseQsReply (lý do chép nguyên chỉ thành null)', () => {
+    const dropLines = P.split('\n').filter((l) => l.includes('cả lượt bị bỏ'));
+    expect(dropLines).toHaveLength(1);
+    expect(dropLines[0]).toMatch(/chép nguyên chỗ giữ chỗ của approach_key, step_key hay tc-N thì cả lượt bị bỏ/);
+    expect(dropLines[0]).not.toMatch(/lý do|selectionReason/);
+  });
+
+  it(`nói lý do chọn là tuỳ chọn và có trần ${QS_SELECTION_REASON_MAX} ký tự, như trần của note`, () => {
+    expect(P).toContain(`"selectionReason" là lý do chọn, tối đa ${QS_SELECTION_REASON_MAX} ký tự`);
+    expect(P).toMatch(/"selectionReason"[^\n]*null[^\n]*lượt vẫn dùng được/);
+    expect(P).toContain(`ghi chú tối đa ${QS_NOTE_MAX} ký tự`);
+  });
+
   it('nói phải chạy hết mọi ca của gói test trước khi kết luận', () => {
     expect(P).toMatch(/Phải chạy ĐỦ MỌI ca của bộ test trước khi kết luận/);
   });
