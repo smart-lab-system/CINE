@@ -216,6 +216,33 @@ describe('Test bundle — tạo, duyệt, ghim (e2e)', () => {
     ]);
   });
 
+  it('bỏ ca khỏi gói Java -> phiên bản mới giữ harness (không thì mất chạy thử và đổi đường chấm Java)', async () => {
+    const owner = await login('java1');
+    const session = await seedSession(ds, 'bundle-java1', { teacherId: owner.id, deliverableType: 'code_project', language: 'java' });
+    const harness = { kind: 'java_function', method: 'reverseArr', listOutput: 'json' };
+    const javaCases = [
+      { caseKey: 'ca1', group: 'co_ban', input: '[[5, 6]]', expectedOutput: '[6,5]\n' },
+      { caseKey: 'ca2', group: 'co_ban', input: '[[7]]', expectedOutput: '[7]\n' },
+    ];
+    const created = await request(app.getHttpServer())
+      .post(`/exam-sessions/${session.sessionId}/test-bundles`)
+      .set(as(owner.token))
+      .send({ cases: javaCases, harness });
+    expect(created.status).toBe(201);
+
+    const res = await request(app.getHttpServer())
+      .post(`/exam-sessions/${session.sessionId}/test-bundles/${created.body.id}/drop-case`)
+      .set(as(owner.token))
+      .send({ caseKey: 'ca2' });
+    expect(res.status).toBe(201);
+
+    const detail = await request(app.getHttpServer())
+      .get(`/exam-sessions/${session.sessionId}/test-bundles/${res.body.id}`)
+      .set(as(owner.token));
+    expect(detail.body.harness).toEqual(harness);
+    expect(detail.body.cases.map((c: { caseKey: string }) => c.caseKey)).toEqual(['ca1']);
+  });
+
   it('bỏ ca khỏi gói chưa duyệt -> sinh phiên bản mới, đủ ca trừ một, giữ nguyên origin', async () => {
     const owner = await login('d2');
     const session = await seedSession(ds, 'bundle-d2', { teacherId: owner.id, deliverableType: 'code_project', language: 'cpp' });

@@ -210,10 +210,12 @@ export class TestBundleService {
       const version = await this.nextVersion(manager, examSessionId);
       // Phiên bản mới thuộc đúng câu của gói gốc, không về câu mặc định.
       const problemId = bundle.problem_id as string;
+      // Harness của gói Java đi cùng mọi phiên bản: mất nó thì chạy thử bị 409 và đường chấm Java đổi sang đọc mã.
+      const harness = bundle.harness ? JSON.stringify(bundle.harness) : null;
       const [next] = await manager.query(
-        `INSERT INTO examcollect.grading_test_bundle (exam_session_id, version, origin, created_by, problem_id)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id, version`,
-        [examSessionId, version, bundle.origin, bundle.created_by, problemId],
+        `INSERT INTO examcollect.grading_test_bundle (exam_session_id, version, origin, created_by, problem_id, harness)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb) RETURNING id, version`,
+        [examSessionId, version, bundle.origin, bundle.created_by, problemId, harness],
       );
       await this.insertCases(
         manager,
