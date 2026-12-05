@@ -1,0 +1,147 @@
+import { Repository } from 'typeorm';
+import { AttendanceService } from './attendance.service';
+import { AgentConnectionEventEntity } from './entities/agent-connection-event.entity';
+import { EnrollmentEntity } from '../course/entities/enrollment.entity';
+import { ClassEntity } from '../course/entities/class.entity';
+import { SubmissionEntity } from '../submission/entities/submission.entity';
+import { ExamSessionEntity } from '../exam-session/entities/exam-session.entity';
+import { SessionRosterEntity } from '../exam-session/entities/session-roster.entity';
+
+function makeSession(overrides: Partial<ExamSessionEntity> = {}): ExamSessionEntity {
+  return {
+    id: 'session-1',
+    classId: 'class-main',
+    status: 'active',
+    startTime: new Date('2026-12-03T07:00:00.000Z'),
+    endTime: new Date('2026-12-03T08:30:00.000Z'),
+    attendanceConfirmedAt: null,
+    attendanceConfirmedCount: null,
+    ...overrides,
+  } as ExamSessionEntity;
+}
+
+function createService(mocks: {
+  events?: Partial<AgentConnectionEventEntity>[];
+  enrollments?: Partial<EnrollmentEntity>[];
+  classes?: Partial<ClassEntity>[];
+  sessionRoster?: Partial<SessionRosterEntity>[];
+}) {
+  const eventsRepo = {
+    find: jest.fn().mockResolvedValue(mocks.events ?? []),
+  } as unknown as Repository<AgentConnectionEventEntity>;
+  const enrollmentsRepo = {
+    find: jest.fn().mockResolvedValue(mocks.enrollments ?? []),
+  } as unknown as Repository<EnrollmentEntity>;
+  const classesRepo = {
+    find: jest.fn().mockResolvedValue(
+      mocks.classes ?? [{ id: 'class-main', name: 'Nhóm 01' }],
+    ),
+  } as unknown as Repository<ClassEntity>;
+  const submissionsRepo = {} as unknown as Repository<SubmissionEntity>;
+  const sessionRosterRepo = {
+    find: jest.fn().mockResolvedValue(mocks.sessionRoster ?? []),
+  } as unknown as Repository<SessionRosterEntity>;
+
+  const service = new AttendanceService(
+    eventsRepo,
+    enrollmentsRepo,
+    classesRepo,
+    submissionsRepo,
+    sessionRosterRepo,
+  );
+
+  return { service, enrollmentsRepo, sessionRosterRepo };
+}
+
+describe('AttendanceService.buildView', () => {
+  it('uses session_roster instead of class enrollment once the session roster is populated', async () => {
+    const { service, enrollmentsRepo } = createService({
+      enrollments: [
+        { studentMssv: '10000001', studentName: 'Sinh viên cũ', homeClassId: 'class-main' },
+      ],
+      sessionRoster: [
+        {
+          studentMssv: '20000001',
+          studentName: 'Sinh viên mới 1',
+          homeClassId: 'class-main',
+          source: 'attached',
+        },
+        {
+          studentMssv: '20000002',
+          studentName: 'Sinh viên mới 2',
+          homeClassId: 'class-main',
+          source: 'attached',
+        },
+      ],
+    });
+
+    const view = await service.buildView(makeSession());
+
+    expect(view.rosterFrozen).toBe(true);
+    expect(view.rosterSize).toBe(2);
+    expect(view.present).toEqual([]);
+    expect(view.absent.map((s) => s.mssv)).toEqual(['20000001', '20000002']);
+    expect(view.absent.every((s) => s.rosterSource === 'attached')).toBe(true);
+    expect(view.absent.map((s) => s.mssv)).not.toContain('10000001');
+    expect(enrollmentsRepo.find).not.toHaveBeenCalled();
+  });
+
+  it('falls back to class enrollment when session_roster is still empty', async () => {
+    const { service, enrollmentsRepo } = createService({
+      enrollments: [
+        { studentMssv: '10000001', studentName: 'Sinh viên lớp', homeClassId: 'class-main' },
+      ],
+      sessionRoster: [],
+    });
+
+    const view = await service.buildView(makeSession({ status: 'scheduled' }));
+
+    expect(view.rosterFrozen).toBe(false);
+    expect(view.rosterSize).toBe(1);
+    expect(view.absent.map((s) => s.mssv)).toEqual(['10000001']);
+    expect(enrollmentsRepo.find).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps make-up students out of absent/rosterSize and lists them in makeup when connected', async () => {
+    const { service } = createService({
+      classes: [
+        { id: 'class-main', name: 'Nhóm 01' },
+        { id: 'class-other', name: 'Nhóm N05' },
+      ],
+      sessionRoster: [
+        {
+          studentMssv: '20000001',
+          studentName: 'Sinh viên chính',
+          homeClassId: 'class-main',
+          source: 'frozen',
+        },
+        {
+          studentMssv: '20000099',
+          studentName: 'Phạm Thi Bù',
+          homeClassId: 'class-other',
+          source: 'manual',
+        },
+      ],
+      events: [
+        {
+          studentMssv: '20000099',
+          eventType: 'connected',
+          joinedLate: false,
+          occurredAt: new Date('2026-12-03T07:01:00.000Z'),
+        },
+      ],
+    });
+
+    const view = await service.buildView(makeSession());
+
+    expect(view.rosterSize).toBe(1);
+    expect(view.absent.map((s) => s.mssv)).toEqual(['20000001']);
+    expect(view.makeup).toHaveLength(1);
+    expect(view.makeup[0]).toMatchObject({
+      mssv: '20000099',
+      name: 'Phạm Thi Bù',
+      homeClassName: 'Nhóm N05',
+      rosterSource: 'manual',
+    });
+  });
+});

@@ -31,6 +31,11 @@
  * ./load-reports): thiết lập, số máy, từng bài, mốc nhận exam:finalize,
  * mốc kết thúc, bài đủ hay mất. Cùng một lượt thì ghi đè đúng cặp file đó.
  *
+ * Với --simulate-submission, sau khi mọi máy nộp xong, mock đăng nhập bằng
+ * MOCK_TEACHER_EMAIL / MOCK_TEACHER_PASSWORD (tài khoản giảng viên sở hữu
+ * phiên) để đọc kết quả kiểm nội dung file .zip từ server. Thiếu biến thì
+ * biên bản ghi rõ là không kiểm được, chứ không bỏ qua im lặng.
+ *
  * Flags:
  *   --session <code>      exam session join code (required)
  *   --count <n>           number of simulated agents to connect (default: 10)
@@ -48,6 +53,13 @@
  *                         flag wins if both are given)
  *   --report-dir <dir>    directory for the JSON + Markdown record
  *                         (default: ./load-reports)
+ *   --mssv-prefix <6 digits>  generate 8-digit MSSVs <prefix><01..99> to match
+ *                         a roster (e.g. 200000 -> 20000001..); default MSSVTEST01..
+ *   --archive-wait <s>    seconds to wait for the server's zip content check
+ *                         (default: 60; needs MOCK_TEACHER_EMAIL/PASSWORD)
+ *   --file-size <size>    pad every submitted file to at least this size, e.g.
+ *                         512KB, 2MB, or a plain byte count (max 100MB; default:
+ *                         no padding, files stay a few hundred bytes)
  *   -h, --help             print usage and exit
  */
 
@@ -55,6 +67,9 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { io, Socket } from 'socket.io-client';
 import { buildLoadReport, writeLoadReport, type LoadReportInput } from './load-report';
+import { buildMockDeliverable } from './mock-deliverable';
+import { runArchiveCheck, type ArchiveCheckRun } from './archive-status';
+import { generateIdentities, mssvPrefixError, type MockIdentity } from './mock-identities';
 
 // ---------------------------------------------------------------------------
 // Client side of the WebSocket Event Contract implemented by
@@ -79,6 +94,8 @@ import {
 const DEFAULT_BACKEND_URL = 'http://localhost:4000';
 const DEFAULT_COUNT = 10;
 const DEFAULT_REPORT_DIR = 'load-reports';
+/** Thời gian tối đa chờ server kiểm xong nội dung file nén sau khi mọi máy nộp. */
+const DEFAULT_ARCHIVE_WAIT_S = 60;
 
 // Safety net only - the manual test suite for this task confirms the real
 // gateway always answers `agent:join` with either `agent:join:ack` or
@@ -103,6 +120,10 @@ interface MockAgentArgs {
   simulateSubmission: boolean;
   backendUrl?: string;
   reportDir?: string;
+  archiveWaitSeconds: number;
+  mssvPrefix?: string;
+  /** Kích thước tối thiểu (byte) mỗi file nộp. Không đặt thì không đệm. */
+  fileSizeBytes?: number;
   help: boolean;
 }
 
@@ -129,10 +150,54 @@ Cờ:
                           (cũng có thể set qua biến môi trường BACKEND_URL).
   --report-dir <dir>     Thư mục ghi biên bản JSON + Markdown, mặc định ${DEFAULT_REPORT_DIR}
                           (tính từ thư mục hiện tại). Một lượt chạy ghi đè cùng một cặp file.
+  --mssv-prefix <6 số>   Sinh MSSV 8 chữ số = tiền tố này + số thứ tự 2 chữ số (01, 02, ...),
+                          khớp roster đã import. Ví dụ --mssv-prefix 200000 sinh 20000001...
+                          Tối đa 99 máy. Không đặt thì sinh MSSVTEST01... như cũ.
+  --file-size <size>     Đệm mỗi file nộp tới tối thiểu kích thước này, ví dụ 512KB, 2MB, hoặc số byte.
+                          Tối đa 100MB. Không đặt thì file chỉ vài trăm byte.
+  --archive-wait <s>     Số giây tối đa chờ server kiểm nội dung file .zip sau khi nộp,
+                          mặc định ${DEFAULT_ARCHIVE_WAIT_S}. Cần biến môi trường MOCK_TEACHER_EMAIL và
+                          MOCK_TEACHER_PASSWORD (tài khoản giảng viên sở hữu phiên thi); thiếu thì
+                          biên bản ghi rõ là không kiểm được nội dung.
   -h, --help              In hướng dẫn này rồi thoát.
 
 Danh tính agent được SINH TỰ ĐỘNG, KHÔNG dùng MSSV thật:
-  "Sinh viên test 01" / "MSSVTEST01", tăng dần theo --count.`);
+  "Sinh viên test 01" / "MSSVTEST01", tăng dần theo --count.
+  Với --mssv-prefix 200000: "Sinh viên test 01" / "20000001", tăng dần theo --count.`);
+}
+
+const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024;
+
+/** Nhận số byte thuần hoặc có đơn vị B/KB/MB (không phân biệt hoa thường). */
+function parseFileSize(raw: string | undefined): number | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const match = /^(\d+)\s*(b|kb|mb)?$/i.exec(raw.trim());
+  const amount = match ? Number(match[1]) : 0;
+  if (!match || amount <= 0) {
+    console.error(`--file-size không hợp lệ: "${raw}". Ví dụ: 512KB, 2MB, 1048576.`);
+    process.exit(1);
+  }
+  const unit = (match[2] ?? 'b').toLowerCase();
+  const bytes = amount * (unit === 'mb' ? 1024 * 1024 : unit === 'kb' ? 1024 : 1);
+  if (bytes > MAX_FILE_SIZE_BYTES) {
+    console.error(`--file-size tối đa 100MB, nhận được: "${raw}".`);
+    process.exit(1);
+  }
+  return bytes;
+}
+
+function parseArchiveWait(raw: string | undefined): number {
+  if (raw === undefined) {
+    return DEFAULT_ARCHIVE_WAIT_S;
+  }
+  const seconds = Number.parseInt(raw, 10);
+  if (!Number.isInteger(seconds) || seconds < 0) {
+    console.error(`--archive-wait phải là số nguyên không âm, nhận được: "${raw}"`);
+    process.exit(1);
+  }
+  return seconds;
 }
 
 function parseArgs(argv: string[]): MockAgentArgs {
@@ -140,6 +205,9 @@ function parseArgs(argv: string[]): MockAgentArgs {
   let countRaw: string | undefined;
   let backendUrl: string | undefined;
   let reportDir: string | undefined;
+  let archiveWaitRaw: string | undefined;
+  let mssvPrefixRaw: string | undefined;
+  let fileSizeRaw: string | undefined;
   let keepAlive = false;
   let simulateSubmission = false;
   let help = false;
@@ -198,6 +266,15 @@ function parseArgs(argv: string[]): MockAgentArgs {
       case 'report-dir':
         reportDir = value;
         break;
+      case 'archive-wait':
+        archiveWaitRaw = value;
+        break;
+      case 'mssv-prefix':
+        mssvPrefixRaw = value;
+        break;
+      case 'file-size':
+        fileSizeRaw = value;
+        break;
       default:
         console.warn(`Cờ không xác định, bỏ qua: --${key}`);
     }
@@ -220,6 +297,9 @@ function parseArgs(argv: string[]): MockAgentArgs {
     simulateSubmission,
     backendUrl: nonEmpty(backendUrl),
     reportDir: nonEmpty(reportDir),
+    archiveWaitSeconds: parseArchiveWait(archiveWaitRaw),
+    mssvPrefix: parseMssvPrefix(mssvPrefixRaw, count),
+    fileSizeBytes: parseFileSize(fileSizeRaw),
     help,
   };
 }
@@ -228,29 +308,17 @@ function parseArgs(argv: string[]): MockAgentArgs {
 // Fake identity generation - NEVER real MSSV data.
 // ---------------------------------------------------------------------------
 
-interface MockIdentity {
-  fullName: string;
-  studentId: string;
-}
 
-function generateIdentities(count: number): MockIdentity[] {
-  // Width grows with `count` so e.g. --count 150 still zero-pads
-  // consistently ("001".."150") instead of losing sort order at "099"/"100".
-  const width = Math.max(2, String(count).length);
-  const identities: MockIdentity[] = [];
-  for (let i = 1; i <= count; i++) {
-    const suffix = String(i).padStart(width, '0');
-    identities.push({
-      fullName: `Sinh viên test ${suffix}`,
-      // Letters and digits only, 4-20 chars: exactly ck_submission_mssv and
-      // the AgentJoinDto rule it mirrors. These used to read
-      // "MSSV_TEST_01" - the underscores passed agent:join back when it only
-      // checked length, and would then have been rejected by the DB at the
-      // moment the submission row was written, i.e. at the end of the exam.
-      studentId: `MSSVTEST${suffix}`,
-    });
+function parseMssvPrefix(raw: string | undefined, count: number): string | undefined {
+  if (raw === undefined) {
+    return undefined;
   }
-  return identities;
+  const error = mssvPrefixError(raw, count);
+  if (error) {
+    console.error(error);
+    process.exit(1);
+  }
+  return raw;
 }
 
 // ---------------------------------------------------------------------------
@@ -269,32 +337,6 @@ function generateIdentities(count: number): MockIdentity[] {
  */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/**
- * Synthesizes one deliverable in memory.
- *
- * The mock agent never writes to disk (that is the whole point of it being
- * lighter than the real agent), so this stands in for reading the
- * student's file. The content is identifiable on sight in MinIO, and
- * distinct per student and per deliverable so two mock uploads can never
- * be confused for one another.
- */
-function mockDeliverableContent(
-  identity: MockIdentity,
-  deliverable: RequiredDeliverable,
-): Buffer {
-  return Buffer.from(
-    [
-      `# Bai lam gia lap (mock-agent)`,
-      `Sinh vien: ${identity.fullName} (${identity.studentId})`,
-      `File bat buoc: ${deliverable.requiredFilename}`,
-      `Deliverable id: ${deliverable.id}`,
-      `Sinh luc: ${new Date().toISOString()}`,
-      ``,
-    ].join('\n'),
-    'utf8',
-  );
 }
 
 interface AgentOutcome {
@@ -336,6 +378,7 @@ function runOneAgent(
   backendUrl: string,
   keepAlive: boolean,
   simulateSubmission: boolean,
+  fileSizeBytes: number | undefined,
 ): Promise<AgentOutcome> {
   return new Promise((resolve) => {
     const openedAt = Date.now();
@@ -452,7 +495,7 @@ function runOneAgent(
       // Armed before settle() so the listener is in place the instant the
       // join is reported - a session finalized moments later must not find
       // this socket still unwired.
-      const armed = armFinalizeUpload(socket, identity, typedAck.examSessionId, deliverables);
+      const armed = armFinalizeUpload(socket, identity, typedAck.examSessionId, deliverables, fileSizeBytes);
       settle({
         status: 'success',
         ack: typedAck,
@@ -492,6 +535,7 @@ function armFinalizeUpload(
   identity: MockIdentity,
   examSessionId: string,
   deliverables: RequiredDeliverable[],
+  fileSizeBytes: number | undefined,
 ): { done: Promise<UploadSummary>; state: SubmissionState } {
   const state: SubmissionState = {
     signalReceivedAt: null,
@@ -505,7 +549,8 @@ function armFinalizeUpload(
       examSessionId,
       studentId: identity.studentId,
       deliverables,
-      readContent: async (deliverable) => mockDeliverableContent(identity, deliverable),
+      readContent: async (deliverable) =>
+        buildMockDeliverable(identity, deliverable, { minBytes: fileSizeBytes }),
       // Per-file lines would be 20 agents x N files of noise; the
       // aggregate report below is what this tool is for.
     });
@@ -576,6 +621,25 @@ function armFinalizeUpload(
  * Aggregate submission report - the --simulate-submission counterpart to
  * printSummary()"s join report, in the same shape so the two read together.
  */
+function avgTiming(
+  summaries: UploadSummary[],
+  pick: (timings: NonNullable<UploadSummary['results'][number]['timings']>) => number | null,
+): number | null {
+  const values: number[] = [];
+  for (const summary of summaries) {
+    for (const result of summary.results) {
+      const value = pick(result.timings);
+      if (value !== null) {
+        values.push(value);
+      }
+    }
+  }
+  if (values.length === 0) {
+    return null;
+  }
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
 function printSubmissionSummary(summaries: UploadSummary[], batchElapsedMs: number | null): void {
   const fullySubmitted = summaries.filter((s) => s.uploaded === s.total && s.total > 0).length;
   const partial = summaries.filter((s) => s.uploaded > 0 && s.uploaded < s.total).length;
@@ -587,6 +651,11 @@ function printSubmissionSummary(summaries: UploadSummary[], batchElapsedMs: numb
     summaries.length > 0
       ? summaries.reduce((sum, s) => sum + s.elapsedMs, 0) / summaries.length
       : 0;
+  const avgRead = avgTiming(summaries, (t) => t.readContentMs);
+  const avgUrl = avgTiming(summaries, (t) => t.requestUploadUrlMs);
+  const avgPut = avgTiming(summaries, (t) => t.putMs);
+  const avgConfirm = avgTiming(summaries, (t) => t.confirmMs);
+  const fmt = (value: number | null): string => (value === null ? '-' : `${value.toFixed(2)} ms`);
 
   console.log('');
   console.log('=== Kết quả nộp bài (--simulate-submission) ===');
@@ -595,6 +664,9 @@ function printSubmissionSummary(summaries: UploadSummary[], batchElapsedMs: numb
   console.log(`Agent KHÔNG nộp được file nào: ${none}`);
   console.log(`Tổng file đã nộp: ${uploadedFiles}/${totalFiles} (lỗi: ${failedFiles})`);
   console.log(`Thời gian nộp trung bình mỗi agent: ${avgMs.toFixed(2)} ms`);
+  console.log(
+    `Thời gian bước trung bình mỗi file: đọc ${fmt(avgRead)} | xin URL ${fmt(avgUrl)} | PUT ${fmt(avgPut)} | xác nhận ${fmt(avgConfirm)}`,
+  );
   console.log(
     batchElapsedMs === null
       ? 'Thời gian từ lệnh sớm nhất đến máy cuối nộp xong: -'
@@ -612,6 +684,8 @@ function toLoadReportInput(
     startedAt: string;
     joinFinishedAt: string;
     joinBatchElapsedMs: number;
+    archiveCheck: ArchiveCheckRun | null;
+    fileSizeTargetBytes: number | null;
   },
 ): LoadReportInput {
   return {
@@ -620,9 +694,11 @@ function toLoadReportInput(
     requestedAgents: outcomes.length,
     simulateSubmission: options.simulateSubmission,
     keepAlive: options.keepAlive,
+    fileSizeTargetBytes: options.fileSizeTargetBytes,
     startedAt: options.startedAt,
     joinFinishedAt: options.joinFinishedAt,
     joinBatchElapsedMs: options.joinBatchElapsedMs,
+    archiveCheck: options.archiveCheck,
     agents: outcomes.map((outcome) => ({
       index: outcome.index,
       studentId: outcome.identity.studentId,
@@ -635,6 +711,7 @@ function toLoadReportInput(
         filename: deliverable.requiredFilename,
         deliverableId: deliverable.id,
         deliverableType: deliverable.deliverableType,
+        entries: deliverable.entries,
       })),
       submission: outcome.submissionState
         ? {
@@ -650,6 +727,7 @@ function toLoadReportInput(
               outcome: result.outcome,
               byteLength: result.byteLength,
               reason: result.reason,
+              timings: result.timings,
             })),
           }
         : null,
@@ -725,7 +803,7 @@ async function main(): Promise<void> {
   }
 
   const backendUrl = args.backendUrl ?? nonEmpty(process.env.BACKEND_URL) ?? DEFAULT_BACKEND_URL;
-  const identities = generateIdentities(args.count);
+  const identities = generateIdentities(args.count, args.mssvPrefix);
   const sessionCode = args.sessionCode;
   const reportDir = args.reportDir ?? join(process.cwd(), DEFAULT_REPORT_DIR);
   const startedAtMs = Date.now();
@@ -734,6 +812,9 @@ async function main(): Promise<void> {
   console.log(
     `Mock agent: mở ${args.count} kết nối song song tới ${backendUrl}/exam-live, tham gia phiên thi "${sessionCode}" (keep-alive: ${args.keepAlive ? 'bật' : 'tắt'}).`,
   );
+  if (args.fileSizeBytes !== undefined) {
+    console.log(`Đệm mỗi file nộp tới tối thiểu ${args.fileSizeBytes} byte.`);
+  }
   console.log(`Biên bản ghi vào ${reportDir} (cập nhật sau khi join, sau khi nộp, và khi dừng).`);
   console.log('');
 
@@ -747,6 +828,7 @@ async function main(): Promise<void> {
         backendUrl,
         args.keepAlive,
         args.simulateSubmission,
+        args.fileSizeBytes,
       ),
     ),
   );
@@ -763,8 +845,14 @@ async function main(): Promise<void> {
     startedAt,
     joinFinishedAt,
     joinBatchElapsedMs: batchElapsedMs,
+    fileSizeTargetBytes: args.fileSizeBytes ?? null,
   };
-  const save = (label: string): void => saveLoadReport(toLoadReportInput(outcomes, reportOptions), reportDir, label);
+  // Filled in after every machine has finished uploading, once the server has
+  // had time to check archives. Read by `save` at call time, so a Ctrl+C report
+  // written before that point simply records the archive check as not run.
+  let archiveRun: ArchiveCheckRun | null = null;
+  const save = (label: string): void =>
+    saveLoadReport(toLoadReportInput(outcomes, { ...reportOptions, archiveCheck: archiveRun }), reportDir, label);
   save('Đã lưu biên bản');
 
   if (!args.keepAlive) {
@@ -789,7 +877,23 @@ async function main(): Promise<void> {
       `Đang chờ exam:finalize để nộp bài cho ${pending.length} agent (hết giờ thi, hoặc giáo viên bấm "Chốt bài ngay")...`,
     );
     const summaries = await Promise.all(pending);
-    const report = buildLoadReport(toLoadReportInput(outcomes, reportOptions));
+
+    // Server kiểm .zip bất đồng bộ sau khi xác nhận, nên chờ tới khi không
+    // còn bài pending (hoặc hết --archive-wait) rồi mới đọc kết quả.
+    const examSessionId = outcomes.find((o) => o.ack)?.ack?.examSessionId ?? null;
+    console.log(`Đang chờ server kiểm nội dung file nén (tối đa ${args.archiveWaitSeconds} giây)...`);
+    archiveRun = await runArchiveCheck({
+      backendUrl,
+      examSessionId,
+      email: nonEmpty(process.env.MOCK_TEACHER_EMAIL),
+      password: nonEmpty(process.env.MOCK_TEACHER_PASSWORD),
+      timeoutMs: args.archiveWaitSeconds * 1000,
+    });
+    if (!archiveRun.enabled) {
+      console.log(`Không kiểm được nội dung file nén: ${archiveRun.reason ?? ''}`);
+    }
+
+    const report = buildLoadReport(toLoadReportInput(outcomes, { ...reportOptions, archiveCheck: archiveRun }));
     printSubmissionSummary(summaries, report.submission?.wallClockFromFirstSignalMs ?? null);
     try {
       const paths = writeLoadReport(report, reportDir);
