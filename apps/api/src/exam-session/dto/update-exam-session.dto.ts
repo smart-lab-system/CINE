@@ -43,7 +43,7 @@ class IsUpdateEndPeriodOnOrAfterStartConstraint implements ValidatorConstraintIn
 }
 
 /**
- * PATCH hẹp — loại thi, phòng, khung giờ, và chỉ khi chưa freeze roster.
+ * PATCH hẹp - loại thi, phòng, khung giờ, khi phiên chưa mở (`scheduled` / `not_ready`).
  * Không mở `semesterId` / `classId` / tên / deliverables.
  */
 export class UpdateExamSessionDto {

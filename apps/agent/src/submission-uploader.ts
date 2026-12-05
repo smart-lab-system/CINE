@@ -72,6 +72,17 @@ export type ConfirmSubmissionAck =
 
 export type DeliverableOutcome = 'uploaded' | 'missing' | 'failed';
 
+/**
+ * Thời gian từng bước nộp một file, tính bằng ms. Bước nào chưa chạy thì
+ * để `null` (ví dụ thiếu file thì chỉ có `readContentMs`).
+ */
+export interface UploadStepTimings {
+  readContentMs: number | null;
+  requestUploadUrlMs: number | null;
+  putMs: number | null;
+  confirmMs: number | null;
+}
+
 export interface DeliverableResult {
   deliverable: RequiredDeliverable;
   outcome: DeliverableOutcome;
@@ -79,6 +90,8 @@ export interface DeliverableResult {
   byteLength?: number;
   /** Why it did not upload - set for 'missing' and 'failed'. */
   reason?: string;
+  /** Thời gian từng bước. Luôn có, kể cả khi file thiếu hoặc lỗi giữa chừng. */
+  timings: UploadStepTimings;
 }
 
 export interface UploadSummary {
@@ -169,6 +182,15 @@ export async function uploadAllDeliverables(
   };
 }
 
+function emptyTimings(): UploadStepTimings {
+  return {
+    readContentMs: null,
+    requestUploadUrlMs: null,
+    putMs: null,
+    confirmMs: null,
+  };
+}
+
 async function uploadOne(
   socket: Socket,
   examSessionId: string,
@@ -178,49 +200,59 @@ async function uploadOne(
   log: (message: string) => void,
 ): Promise<DeliverableResult> {
   const label = deliverable.requiredFilename;
+  const timings = emptyTimings();
 
   let content: Buffer | null;
+  const readStarted = Date.now();
   try {
     content = await readContent(deliverable);
+    timings.readContentMs = Date.now() - readStarted;
   } catch (error) {
+    timings.readContentMs = Date.now() - readStarted;
     const reason = describe(error);
     log(`  [LỖI] ${label}: không đọc được file - ${reason}`);
-    return { deliverable, outcome: 'failed', reason };
+    return { deliverable, outcome: 'failed', reason, timings };
   }
 
   if (content === null) {
     // The student never created it, or deleted it. Reported, not fatal.
     log(`  [THIẾU] ${label}: không tìm thấy file, bỏ qua và nộp tiếp các file khác.`);
-    return { deliverable, outcome: 'missing', reason: 'file không tồn tại' };
+    return { deliverable, outcome: 'missing', reason: 'file không tồn tại', timings };
   }
 
   // Computed here, before the upload, over exactly the bytes about to be
   // sent - so the checksum the server stores always describes what was
-  // actually PUT, not what was on disk at some other moment.
+  // actually PUT, not what was on disk at some other moment. Không đo riêng:
+  // SHA-256 cục bộ thường dưới 1 ms với file lab, không phải nút thắt.
   const checksum = createHash('sha256').update(content).digest('hex');
 
   try {
+    const urlStarted = Date.now();
     const urlAck = await emitWithAck<RequestUploadUrlAck>(
       socket,
       'submission:request-upload-url',
       { examSessionId, studentId, requiredDeliverableId: deliverable.id },
     );
+    timings.requestUploadUrlMs = Date.now() - urlStarted;
     if (!urlAck.ok) {
       const reason = `${urlAck.code}: ${urlAck.message}`;
       log(`  [LỖI] ${label}: server từ chối cấp URL - ${reason}`);
-      return { deliverable, outcome: 'failed', reason };
+      return { deliverable, outcome: 'failed', reason, timings };
     }
 
+    const putStarted = Date.now();
     const put = await fetchWithTimeout(urlAck.uploadUrl, {
       method: 'PUT',
       body: new Uint8Array(content),
     });
+    timings.putMs = Date.now() - putStarted;
     if (!put.ok) {
       const reason = `PUT trả về HTTP ${put.status}`;
       log(`  [LỖI] ${label}: tải file lên thất bại - ${reason}`);
-      return { deliverable, outcome: 'failed', reason };
+      return { deliverable, outcome: 'failed', reason, timings };
     }
 
+    const confirmStarted = Date.now();
     const confirmAck = await emitWithAck<ConfirmSubmissionAck>(
       socket,
       'submission:confirm',
@@ -233,18 +265,21 @@ async function uploadOne(
         fileSize: content.byteLength,
       },
     );
+    timings.confirmMs = Date.now() - confirmStarted;
     if (!confirmAck.ok) {
       const reason = `${confirmAck.code}: ${confirmAck.message}`;
       log(`  [LỖI] ${label}: server không ghi nhận bài nộp - ${reason}`);
-      return { deliverable, outcome: 'failed', reason };
+      return { deliverable, outcome: 'failed', reason, timings };
     }
 
-    log(`  [OK] ${label}: đã nộp (${content.byteLength} bytes).`);
-    return { deliverable, outcome: 'uploaded', byteLength: content.byteLength };
+    log(
+      `  [OK] ${label}: đã nộp (${content.byteLength} bytes; đọc ${timings.readContentMs}ms, xin URL ${timings.requestUploadUrlMs}ms, PUT ${timings.putMs}ms, xác nhận ${timings.confirmMs}ms).`,
+    );
+    return { deliverable, outcome: 'uploaded', byteLength: content.byteLength, timings };
   } catch (error) {
     const reason = describe(error);
     log(`  [LỖI] ${label}: ${reason}`);
-    return { deliverable, outcome: 'failed', reason };
+    return { deliverable, outcome: 'failed', reason, timings };
   }
 }
 

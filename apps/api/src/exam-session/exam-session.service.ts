@@ -434,7 +434,8 @@ export class ExamSessionService {
   }
 
   /**
-   * Sửa loại thi / phòng / khung giờ trước khi chốt danh sách dự thi (freeze).
+   * Sửa loại thi / phòng / khung giờ trước khi mở phiên (`scheduled` / `not_ready`),
+   * kể cả khi giảng viên đã tùy chỉnh `session_roster` trên hub.
    * Tên, lớp, học kỳ bất biến sau tạo. Conflict check loại trừ chính phiên này.
    */
   async updateSchedule(
@@ -443,10 +444,14 @@ export class ExamSessionService {
   ): Promise<ExamSessionResponseDto> {
     if (session.status === 'missed') {
       throw new ConflictException(
-        'Phiên không diễn ra — không sửa lịch được. Có thể huỷ phiên.',
+        'Phiên không diễn ra - không sửa lịch được. Có thể huỷ phiên.',
       );
     }
-    await this.assertRosterNotFrozen(session.id);
+    if (!isAwaitingOpen(session.status)) {
+      throw new ConflictException(
+        'Phiên đã mở hoặc đã kết thúc - không đổi loại thi, phòng hoặc giờ được.',
+      );
+    }
 
     if (
       dto.examType === undefined &&
@@ -560,19 +565,8 @@ export class ExamSessionService {
     return this.findByIdForOwner(session.id, session.teacherId);
   }
 
-  private async assertRosterNotFrozen(examSessionId: string): Promise<void> {
-    const count = await this.dataSource
-      .getRepository(SessionRosterEntity)
-      .count({ where: { examSessionId } });
-    if (count > 0) {
-      throw new ConflictException(
-        'Đã chốt danh sách dự thi — không đổi loại thi, phòng hoặc giờ được.',
-      );
-    }
-  }
-
   /**
-   * Reused by the WebSocket gateway (Task 3) on `agent:join` — looks up a
+   * Reused by the WebSocket gateway (Task 3) on `agent:join` - looks up a
    * session by its join code. The gateway is responsible for upper-casing
    * whatever code it receives before calling this, matching how codes are
    * always stored (see EXAM_SESSION_CODE_ALPHABET).

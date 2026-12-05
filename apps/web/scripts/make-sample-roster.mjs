@@ -17,9 +17,9 @@
 //   sample-roster.xlsx      22 valid students
 //   sample-roster-bad.xlsx  the same list with one broken row
 //
-// The 22 are deliberate: MSSVTEST01…MSSVTEST20 are exactly the identities
-// apps/agent/src/mock-agent.ts generates, so `--count 20` works after an
-// import with nothing else to line up, plus SV20120001 / SV20120002 for
+// The 22 are deliberate: 20000001…20000020 are exactly the identities
+// apps/agent/src/mock-agent.ts generates with `--mssv-prefix 200000`, so
+// `--count 20` works after an import with nothing else to line up, plus SV20120001 / SV20120002 for
 // driving the real agent by hand. Raising --count past 20 means adding rows
 // here and re-importing.
 

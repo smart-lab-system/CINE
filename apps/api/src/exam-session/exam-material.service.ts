@@ -161,6 +161,18 @@ export class ExamMaterialService {
   }
 
   /**
+   * Số lượng đề thi để đưa vào `agent:join:ack` mà không phải ký presigned URL
+   * cho từng file rồi vứt đi. Giữ nguyên quy tắc đồng hồ của `listForAgent`:
+   * trước `startTime` luôn trả 0.
+   */
+  async countForAgent(session: ExamSessionEntity, now: Date): Promise<number> {
+    if (now.getTime() < session.startTime.getTime()) {
+      return 0;
+    }
+    return this.materials.count({ where: { examSessionId: session.id } });
+  }
+
+  /**
    * Removes a material and its object together.
    *
    * Dropping only the row would leave the file in storage forever, still

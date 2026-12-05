@@ -128,32 +128,56 @@ export class AttendanceService {
     const events = await this.loadEvents(session.id);
     const seen = this.fold(events);
 
-    // Lớp của phiên CỘNG mọi lớp mà ảnh chốt đã kéo vào: sinh viên thi bù
-    // được duyệt qua luồng xin phép mang lớp GỐC của họ, và hiện họ ra kèm
-    // đúng lớp đó là toàn bộ lý do nhóm này tồn tại. Lọc thẳng theo
-    // `session.classId` sẽ làm họ biến mất khỏi sảnh.
-    const enrolled = await this.enrollments.find({
-      where: { homeClassId: In(await this.relevantClassIds(session)) },
-    });
-    const byMssv = new Map(enrolled.map((row) => [row.studentMssv.toLowerCase(), row]));
-
-    const classNames = new Map(
-      (
-        await this.classes.find({ where: { id: In(await this.relevantClassIds(session)) } })
-      ).map((row) => [row.id, row.name]),
-    );
-
-    const confirmedAt = session.attendanceConfirmedAt;
-    const roster = enrolled.filter((row) => row.homeClassId === session.classId);
-
     const sessionRosterRows = await this.sessionRoster.find({
       where: { examSessionId: session.id },
-      select: { studentMssv: true, source: true },
+      select: {
+        studentMssv: true,
+        studentName: true,
+        homeClassId: true,
+        source: true,
+      },
     });
     const sessionRosterSources: Record<string, SessionRosterSource> = {};
     for (const row of sessionRosterRows) {
       sessionRosterSources[row.studentMssv.toLowerCase()] = row.source;
     }
+
+    // Lớp của phiên CỘNG mọi lớp mà ảnh chốt đã kéo vào: sinh viên thi bù
+    // được duyệt qua luồng xin phép mang lớp GỐC của họ, và hiện họ ra kèm
+    // đúng lớp đó là toàn bộ lý do nhóm này tồn tại. Lọc thẳng theo
+    // `session.classId` sẽ làm họ biến mất khỏi sảnh.
+    const relevantIds = [
+      ...new Set([session.classId, ...sessionRosterRows.map((row) => row.homeClassId)]),
+    ];
+    const classNames = new Map(
+      (await this.classes.find({ where: { id: In(relevantIds) } })).map((row) => [
+        row.id,
+        row.name,
+      ]),
+    );
+
+    const confirmedAt = session.attendanceConfirmedAt;
+    // Cùng một phép đo với SessionRosterService.isFrozen - cái mà
+    // `agent:join` hỏi trước khi cho một sinh viên vào phòng.
+    // Khi phiên đã có ảnh chốt (sau khi mở hoặc import danh sách riêng),
+    // `session_roster` mới là danh sách hiệu lực; chỉ fallback sang
+    // `enrollment` của lớp khi phiên chưa có ảnh chốt nào.
+    const frozenRows = sessionRosterRows.length;
+    const effectiveEntries: Array<{
+      studentMssv: string;
+      studentName: string;
+      homeClassId: string;
+    }> =
+      frozenRows > 0
+        ? sessionRosterRows
+        : await this.enrollments.find({
+            where: { homeClassId: In(relevantIds) },
+          });
+
+    const byMssv = new Map(
+      effectiveEntries.map((row) => [row.studentMssv.toLowerCase(), row]),
+    );
+    const roster = effectiveEntries.filter((row) => row.homeClassId === session.classId);
 
     const withSource = (view: AttendanceStudentView): AttendanceStudentView => {
       const source = sessionRosterSources[view.mssv.toLowerCase()];
@@ -194,10 +218,6 @@ export class AttendanceService {
     const byName = (a: AttendanceStudentView, b: AttendanceStudentView) =>
       a.mssv.localeCompare(b.mssv);
 
-    // Cùng một phép đo với SessionRosterService.isFrozen — cái mà
-    // `agent:join` hỏi trước khi cho một sinh viên vào phòng.
-    const frozenRows = sessionRosterRows.length;
-
     return {
       classId: session.classId,
       className: session.classId ? (classNames.get(session.classId) ?? null) : null,
@@ -214,27 +234,7 @@ export class AttendanceService {
   }
 
   /**
-   * Lớp của phiên, cộng mọi lớp gốc mà ảnh chốt đã kéo vào.
-   *
-   * Cần vế thứ hai vì nhóm "thi bù" của sảnh chính là những người có lớp
-   * gốc KHÁC lớp phiên. Trước đợt thu hẹp master data, họ được tìm thấy vì
-   * enrollment tra theo môn và họ cùng môn. Giờ enrollment tra theo lớp,
-   * nên nếu chỉ hỏi `session.classId` thì họ biến mất khỏi sảnh đúng lúc
-   * giám thị cần thấy họ nhất.
-   *
-   * Nguồn là `session_roster`: sinh viên thi bù chỉ vào được sau khi một
-   * giám thị duyệt, và lượt duyệt ghi lớp gốc của họ vào ảnh chốt.
-   */
-  private async relevantClassIds(session: ExamSessionEntity): Promise<string[]> {
-    const rows = await this.sessionRoster.find({
-      where: { examSessionId: session.id },
-      select: { homeClassId: true },
-    });
-    return [...new Set([session.classId, ...rows.map((row) => row.homeClassId)])];
-  }
-
-  /**
-   * "45 present, 46 submissions" — named, not just counted.
+   * "45 present, 46 submissions" - named, not just counted.
    *
    * Only after finalize: while the exam is running, a student who submits
    * before the invigilator gets round to counting is not an anomaly, and
@@ -243,7 +243,7 @@ export class AttendanceService {
   private async buildDiscrepancy(
     session: ExamSessionEntity,
     seen: Map<string, StudentState>,
-    byMssv: Map<string, EnrollmentEntity>,
+    byMssv: Map<string, { studentMssv: string; studentName: string; homeClassId: string }>,
     classNames: Map<string, string>,
   ): Promise<AttendanceDiscrepancy | null> {
     const confirmedAt = session.attendanceConfirmedAt;

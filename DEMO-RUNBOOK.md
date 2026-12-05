@@ -422,16 +422,19 @@ gave, and the class they were assigned to.
 
 ## 10. Run the mock agent (batch load)
 
-The mock identities (`MSSVTEST01`…`MSSVTEST20`) are exactly the first 20
-rows of `scripts/sample-roster.xlsx`, imported in step 5b, so `--count 20`
-works as-is. Raising `--count` past 20 means adding rows in
-`apps/web/scripts/make-sample-roster.mjs`, regenerating and re-importing —
-otherwise the extra agents get `NOT_ENROLLED`, which is the rule working.
+The mock identities must match the roster, and the roster only accepts 8-digit
+MSSVs. `--mssv-prefix 200000` makes the mock generate `20000001`…`20000020`,
+which are exactly the first 20 rows of `scripts/sample-roster.xlsx`, imported
+in step 5b. Without the flag the mock sends `MSSVTEST01`…, which the roster
+never contains, so every agent gets `NOT_ENROLLED`. Raising `--count` past 20
+means adding rows in `apps/web/scripts/make-sample-roster.mjs`, regenerating
+and re-importing - otherwise the extra agents get `NOT_ENROLLED`, which is the
+rule working.
 
 **Do (new terminal, real agent from step 9 keeps running):**
 ```bash
 cd apps/agent
-npx ts-node src/mock-agent.ts --session <YOUR_CODE> --count 10 --keep-alive
+npx ts-node src/mock-agent.ts --session <YOUR_CODE> --count 10 --mssv-prefix 200000 --keep-alive
 ```
 **Expect:** console prints `[01/10] ... OK` through `[10/10] ... OK`, then
 a summary with `Thành công (agent:join:ack): 10` / `Thất bại: 0`. It stays

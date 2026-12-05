@@ -96,7 +96,7 @@ export class ExamSessionController {
   }
 
   /**
-   * Sửa phòng / khung giờ — teacher owner, chỉ khi chưa freeze roster.
+   * Sửa phòng / khung giờ - teacher owner, khi phiên chưa mở (`scheduled` / `not_ready`).
    * Không đụng semester (bất biến sau tạo).
    */
   @Patch(':id')

@@ -226,7 +226,32 @@ export class ExamSessionGateway
   // long-running demo.
   private static readonly AGENT_JOIN_RATE_LIMIT = 5;
   private static readonly AGENT_JOIN_RATE_WINDOW_MS = 60_000;
+  /** Cache ngắn cho metadata phiên vốn bất biến khi đang active, tránh 40-50 máy query trùng lúc join. */
+  private static readonly SESSION_META_CACHE_TTL_MS = 5_000;
+  private static readonly MATERIAL_COUNT_CACHE_TTL_MS = 2_000;
+  /** Giới hạn chờ HeadObject kiểm backup để storage chậm không treo lượt join của sinh viên. */
+  private static readonly BACKUP_CHECK_TIMEOUT_MS = 3_000;
   private readonly agentJoinAttempts = new Map<string, number[]>();
+
+  private readonly inFlightSessionByCode = new Map<
+    string,
+    Promise<Awaited<ReturnType<ExamSessionService['findByCode']>>>
+  >();
+  private readonly deliverablesCache = new Map<
+    string,
+    {
+      value: Awaited<ReturnType<ExamSessionService['listRequiredDeliverablesWithEntries']>>;
+      expiresAt: number;
+    }
+  >();
+  private readonly inFlightDeliverables = new Map<
+    string,
+    Promise<Awaited<ReturnType<ExamSessionService['listRequiredDeliverablesWithEntries']>>>
+  >();
+  private readonly roomCodeCache = new Map<string, { value: string; expiresAt: number }>();
+  private readonly inFlightRoomCode = new Map<string, Promise<string>>();
+  private readonly materialCountCache = new Map<string, { value: number; expiresAt: number }>();
+  private readonly inFlightMaterialCount = new Map<string, Promise<number>>();
 
   private finalizedSubscription?: Subscription;
   private materialAddedSubscription?: Subscription;
@@ -278,6 +303,7 @@ export class ExamSessionGateway
     // broadcast the way exam:finalize's status change legitimately is.
     this.materialAddedSubscription = this.events.materialAdded$.subscribe(
       ({ examSessionId }) => {
+        this.materialCountCache.delete(examSessionId);
         this.server.to(agentRoom(examSessionId)).emit('exam:materials-updated', {});
       },
     );
@@ -387,7 +413,7 @@ export class ExamSessionGateway
     // EXAM_SESSION_CODE_ALPHABET) — normalize whatever the agent typed so
     // matching never cares about case.
     const normalizedCode = dto.sessionCode.trim().toUpperCase();
-    const session = await this.examSessions.findByCode(normalizedCode);
+    const session = await this.findSessionByCodeCoalesced(normalizedCode);
     if (!session) {
       this.emitJoinFailure(client, dto.studentId, 'SESSION_NOT_FOUND', 'No exam session matches this code.');
       return;
@@ -395,7 +421,7 @@ export class ExamSessionGateway
 
     const now = Date.now();
     // Cửa vào rộng hơn giờ phát đề: phiên đã active thì được ngồi từ
-    // 5 phút trước startTime. listForAgent vẫn đóng đề đến đúng startTime.
+    // 5 phút trước startTime. countForAgent/listForAgent vẫn đóng đề đến đúng startTime.
     const isActive = isAgentJoinOpen(
       session.status,
       session.startTime,
@@ -403,7 +429,7 @@ export class ExamSessionGateway
       new Date(now),
     );
     if (!isActive) {
-      // Does NOT count toward the lockout (§5.2) — a patient early student
+      // Does NOT count toward the lockout (§5.2) - a patient early student
       // retrying is not spam. Does get its own, separate throttle (§6.3)
       // for the teacher broadcast below, so a repeatedly-retrying student
       // doesn't flood the lobby with one repeated event.
@@ -419,36 +445,22 @@ export class ExamSessionGateway
       return;
     }
 
-    // Defense-in-depth: open() đã flip scheduled→active + freeze cùng
-    // transaction (spec 2026-10-18). Giữ check này nếu status lệch roster
-    // (migrate cũ / lỗi tay). Không tự freeze ở join — ảnh chốt là chứng từ.
-    if (!(await this.sessionRoster.isFrozen(session.id))) {
-      this.logger.warn(`agent:join refused: session ${session.id} chưa đóng băng danh sách dự thi`);
-      this.emitJoinError(
-        client,
-        'SESSION_NOT_OPEN',
-        'Phiên chưa được mở. Giảng viên bấm "Mở phiên thi" trước khi sinh viên vào.',
-      );
-      return;
-    }
-
     // Security rule 1, hỏi ẢNH CHỐT của phiên này.
-    //
-    // Trước đợt thu hẹp master data, câu hỏi là "em có enrollment ở MÔN của
-    // phiên không" — cố ý, để sinh viên thi bù từ lớp khác cùng môn vào
-    // thẳng được. Bảng `course` biến mất nên chỗ neo đó mất theo.
-    //
-    // Thay nó bằng LỚP thì hỏng ca thi bù theo một kiểu khó thấy: duyệt một
-    // yêu cầu xin phép ghi enrollment ở lớp GỐC của em, chứ không ở lớp của
-    // phiên, nên chính người giám thị vừa cho vào lại bị từ chối ở cổng.
-    // Ảnh chốt không có vấn đề đó — nó CHÍNH LÀ "ai được ngồi phiên này",
-    // gồm cả lớp của phiên (chụp lúc mở) lẫn từng người được duyệt thêm.
-    //
-    // Guard `isFrozen` ngay phía trên bảo đảm ảnh chốt đã tồn tại tại đây,
-    // nên một dòng rỗng nghĩa là "không thuộc phiên này", không phải "chưa
-    // kịp lập danh sách".
+    // Tìm dòng của sinh viên trước: có dòng nghĩa là ảnh chốt chắc chắn đã
+    // tồn tại, tiết kiệm 1 truy vấn COUNT(*) cho mỗi lượt join hợp lệ. Chỉ
+    // gọi isFrozen khi không tìm thấy dòng để phân biệt SESSION_NOT_OPEN
+    // với NOT_ENROLLED.
     const enrollment = await this.sessionRoster.findEntry(session.id, dto.studentId);
     if (!enrollment) {
+      if (!(await this.sessionRoster.isFrozen(session.id))) {
+        this.logger.warn(`agent:join refused: session ${session.id} chưa đóng băng danh sách dự thi`);
+        this.emitJoinError(
+          client,
+          'SESSION_NOT_OPEN',
+          'Phiên chưa được mở. Giảng viên bấm "Mở phiên thi" trước khi sinh viên vào.',
+        );
+        return;
+      }
       this.logger.warn(
         `agent:join refused: ${dto.studentId} is not on session ${session.id} roster`,
       );
@@ -460,23 +472,32 @@ export class ExamSessionGateway
       return;
     }
 
-    const deliverablesWithEntries = await this.examSessions.listRequiredDeliverablesWithEntries(
-      session.id,
-    );
+    // Các tác vụ I/O độc lập chạy song song để 40-50 máy join đồng loạt
+    // không xếp hàng tuần tự qua pool DB và storage. recordJoin vẫn được
+    // await xong TRƯỚC khi emit agent:join:ack.
+    const [
+      deliverablesWithEntries,
+      roomCode,
+      location,
+      backupAvailable,
+      examMaterialCount,
+    ] = await Promise.all([
+      this.getDeliverablesWithEntriesCached(session.id),
+      this.resolveRoomCodeCached(session.roomId, session.roomName),
+      this.resolveComputerLocation(session.roomId, dto.machineName ?? null),
+      this.checkBackupAvailable(session.id, dto.studentId),
+      this.getMaterialCountForAgentCached(session, new Date()),
+      this.attendance.recordJoin(session.id, dto.studentId, session.startTime),
+    ]);
 
     // {SOMAY}: ưu tiên Vị trí (computer.location); không có thì mãPhòng_hostname.
-    const roomCode = await this.resolveRoomCode(session.roomId, session.roomName);
-    const location = await this.resolveComputerLocation(
-      session.roomId,
-      dto.machineName ?? null,
-    );
     const seatLabel = resolveSeatLabel({
       location,
       roomCode,
       hostname: dto.machineName ?? null,
     });
 
-    // Rendered once, here, and used for both fields of the ack — the agent
+    // Rendered once, here, and used for both fields of the ack - the agent
     // must never see two different names for the same deliverable.
     const filenameContext = {
       studentMssv: dto.studentId,
@@ -496,9 +517,9 @@ export class ExamSessionGateway
       entries: entries.length > 0 ? entries.map((e) => renderFilename(e, filenameContext)) : undefined,
     }));
 
-    // Stashed on the socket for handleDisconnect — a disconnecting socket
+    // Stashed on the socket for handleDisconnect - a disconnecting socket
     // has no other way to know which room/student it was. Note: the agent
-    // socket itself never joins any room (see teacherRoom's doc comment) —
+    // socket itself never joins any room (see teacherRoom's doc comment) -
     // `client.data` is enough for handleDisconnect to know which teacher
     // room to broadcast `agent:disconnected` to.
     client.data.studentId = dto.studentId;
@@ -514,37 +535,20 @@ export class ExamSessionGateway
     // mở được từ lớp đã gán nên fallback session.teacherId luôn có.
     client.data.homeTeacherId = enrollment.homeTeacherId ?? session.teacherId;
     // Đọc lại ở submission:confirm để render bản chụp entry bên trong file
-    // nén — seatLabel đã resolve lúc join; không ghi DB.
+    // nén - seatLabel đã resolve lúc join; không ghi DB.
     client.data.machineName = dto.machineName ?? null;
     client.data.seatLabel = seatLabel;
 
-    // Joined AFTER all validation passed, and only to the agents room —
+    // Joined AFTER all validation passed, and only to the agents room -
     // never teacherRoom (see its comment: that would leak every
     // classmate's {studentId, fullName} to an unauthenticated socket).
     // Needed so `exam:finalize` can reach this agent.
     await client.join(agentRoom(session.id));
 
-    // A storage hiccup must not cost a student their exam: not knowing
-    // whether a backup exists is worth strictly less than getting in.
-    let backupAvailable = false;
-    try {
-      backupAvailable = await this.storage.objectExists(
-        this.storage.buildBackupKey(session.id, dto.studentId),
-      );
-    } catch (error) {
-      this.logger.warn(
-        `could not check for a backup for ${dto.studentId}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-    }
-
-    const materialState = await this.materials.listForAgent(session, new Date());
-
     const ack: AgentJoinAck = {
       examSessionId: session.id,
       backupAvailable,
-      examMaterialCount: materialState.released ? materialState.materials.length : 0,
+      examMaterialCount,
       materialsReleaseAt: session.startTime.toISOString(),
       sessionName: session.name,
       studentName: enrollment.studentName,
@@ -552,15 +556,9 @@ export class ExamSessionGateway
       requiredDeliverables: resolved,
       endTime: session.endTime.toISOString(),
     };
-    // Awaited BEFORE the ack, not fired off after it. The agent replies to
-    // the ack — including by dying and reconnecting — so an unawaited write
-    // here can land after the disconnect it precedes, and the log comes out
-    // in an order that never happened. One extra round-trip buys an event
-    // stream that can be trusted to be in sequence.
-    await this.attendance.recordJoin(session.id, dto.studentId, session.startTime);
 
     // A join that actually succeeds is strong evidence this MSSV isn't
-    // being abused — see AgentJoinLockStore.clear for why this also wipes
+    // being abused - see AgentJoinLockStore.clear for why this also wipes
     // the escalation history, not just the failure count.
     this.agentJoinLocks.clear(dto.studentId);
 
@@ -818,6 +816,148 @@ export class ExamSessionGateway
    * stops spamming self-heals within one window without ever
    * disconnecting.
    */
+  /**
+   * Gộp các lượt `findByCode` đang chạy cùng thời điểm cho cùng một mã phiên
+   * (không cache TTL để trạng thái mở/chốt phiên luôn phản ánh ngay lập tức).
+   */
+  private findSessionByCodeCoalesced(
+    normalizedCode: string,
+  ): Promise<Awaited<ReturnType<ExamSessionService['findByCode']>>> {
+    const existing = this.inFlightSessionByCode.get(normalizedCode);
+    if (existing) {
+      return existing;
+    }
+    const pending = this.examSessions.findByCode(normalizedCode).finally(() => {
+      this.inFlightSessionByCode.delete(normalizedCode);
+    });
+    this.inFlightSessionByCode.set(normalizedCode, pending);
+    return pending;
+  }
+
+  private getDeliverablesWithEntriesCached(
+    examSessionId: string,
+  ): Promise<Awaited<ReturnType<ExamSessionService['listRequiredDeliverablesWithEntries']>>> {
+    const cached = this.deliverablesCache.get(examSessionId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return Promise.resolve(cached.value);
+    }
+    const existing = this.inFlightDeliverables.get(examSessionId);
+    if (existing) {
+      return existing;
+    }
+    const pending = this.examSessions
+      .listRequiredDeliverablesWithEntries(examSessionId)
+      .then((value) => {
+        this.deliverablesCache.set(examSessionId, {
+          value,
+          expiresAt: Date.now() + ExamSessionGateway.SESSION_META_CACHE_TTL_MS,
+        });
+        return value;
+      })
+      .finally(() => {
+        this.inFlightDeliverables.delete(examSessionId);
+      });
+    this.inFlightDeliverables.set(examSessionId, pending);
+    return pending;
+  }
+
+  private resolveRoomCodeCached(
+    roomId: string | null,
+    roomNameFallback: string,
+  ): Promise<string> {
+    if (!roomId) {
+      return Promise.resolve(roomNameFallback);
+    }
+    const cached = this.roomCodeCache.get(roomId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return Promise.resolve(cached.value);
+    }
+    const existing = this.inFlightRoomCode.get(roomId);
+    if (existing) {
+      return existing;
+    }
+    const pending = this.resolveRoomCode(roomId, roomNameFallback)
+      .then((value) => {
+        this.roomCodeCache.set(roomId, {
+          value,
+          expiresAt: Date.now() + ExamSessionGateway.SESSION_META_CACHE_TTL_MS,
+        });
+        return value;
+      })
+      .finally(() => {
+        this.inFlightRoomCode.delete(roomId);
+      });
+    this.inFlightRoomCode.set(roomId, pending);
+    return pending;
+  }
+
+  private getMaterialCountForAgentCached(
+    session: NonNullable<Awaited<ReturnType<ExamSessionService['findByCode']>>>,
+    now: Date,
+  ): Promise<number> {
+    if (now.getTime() < session.startTime.getTime()) {
+      return Promise.resolve(0);
+    }
+    const cached = this.materialCountCache.get(session.id);
+    if (cached && cached.expiresAt > Date.now()) {
+      return Promise.resolve(cached.value);
+    }
+    const existing = this.inFlightMaterialCount.get(session.id);
+    if (existing) {
+      return existing;
+    }
+    const pending = this.materials
+      .countForAgent(session, now)
+      .then((value) => {
+        this.materialCountCache.set(session.id, {
+          value,
+          expiresAt: Date.now() + ExamSessionGateway.MATERIAL_COUNT_CACHE_TTL_MS,
+        });
+        return value;
+      })
+      .finally(() => {
+        this.inFlightMaterialCount.delete(session.id);
+      });
+    this.inFlightMaterialCount.set(session.id, pending);
+    return pending;
+  }
+
+  /**
+   * Kiểm tra có bản backup trên storage hay không. Có timeout ngắn để một
+   * cú nghẽn storage không bao giờ làm sinh viên không vào được phòng thi.
+   */
+  private async checkBackupAvailable(
+    examSessionId: string,
+    studentId: string,
+  ): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const existsPromise = this.storage.objectExists(
+        this.storage.buildBackupKey(examSessionId, studentId),
+      );
+      // Nuốt rejection muộn nếu timeout thắng race, tránh unhandled rejection.
+      existsPromise.catch(() => undefined);
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`timeout after ${ExamSessionGateway.BACKUP_CHECK_TIMEOUT_MS}ms`)),
+          ExamSessionGateway.BACKUP_CHECK_TIMEOUT_MS,
+        );
+      });
+      return await Promise.race([existsPromise, timeoutPromise]);
+    } catch (error) {
+      this.logger.warn(
+        `could not check for a backup for ${studentId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return false;
+    } finally {
+      if (timer) {
+        clearTimeout(timer);
+      }
+    }
+  }
+
   /** Mã phòng catalog; không có roomId thì dùng snapshot roomName trên phiên. */
   private async resolveRoomCode(
     roomId: string | null,
