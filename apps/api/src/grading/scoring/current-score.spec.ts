@@ -46,3 +46,31 @@ describe('currentScore §14.2', () => {
     ).toEqual({ value: 7, source: 'computation' });
   });
 });
+
+/**
+ * Rubric theo câu hỏi trên đường điều tra (spec B §5.9, bảng consumers: `current-score.ts:24`, và qua nó
+ * `grade-export.data.ts`, `student-total.query.ts`): hàm chỉ đọc `pipeline` và các nguồn điểm, không đọc lỗi hay loại
+ * rubric, nên bài QS đi đúng nhánh investigator. Điểm lượt tính của bài QS đã ở thang M ("Tích lớn nhất": 7, không 28).
+ */
+describe('currentScore — bài rubric theo câu hỏi đường điều tra', () => {
+  // Bài QS ghi `ai_total_score` cùng lượt tính đầu (writeInitial), như bài rubric chung.
+  const qs: CurrentScoreInput = { ...base, aiTotalScore: '7.00' };
+
+  it('có latestComputationScore → nguồn computation, giá trị thang M', () => {
+    expect(currentScore({ ...qs, latestComputationScore: '7.00' })).toEqual({ value: 7, source: 'computation' });
+  });
+
+  it('xác nhận system_confirm (dòng teacher_review mang điểm) không thay nguồn: vẫn lượt tính', () => {
+    expect(
+      currentScore({ ...qs, latestScoredReview: { kind: 'system_confirm', finalScore: '7.00' }, latestComputationScore: '7.00' }),
+    ).toEqual({ value: 7, source: 'computation' });
+  });
+
+  it('đã chốt → lượt tính đã chốt; chấm tay thắng mọi nguồn', () => {
+    expect(currentScore({ ...qs, finalized: true, finalizedComputationScore: '7.00', latestComputationScore: '7.00' })).toEqual({
+      value: 7,
+      source: 'finalized',
+    });
+    expect(currentScore({ ...qs, latestManualScore: '6.50', latestComputationScore: '7.00' })).toEqual({ value: 6.5, source: 'manual' });
+  });
+});

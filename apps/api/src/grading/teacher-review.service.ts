@@ -12,6 +12,7 @@ import type { BulkRule } from './bulk-rules';
 import { AuditLogService } from '../admin/audit-log.service';
 import { BLOCKS_FINALIZE } from './lifecycle/grading-transitions';
 import { AdvanceExtra, advanceStatus } from './lifecycle/advance';
+import { rubricKindOfResult } from './scoring/rubric-kind';
 import { currentPriceVersion, latestComputationRow, lockTeacherScoring } from './scoring/score-inputs';
 
 /**
@@ -85,8 +86,12 @@ export class TeacherReviewService {
     // Đường này tính điểm từ verdict từng tiêu chí của `criterion_results` — khuôn one_shot, bài
     // đường điều tra không có — và dòng `review` không phải điểm hiện tại của đường đó (§14.2).
     if (result.pipeline === 'investigator') {
+      // Rubric theo câu hỏi (spec B §5.9) không có lỗi để bỏ: chỉ nhắc chấm tay. Loại rubric theo rubric ĐÃ GHIM.
+      const qs = (await rubricKindOfResult(this.dataSource.manager, result.id)) === 'qs';
       throw new ConflictException(
-        'Bài chấm theo bảng lỗi — sửa điểm bằng bỏ lỗi hoặc chấm tay, không bằng sửa tiêu chí',
+        qs
+          ? 'Bài chấm theo rubric theo câu hỏi — sửa điểm bằng chấm tay cả bài, không bằng sửa tiêu chí'
+          : 'Bài chấm theo bảng lỗi — sửa điểm bằng bỏ lỗi hoặc chấm tay, không bằng sửa tiêu chí',
       );
     }
     if (!this.isReviewable(result)) {

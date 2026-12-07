@@ -12,6 +12,8 @@ export type { ConfirmOutcome, ConfirmSkipReason } from './review-group-confirm';
 
 const GROUP_GONE = 'Nhóm này không còn bài nào gắn cờ trong phiên — hãy tải lại danh sách nhóm.';
 const NOT_IN_SESSION = 'Có bài không thuộc phiên thi này — không xác nhận gì cả.';
+const QS_KEY_ONE_RESULT =
+  'Khoá xác nhận một bài rubric theo câu hỏi chỉ nhận đúng một bài — danh sách bài phải bỏ trống hoặc chỉ gồm chính bài đó.';
 
 interface LockedRow {
   id: string;
@@ -47,7 +49,7 @@ export class ReviewGroupConfirmService {
    *   khác → 409 cả lô (giảng viên đang nhìn một nhóm đã đổi); bài không đủ điều kiện → `skipped` kèm lý do.
    * - Khoá `qs:<resultId>` (spec B §5.9): nhóm MỘT bài của một bài rubric theo câu hỏi — bài này không vào nhóm lỗi
    *   nào. Dựng ở `qsGroup` thay cho `groupRows(...)`; mọi bước sau (khoá dòng, `confirmVerdict`, `writeConfirm`,
-   *   `advanceStatus`) là đúng đường của nhóm thường.
+   *   `advanceStatus`) là đúng đường của nhóm thường. `resultIds` đi kèm phải vắng hoặc đúng `[<resultId>]` (khác → 400).
    */
   async confirmGroup(
     sessionId: string,
@@ -60,6 +62,14 @@ export class ReviewGroupConfirmService {
       await lockTeacherScoring(m, session.teacherId);
 
       const key = parseConfirmKey(dto.key);
+      // Khoá `qs:<id>` là nhóm của ĐÚNG MỘT bài: `resultIds` (nếu có) phải là đúng `[<id>]`. Nêu thêm hay nêu bài khác là
+      // một yêu cầu sai dạng → 400 cả lô, trước mọi câu đọc bài; không để bài kia rơi vào `skipped` hay `other_group`.
+      if (key.kind === 'qs' && key.resultId !== null && dto.resultIds !== undefined) {
+        const [only, ...rest] = dto.resultIds;
+        if (rest.length > 0 || only?.toLowerCase() !== key.resultId) {
+          throw new BadRequestException(QS_KEY_ONE_RESULT);
+        }
+      }
       const groupIds =
         key.kind === 'qs'
           ? await this.qsGroup(m, session.id, key.resultId)

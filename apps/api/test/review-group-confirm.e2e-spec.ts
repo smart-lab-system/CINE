@@ -385,7 +385,7 @@ describe('Xác nhận hàng loạt theo nhóm lỗi (e2e)', () => {
     expect(groups.flatMap((g) => [...g.resultIds, ...g.sampleResultIds])).not.toContain(qs);
   });
 
-  it('(qs-b) bài QS nêu trong resultIds của khoá nhóm thường → 409 cả lô, không ghi gì — kể cả bài QS đã chấm tay; khoá qs: nêu thêm bài khác → 409', async () => {
+  it('(qs-b) bài QS nêu trong resultIds của khoá nhóm thường → 409 cả lô, không ghi gì — kể cả bài QS đã chấm tay; khoá qs: nêu thêm bài khác → 400', async () => {
     const w = await world('qs-b');
     const a = await flagged(w);
     const clean = await flaggedClean(w);
@@ -396,8 +396,9 @@ describe('Xác nhận hàng loạt theo nhóm lỗi (e2e)', () => {
     await confirm(w.owner.token, w.ctx.sessionId, { key: 'none', resultIds: [clean, qs] }).expect(409);
     await confirm(w.owner.token, w.ctx.sessionId, { key: 'none', resultIds: [clean, manual] }).expect(409);
     await confirm(w.owner.token, w.ctx.sessionId, { key: await keyOf(w, w.bien.ruleId), resultIds: [a, qs] }).expect(409);
-    // Khoá `qs:` là đúng MỘT bài: bài rubric chung (đủ điều kiện, thuộc nhóm của nó) nêu kèm → 409 cả lô.
-    await confirm(w.owner.token, w.ctx.sessionId, { key: `qs:${qs}`, resultIds: [qs, a] }).expect(409);
+    // Khoá `qs:` là đúng MỘT bài: nêu kèm bài khác (ở đây bài rubric chung đủ điều kiện) → 400 cả lô (ghi nợ task 9;
+    // trước đó là 409 vì bài kia thuộc nhóm khác — xem ca qs-e).
+    await confirm(w.owner.token, w.ctx.sessionId, { key: `qs:${qs}`, resultIds: [qs, a] }).expect(400);
 
     for (const id of [a, clean, qs, manual]) {
       expect(await statusOf(id)).toBe('flagged_for_review');
@@ -462,5 +463,30 @@ describe('Xác nhận hàng loạt theo nhóm lỗi (e2e)', () => {
     expect((await reviewsOf(manual)).map((r) => r.kind)).toEqual(['manual_score']);
     expect(await statusOf(foreign)).toBe('flagged_for_review');
     expect(await reviewsOf(foreign)).toEqual([]);
+  });
+
+  it('(qs-e) khoá qs:<id> chỉ nhận đúng MỘT bài: resultIds khác đúng [<id>] → 400, không ghi gì (kể cả bài kèm theo là bài chấm tay, vốn từng ra 200 skipped); resultIds = [<id>] → như khi vắng', async () => {
+    const w = await world('qs-e');
+    const qs = await qsFlagged(w);
+    const other = await qsFlagged(w);
+    // Bài rubric chung đã chấm tay: trước ghi nợ này, `{ key: qs:X, resultIds: [X, Y] }` ra 200 với Y skipped has_manual.
+    const manual = await flagged(w);
+    await manualScore(w, manual);
+
+    for (const resultIds of [[qs, manual], [manual], [other], [qs, other]]) {
+      const res = await confirm(w.owner.token, w.ctx.sessionId, { key: `qs:${qs}`, resultIds }).expect(400);
+      expect(res.body.message).toMatch(/đúng một bài/);
+    }
+    for (const id of [qs, other, manual]) {
+      expect(await statusOf(id)).toBe('flagged_for_review');
+      expect((await reviewsOf(id)).filter((r) => r.kind === 'system_confirm')).toEqual([]);
+    }
+
+    expect((await confirm(w.owner.token, w.ctx.sessionId, { key: `qs:${qs}`, resultIds: [qs] }).expect(200)).body).toEqual({
+      confirmed: 1,
+      skipped: [],
+    });
+    expect(await statusOf(qs)).toBe('teacher_reviewed');
+    expect(await statusOf(other)).toBe('flagged_for_review');
   });
 });

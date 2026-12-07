@@ -1,5 +1,7 @@
 import type { DataSource } from 'typeorm';
+import * as breaker from '../auto-breaker/breaker-queries';
 import { loadResultDetail } from './result-detail';
+import * as scoreInputs from './score-inputs';
 import type { GradingResultEntity } from '../entities/grading-result.entity';
 
 function resultEntity(over: Partial<GradingResultEntity> = {}): GradingResultEntity {
@@ -102,9 +104,13 @@ describe('loadResultDetail() — challengeNotes (bước 6)', () => {
   });
 });
 
-/** Định tuyến theo nội dung SQL, không theo thứ tự gọi: một lượt đọc có nhiều truy vấn, thứ tự dễ đổi. */
-function routedDataSource(routes: [RegExp, unknown][]): DataSource {
+/**
+ * Định tuyến theo nội dung SQL, không theo thứ tự gọi: một lượt đọc có nhiều truy vấn, thứ tự dễ đổi. `seen` (nếu có)
+ * nhận mọi câu SQL đã chạy, theo thứ tự.
+ */
+function routedDataSource(routes: [RegExp, unknown][], seen?: string[]): DataSource {
   const query = jest.fn(async (sql: string) => {
+    seen?.push(sql);
     const hit = routes.find(([pattern]) => pattern.test(sql));
     if (!hit) throw new Error(`không có route cho SQL: ${sql.slice(0, 90)}`);
     return hit[1];
@@ -148,6 +154,8 @@ describe('loadResultDetail() — hồ sơ có lượt tính điểm (Task 13, E1
 
   function fixture(): DataSource {
     return routedDataSource([
+      // Loại rubric đã ghim (`rubricKindOfResult`, spec B): rubric chung.
+      [/SELECT rb\.kind FROM examcollect\.grading_result/, [{ kind: 'qa' }]],
       [/test_bundle_id, breakdown FROM examcollect\.score_computation/, [{
         id: 'c-1', score: '7.00', price_table_version_id: 'pv-1', test_bundle_id: 'b-1',
         breakdown: {
@@ -204,6 +212,7 @@ describe('loadResultDetail() — hồ sơ có lượt tính điểm (Task 13, E1
   it('hồ sơ cũ không có modelCeiling → bảng đóng góp rỗng; bài không ghim gói test → testBundle null', async () => {
     const legacy = { ...stored, modelCeiling: undefined };
     const ds = routedDataSource([
+      [/SELECT rb\.kind FROM examcollect\.grading_result/, [{ kind: 'qa' }]],
       [/test_bundle_id, breakdown FROM examcollect\.score_computation/, [{
         id: 'c-1', score: '7.00', price_table_version_id: null, test_bundle_id: null,
         breakdown: {
@@ -224,5 +233,183 @@ describe('loadResultDetail() — hồ sơ có lượt tính điểm (Task 13, E1
     const detail = await loadResultDetail(ds, resultEntity());
     expect(detail.confidenceTerms).toEqual([]);
     expect(detail.testBundle).toBeNull();
+  });
+
+  it('rubric chung (cũ lẫn mới): qs = null, không có khối qs nào được dựng', async () => {
+    const detail = await loadResultDetail(fixture(), resultEntity());
+    expect(detail.qs).toBeNull();
+    expect(detail.breakdown?.qs).toBeUndefined();
+  });
+});
+
+/**
+ * Rubric theo câu hỏi (spec B §5.9, bảng consumers `result-detail.ts:113-141`): không có luật, giá hay cầu dao để đọc —
+ * mọi thứ của bài nằm trong `stored.qs` và `breakdown.qs`. Không có route nào cho câu đọc luật, độ khớp hay giá trong
+ * nguồn dữ liệu giả dưới: gọi tới là ném "không có route", nên ca xanh chứng minh KHÔNG có câu đọc đó.
+ */
+describe('loadResultDetail() — bài rubric theo câu hỏi', () => {
+  const qs = {
+    version: 1,
+    approaches: [
+      {
+        approachKey: 'sliding_window',
+        steps: [
+          { stepKey: 'sliding_window_s1', verdict: 'met', claimedVerdict: 'met', toolCallIds: ['tc-1'], evidenceKind: 'executed', note: null },
+          {
+            stepKey: 'sliding_window_s2',
+            verdict: 'not_met',
+            claimedVerdict: 'met',
+            toolCallIds: [],
+            evidenceKind: 'none',
+            note: 'dẫn mã bịa',
+            rejected: 'fabricated_tool_call',
+          },
+        ],
+      },
+    ],
+    selectionReason: 'Bài dùng hai con trỏ trượt qua mảng',
+    rejectedApproaches: [{ approachKey: 'la', reason: 'unknown_approach' }],
+    rejectedSteps: [{ approachKey: 'sliding_window', stepKey: 'sliding_window_s2', reason: 'fabricated_tool_call' }],
+    challenge: {
+      perStep: [{ approachKey: 'sliding_window', stepKey: 'sliding_window_s1', status: 'confirmed', toolCallIds: ['tinh_dung-tc-1'] }],
+      caseNotes: [{ lens: 'gian_lan', suspected: false, concluded: true, note: 'không thấy dấu hiệu gian lận' }],
+    },
+  };
+  const qsStored = {
+    version: 1,
+    modelCeiling: 0.8,
+    rulesSeen: [],
+    ruleTable: [],
+    // Đường QS không chạy phản biện của bảng lỗi: phản biện theo bước nằm trong `qs.challenge`.
+    challenge: null,
+    result: {
+      kind: 'verdict',
+      verdict: null,
+      rejected: [],
+      ungradable: null,
+      flags: [],
+      confidenceCap: 1,
+      replay: null,
+      summary: '',
+      investigation: {
+        toolCalls: [{ id: 'tc-1', tool: 'run_tests', status: 'ok', structuredRef: 'tc-1' }],
+        structuredResults: {
+          'tc-1': {
+            kind: 'run_tests',
+            compile: null,
+            aborted: false,
+            host: null,
+            cases: [
+              { name: 'c1', group: 'co_ban', status: 'pass', diff: null, ms: 3 },
+              { name: 'c2', group: 'bien', status: 'fail', diff: '- 4\n+ 5', ms: 5 },
+            ],
+          },
+        },
+      },
+      usage: { inputTokens: 0, outputTokens: 0 },
+    },
+    qs,
+  };
+  const qsBreakdown = {
+    selectedApproachKey: 'sliding_window',
+    selectionSource: 'code_highest_earned',
+    approachMaxHundredths: 700,
+    scaleMaxHundredths: 700,
+    earnedHundredths: 300,
+    problemPointsHundredths: 700,
+    candidates: [{ approachKey: 'sliding_window', earnedHundredths: 300, approachMaxHundredths: 700 }],
+    perStep: [],
+  };
+
+  /** Nguồn giả của bài QS: lượt tính mang điểm 3,00/7, gói test hai ca, rubric đã ghim `kind = 'qs'`. */
+  function qsFixture(over: { stored?: unknown; computation?: unknown[] } = {}) {
+    const seen: string[] = [];
+    const ds = routedDataSource([
+      [/test_bundle_id, breakdown FROM examcollect\.score_computation/, over.computation ?? [{
+        id: 'c-1', score: '3.00', price_table_version_id: null, test_bundle_id: 'b-1',
+        breakdown: {
+          errors: [], perCriterion: [], caseFlags: [{ code: 'qs_auto_disabled', detail: 'luôn do giảng viên duyệt' }], errorFlags: [],
+          confidence: 0.8, mismatchedRules: [], notConsidered: [], ungradable: null, qs: qsBreakdown,
+        },
+      }]],
+      [/FROM examcollect\.grading_attempt/, [{ investigation: over.stored ?? qsStored }]],
+      [/SELECT rb\.kind FROM examcollect\.grading_result/, [{ kind: 'qs' }]],
+      [/FROM examcollect\.grading_test_bundle WHERE id/, [{ id: 'b-1', version: 1, origin: 'teacher', filename: null, approved_at: new Date('2026-12-01') }]],
+      [/FROM examcollect\.grading_test_case WHERE bundle_id/, [
+        { caseKey: 'c1', group: 'co_ban', input: '1', expectedOutput: '1', constraintQuote: null, autoDroppedReason: null },
+        { caseKey: 'c2', group: 'bien', input: '2', expectedOutput: '4', constraintQuote: null, autoDroppedReason: null },
+      ]],
+      [/FROM examcollect\.grading_result g\s+LEFT JOIN examcollect\.score_computation fc/, [{ latestComputationScore: '3.00', finalizedComputationScore: null, latestManualScore: null }]],
+      [/FROM examcollect\.teacher_review tr/, []],
+    ], seen);
+    return { ds, seen };
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('khối qs đọc từ stored.qs: lý do chọn, cách giải đã xác minh, hai danh sách bị từ chối, phản biện theo bước', async () => {
+    const detail = await loadResultDetail(qsFixture().ds, resultEntity());
+    expect(detail.qs).toEqual({
+      selectionReason: qs.selectionReason,
+      approaches: qs.approaches,
+      rejectedApproaches: qs.rejectedApproaches,
+      rejectedSteps: qs.rejectedSteps,
+      challenge: qs.challenge,
+    });
+    expect(detail.breakdown?.qs).toEqual(qsBreakdown);
+    expect(detail.currentScore).toBe(3);
+  });
+
+  it('breakdown.errors và confidenceTerms rỗng; challengeNotes lấy từ qs.challenge.caseNotes; không kết luận per-error nào', async () => {
+    const detail = await loadResultDetail(qsFixture().ds, resultEntity());
+    expect(detail.breakdown?.errors).toEqual([]);
+    expect(detail.confidenceTerms).toEqual([]);
+    expect(detail.challengeNotes).toEqual(qs.challenge.caseNotes);
+    expect(detail.challengeVerdicts).toEqual([]);
+    expect(detail.noErrorAgreement).toEqual({ n: 0, disagreements: 0, paused: false });
+  });
+
+  it('gói test: ca chạy có kết quả, nhưng không nhóm nào mang luật', async () => {
+    const detail = await loadResultDetail(qsFixture().ds, resultEntity());
+    expect(detail.testBundle).toMatchObject({ id: 'b-1', caseCount: 2, unmeasuredRules: [] });
+    expect(detail.testBundle!.groups.map((g) => [g.group, g.rules])).toEqual([
+      ['co_ban', []],
+      ['bien', []],
+    ]);
+    expect(detail.testBundle!.groups.flatMap((g) => g.cases.map((c) => [c.caseKey, c.status]))).toEqual([
+      ['c1', 'pass'],
+      ['c2', 'fail'],
+    ]);
+  });
+
+  it('KHÔNG đọc luật, giá, độ khớp hay cầu dao: không gọi loadRuleSnapshots / đếm nhãn / hỏi cầu dao, không câu SQL nào chạm các bảng đó', async () => {
+    const spies = [
+      jest.spyOn(scoreInputs, 'loadRuleSnapshots'),
+      jest.spyOn(scoreInputs, 'teacherOfResult'),
+      jest.spyOn(breaker, 'countRuleLabelsSinceReset'),
+      jest.spyOn(breaker, 'countNoErrorLabelsSinceReset'),
+      jest.spyOn(breaker, 'isRuleBreakerOpen'),
+      jest.spyOn(breaker, 'isNoErrorBreakerOpen'),
+    ];
+    const { ds, seen } = qsFixture();
+    await loadResultDetail(ds, resultEntity());
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    expect(seen.filter((sql) => /error_rule|rubric_error|audit_rule_label|audit_no_error_label|auto_rule_breaker/.test(sql))).toEqual([]);
+  });
+
+  it('bài QS chưa có lượt tính (dưới sàn khi chấm): qs vẫn đọc từ hồ sơ, challengeNotes từ qs.challenge, không đọc gì thêm', async () => {
+    const { ds } = qsFixture({ computation: [] });
+    const detail = await loadResultDetail(ds, resultEntity());
+    expect(detail.breakdown).toBeNull();
+    expect(detail.qs?.selectionReason).toBe(qs.selectionReason);
+    expect(detail.challengeNotes).toEqual(qs.challenge.caseNotes);
+    expect(detail.testBundle).toBeNull();
+  });
+
+  it('hồ sơ QS chưa có phản biện (qs.challenge null) → challengeNotes rỗng, qs.challenge null', async () => {
+    const { ds } = qsFixture({ stored: { ...qsStored, qs: { ...qs, challenge: null } } });
+    const detail = await loadResultDetail(ds, resultEntity());
+    expect(detail.challengeNotes).toEqual([]);
+    expect(detail.qs?.challenge).toBeNull();
   });
 });

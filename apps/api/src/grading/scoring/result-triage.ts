@@ -12,6 +12,11 @@ export interface ResultTriage {
   caseFlags: { code: string; detail: string }[];
   errorFlags: { ruleKey: string; code: string }[];
   counts: { counted: number; unpriced: number; refuted: number; excluded: number };
+  /**
+   * Có (và chỉ là `true`) khi lượt tính mang khối `qs` — bài chấm theo rubric theo câu hỏi (spec B §5.9): `counts`
+   * toàn 0 vì không có lỗi để tìm, không phải "không tìm thấy lỗi nào". Vắng mặt ở bài rubric chung.
+   */
+  qs?: true;
 }
 
 export function triageOf(input: {
@@ -29,5 +34,6 @@ export function triageOf(input: {
     caseFlags: breakdown.caseFlags.map((f) => ({ code: f.code, detail: f.detail })),
     errorFlags: breakdown.errorFlags.map((f) => ({ ruleKey: f.ruleKey, code: f.code })),
     counts,
+    ...(breakdown.qs ? { qs: true as const } : {}),
   };
 }

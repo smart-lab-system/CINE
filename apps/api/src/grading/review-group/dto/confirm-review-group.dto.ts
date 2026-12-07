@@ -9,6 +9,8 @@ export class ConfirmReviewGroupDto {
   /**
    * Khoá nhóm đúng như `GET exam-sessions/:id/review-groups` trả (`ReviewGroup.key`): `${rubricVersionId}:${ruleId}`,
    * `multi` hoặc `none`. Server không tách chuỗi này; nó dựng lại nhóm của phiên rồi so khoá.
+   * Hoặc `qs:<resultId>`: xác nhận ĐÚNG MỘT bài chấm theo rubric theo câu hỏi (bài này không thuộc nhóm lỗi nào, nên
+   * không có trong danh sách nhóm); `resultIds` đi kèm phải vắng hoặc đúng `[<resultId>]`.
    */
   @IsString()
   @IsNotEmpty()
