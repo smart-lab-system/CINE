@@ -78,7 +78,7 @@ describe('QS_STEP_CHALLENGE_JSON_SCHEMA — khuôn của lăng kính Tính đún
   const conclusionObject = (schema: Obj): Obj =>
     ((schema.properties as Obj).conclusion as { anyOf: Obj[] }).anyOf.find((b) => b.type === 'object')!;
 
-  it('y hệt khuôn per-error, chỉ thêm "reason" (chuỗi hay null) vào kết luận — KHÔNG bắt buộc', () => {
+  it('y hệt khuôn per-error, chỉ thêm "reason" (chuỗi hay null) vào kết luận — có trong required vì request gửi strict', () => {
     const props = QS_STEP_CHALLENGE_JSON_SCHEMA.properties as Obj;
     const base = PER_ERROR_JSON_SCHEMA.properties as Obj;
     expect(props.action).toEqual(base.action);
@@ -89,8 +89,31 @@ describe('QS_STEP_CHALLENGE_JSON_SCHEMA — khuôn của lăng kính Tính đún
     const qs = conclusionObject(QS_STEP_CHALLENGE_JSON_SCHEMA);
     const per = conclusionObject(PER_ERROR_JSON_SCHEMA);
     expect(qs.additionalProperties).toBe(false);
-    expect(qs.required).toEqual(['status', 'toolCallIds']);
+    expect(qs.required).toEqual(['status', 'toolCallIds', 'reason']);
+    expect(per.required).toEqual(['status', 'toolCallIds']);
     expect(qs.properties).toEqual({ ...(per.properties as Obj), reason: { anyOf: [{ type: 'string' }, { type: 'null' }] } });
+  });
+
+  it('strict (fix round 2, mục 1): mọi đối tượng của khuôn QS khai đủ required và cấm trường lạ — cùng luật protocol.spec.ts', () => {
+    const walk = (node: unknown): void => {
+      if (!node || typeof node !== 'object') return;
+      const n = node as Record<string, unknown>;
+      if (n.type === 'object') {
+        expect(n.additionalProperties).toBe(false);
+        expect(new Set(n.required as string[])).toEqual(new Set(Object.keys(n.properties as object)));
+      }
+      Object.values(n).forEach(walk);
+    };
+    let objects = 0;
+    const count = (node: unknown): void => {
+      if (!node || typeof node !== 'object') return;
+      if ((node as Obj).type === 'object') objects++;
+      Object.values(node as Obj).forEach(count);
+    };
+    for (const schema of [QS_STEP_CHALLENGE_JSON_SCHEMA, QS_OMISSION_JSON_SCHEMA]) walk(schema);
+    count(QS_STEP_CHALLENGE_JSON_SCHEMA);
+    // gốc, một lời gọi, kết luận: cây đi tới tận nhánh object của conclusion.
+    expect(objects).toBe(3);
   });
 
   it('PER_ERROR_JSON_SCHEMA không đổi: kết luận vẫn chỉ có status và toolCallIds', () => {

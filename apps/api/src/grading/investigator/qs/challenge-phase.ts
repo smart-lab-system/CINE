@@ -7,6 +7,7 @@ import { CHALLENGE_PHASE_BUDGET_MS } from '../lens-loop';
 import type { InvestigationContext, ToolCall, Verdict } from '../types';
 import { UsageByModel, UsageSink } from '../usage-sink';
 import type { QsInvestigateOutput } from './investigate-qs';
+import { QS_LENS_INCONCLUSIVE } from './lens-protocol';
 
 /**
  * Pha phản biện của rubric theo câu hỏi (spec B §5.7). Hàm thuần như `runChallengePhase`: không DB, không nest; lăng
@@ -57,11 +58,18 @@ const EMPTY_VERDICT: Verdict = { errors: [], missingRules: [], injectionAttempt:
 /**
  * Dùng lại NGUYÊN một lăng kính cấp bài của đường bảng lỗi (Gian lận gần như không phụ thuộc luật, spec 5.7) với verdict
  * rỗng: rubric theo câu hỏi không có lỗi nào. Hồ sơ bước không được chuyển vào. Không bọc lỗi — pha phản biện bọc.
+ *
+ * Lăng kính bên trong không kết luận được (`concluded: false`) → ghi chú thay bằng `QS_LENS_INCONCLUSIVE` (fix round 2,
+ * mục 4): ghi chú của đường bảng lỗi mang nguyên `failure` của `runLensLoop` (bad_output, nhãn bậc), mà `decideQs` in ghi
+ * chú cho giảng viên. Chỉ đổi ở đây; văn bản của `CheatingLens` giữ nguyên cho đường bảng lỗi. Chi tiết vẫn ở logger.warn.
  */
 export function adaptCaseLens(lens: CaseLens): QsCaseLens {
   return {
     name: lens.name,
-    review: (ctx, _qs, toolCalls, usage, deadline) => lens.review(ctx, EMPTY_VERDICT, toolCalls, usage, deadline),
+    review: async (ctx, _qs, toolCalls, usage, deadline) => {
+      const note = await lens.review(ctx, EMPTY_VERDICT, toolCalls, usage, deadline);
+      return note.concluded ? note : { ...note, note: QS_LENS_INCONCLUSIVE };
+    },
   };
 }
 
@@ -72,8 +80,13 @@ export const QS_LENS_MIN_START_MS = 60_000;
 /**
  * Lăng kính nhận hạn chót SỚM hơn nhát cắt của pha chừng này (fix round 1, R-Y). Lăng kính dừng ở hạn của nó, ghi token
  * vào sink rồi mới trả về; nếu hạn của lăng kính TRÙNG nhát cắt thì hai bên chạy đua đúng một khoảnh khắc và nhát cắt
- * thường thắng (provider, sandbox trả lời trễ hơn hạn vài trăm ms), làm rơi token của lần hỏi cuối. Khoảng đệm cũng
- * nuốt độ trễ khi huỷ một lần chạy sandbox. Nhát cắt ở `CHALLENGE_PHASE_BUDGET_MS` vẫn giữ làm lưới an toàn.
+ * thường thắng (provider trả lời trễ hơn hạn vài trăm ms), làm rơi token của lần hỏi cuối. Nhát cắt ở
+ * `CHALLENGE_PHASE_BUDGET_MS` vẫn giữ làm lưới an toàn.
+ *
+ * Ngoại lệ đã biết: một lần chạy sandbox có thể sống quá hạn của lăng kính nhiều hơn khoảng đệm. `ToolRunner` chỉ chặn
+ * `budgetMs` (phần chạy) theo hạn; `SandboxClient` còn chờ thêm thời gian xếp hàng (`queueWaitMs`, mặc định 30 giây cho
+ * exec), cộng 1 giây trần ngoài và tới 2 giây cho `job.remove()`. Khi đó nhát cắt thắng, lăng kính bị bỏ và
+ * `usageComplete` là false — người gọi lưu `costUsd = null` (phía bảo thủ), không ghi một chi phí thiếu như số thật.
  */
 export const QS_LENS_DEADLINE_MARGIN_MS = 10_000;
 
@@ -178,10 +191,12 @@ export interface QsChallengePhaseResult {
  *
  * Hai tầng giờ (fix round 1, R-Y). Tầng 1, tại nguồn: mọi lăng kính nhận hạn chót tuyệt đối
  * `bắt đầu pha + CHALLENGE_PHASE_BUDGET_MS − QS_LENS_DEADLINE_MARGIN_MS`; `runLensLoop` dừng mọi lần hỏi model và mọi
- * lời gọi công cụ ở đó, ghi token rồi trả về, nên lăng kính chậm vẫn kết thúc TRƯỚC nhát cắt và token của nó nằm trong
- * `usageByModel`. Tầng 2, lưới an toàn: pha bị cắt CỨNG ở `CHALLENGE_PHASE_BUDGET_MS` (trần job `gradeJobTimeoutMs` cộng
- * đúng số này) cho lăng kính không tôn trọng hạn; lăng kính còn chạy lúc cắt bị bỏ, kết luận muộn không được đọc, token
- * nó tiêu sau lúc cắt không vào `usageByModel`, và `usageComplete` là false.
+ * lời gọi công cụ ở đó, ghi token rồi trả về, nên một lăng kính chậm VÌ MODEL thường kết thúc trước nhát cắt và token
+ * của nó nằm trong `usageByModel`. Không phải luôn luôn: một lần chạy sandbox phải chờ hàng đợi có thể sống quá hạn của
+ * lăng kính lâu hơn khoảng đệm (xem `QS_LENS_DEADLINE_MARGIN_MS`). Tầng 2, lưới an toàn: pha bị cắt CỨNG ở
+ * `CHALLENGE_PHASE_BUDGET_MS` (trần job `gradeJobTimeoutMs` cộng đúng số này) cho lăng kính không tôn trọng hạn hay còn
+ * kẹt ở sandbox; lăng kính còn chạy lúc cắt bị bỏ, kết luận muộn không được đọc, token nó tiêu sau lúc cắt không vào
+ * `usageByModel`, và `usageComplete` là false.
  *
  * Bước không kịp → `unverified` kèm lý do hết giờ (cờ `challenge_incomplete` ở `decideQs`); lăng kính cấp bài không kịp
  * → `concluded: false`. Lỗi của lăng kính theo bước → `unverified`, không bao giờ `refuted`; lỗi của lăng kính cấp bài →

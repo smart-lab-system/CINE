@@ -146,6 +146,14 @@ describe('QsCorrectnessLens — xác minh lại MỘT bước đã khẳng đị
     expect(await staticLens.review(input(STATIC))).toEqual({ status: 'refuted', toolCallIds: ['tinh_dung-tc-2'], reason: 'không khởi tạo biến' });
   });
 
+  it('fix round 2, mục 3 — bước chạy mã chỉ trích list_files ok của CHÍNH nó (không đủ chuẩn) → dùng mã run_tests đủ chuẩn của nó', async () => {
+    const lens = new QsCorrectnessLens({ models: [scripted([turn(call('list_files'), call('run_tests')), conclude('confirmed', ['tinh_dung-tc-1'])])], sandbox: passAll() });
+    expect((await lens.review(input())).toolCallIds).toEqual(['tinh_dung-tc-2']);
+    // Trích lẫn cả hai: chỉ giữ mã đủ chuẩn.
+    const mixed = new QsCorrectnessLens({ models: [scripted([turn(call('list_files'), call('run_tests')), conclude('confirmed', ['tinh_dung-tc-1', 'tinh_dung-tc-2'])])], sandbox: passAll() });
+    expect((await mixed.review(input())).toolCallIds).toEqual(['tinh_dung-tc-2']);
+  });
+
   it('mục 3 — trích ít nhất một mã ok của chính nó → giữ đúng các mã đó, không thêm', async () => {
     const lens = new QsCorrectnessLens({ models: [scripted([turn(call('run_tests'), call('run', { input: '3\n' })), conclude('confirmed', ['tc-1', 'tinh_dung-tc-2'])])], sandbox: passAll() });
     expect((await lens.review(input())).toolCallIds).toEqual(['tinh_dung-tc-2']);

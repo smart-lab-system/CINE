@@ -80,10 +80,11 @@ export class QsCorrectnessLens implements QsStepChallenger {
           : `lăng kính Tính đúng ${verb} bước này mà không tự chạy thử lần nào — không được tin`,
       );
     }
-    // Chỉ giữ mã trích dẫn là lời gọi `ok` CỦA CHÍNH lăng kính; lọc xong mà rỗng (model trích sai, trích mã của agent
-    // chấm, hay không trích) thì dùng các lời gọi đủ chuẩn của chính nó — một phán quyết luôn mang ít nhất một mã của mình.
-    const okIds = new Set(r.toolCalls.filter((t) => t.status === 'ok').map((t) => t.id));
-    const cited = r.conclusion.toolCallIds.filter((id) => okIds.has(id));
+    // Chỉ giữ mã trích dẫn là lời gọi ĐỦ CHUẨN (ok, đúng loại) CỦA CHÍNH lăng kính (fix round 2, mục 3): bước chạy mã
+    // không được dẫn chứng bằng list_files của chính nó. Lọc xong mà rỗng (model trích sai, trích mã của agent chấm, trích
+    // lời gọi không đủ chuẩn, hay không trích) thì dùng các lời gọi đủ chuẩn của chính nó — luôn ít nhất một mã của mình.
+    const qualifyingIds = new Set(qualifying.map((t) => t.id));
+    const cited = r.conclusion.toolCallIds.filter((id) => qualifyingIds.has(id));
     const toolCallIds = cited.length > 0 ? cited : qualifying.map((t) => t.id);
     return { status: r.conclusion.status, toolCallIds, ...(r.conclusion.reason === undefined ? {} : { reason: r.conclusion.reason }) };
   }

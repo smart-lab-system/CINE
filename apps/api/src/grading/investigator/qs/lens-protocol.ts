@@ -31,9 +31,11 @@ function perErrorConclusionObject(): Record<string, unknown> {
 
 /**
  * Khuôn gửi model của lăng kính Tính đúng theo bước (fix round 1, mục 2): y hệt `PER_ERROR_JSON_SCHEMA` nhưng
- * `conclusion` có thêm `reason` — chuỗi hay null, KHÔNG bắt buộc. Prompt bước đòi lý do, và với
- * `additionalProperties:false` một provider ép khuôn sẽ gạt mất (hay từ chối) khoá không khai báo. Không sửa
- * `PER_ERROR_JSON_SCHEMA`: hai lăng kính per-error cũ dùng chung nó và nằm ngoài phạm vi.
+ * `conclusion` có thêm `reason` — chuỗi hay null. Prompt bước đòi lý do, và với `additionalProperties:false` một provider
+ * ép khuôn sẽ gạt mất (hay từ chối) khoá không khai báo. `reason` NẰM TRONG `required` (fix round 2, mục 1): request gửi
+ * `strict: true`, và strict đòi mọi khoá của `properties` có trong `required` (luật "required = mọi khoá" của repo; xem
+ * `advocate-schema.ts` về HTTP 400). "Không có lý do" viết bằng `null`, bộ đọc `parsePerErrorReply` đổi null thành vắng.
+ * Không sửa `PER_ERROR_JSON_SCHEMA`: hai lăng kính per-error cũ dùng chung nó và nằm ngoài phạm vi.
  */
 export const QS_STEP_CHALLENGE_JSON_SCHEMA: Record<string, unknown> = (() => {
   const object = perErrorConclusionObject();
@@ -45,7 +47,11 @@ export const QS_STEP_CHALLENGE_JSON_SCHEMA: Record<string, unknown> = (() => {
       conclusion: {
         anyOf: [
           { type: 'null' },
-          { ...object, properties: { ...properties, reason: { anyOf: [{ type: 'string' }, { type: 'null' }] } } },
+          {
+            ...object,
+            required: [...(object.required as string[]), 'reason'],
+            properties: { ...properties, reason: { anyOf: [{ type: 'string' }, { type: 'null' }] } },
+          },
         ],
       },
     },

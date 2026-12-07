@@ -23,6 +23,7 @@ import {
   runQsChallengePhase,
 } from './challenge-phase';
 import type { QsInvestigateOutput } from './investigate-qs';
+import { QS_LENS_INCONCLUSIVE } from './lens-protocol';
 import { QsCorrectnessLens } from './lenses/correctness-lens';
 
 const [TRON, CHEN] = QS_CTX.qs.approaches;
@@ -531,6 +532,25 @@ describe('adaptCaseLens — Gian lận dùng lại nguyên cho rubric theo câu 
     expect(got).toEqual([{ verdict: EMPTY_VERDICT, calls, usage: sink }]);
   });
 
+  it('fix round 2, mục 4 — CheatingLens không kết luận được (trả lời không phải JSON) → ghi chú QS là câu an toàn, concluded vẫn false; bản đường bảng lỗi giữ chữ cũ', async () => {
+    const qsNote = await adaptCaseLens(new CheatingLens({ models: [scripted(['không phải JSON'])], sandbox: passRun() })).review(QS_CTX, QS, []);
+    expect(qsNote).toEqual({ lens: 'gian_lan', suspected: false, concluded: false, note: QS_LENS_INCONCLUSIVE });
+    expect(qsNote.note).not.toMatch(/bad_output|A-m|bậc/);
+    // Đường bảng lỗi không đổi: CheatingLens trần vẫn ghi lý do thật của vòng lăng kính.
+    const today = await new CheatingLens({ models: [scripted(['không phải JSON'])], sandbox: passRun() }).review(CTX, EMPTY_VERDICT, []);
+    expect(today.concluded).toBe(false);
+    expect(today.note).toMatch(/bad_output/);
+  });
+
+  it('fix round 2, mục 4 — lăng kính bên trong kết luận được → ghi chú giữ nguyên; ném lỗi → vẫn ném (pha bọc)', async () => {
+    const inner = (n: { concluded: boolean; note: string }): CaseLens => ({ name: 'c', async review() { return { lens: 'c', suspected: false, ...n }; } });
+    expect(await adaptCaseLens(inner({ concluded: true, note: 'đã chạy run, không thấy hard-code' })).review(QS_CTX, QS, [])).toEqual({
+      lens: 'c', suspected: false, concluded: true, note: 'đã chạy run, không thấy hard-code',
+    });
+    const thrower: CaseLens = { name: 'c', async review() { throw new Error('500'); } };
+    await expect(adaptCaseLens(thrower).review(QS_CTX, QS, [])).rejects.toThrow('500');
+  });
+
   it('hạn chót được chuyển nguyên tới lăng kính bên trong; CheatingLens chuyển tiếp vào vòng lăng kính (hạn đã qua → không hỏi model)', async () => {
     const deadlines: (number | undefined)[] = [];
     const inner: CaseLens = {
@@ -546,7 +566,7 @@ describe('adaptCaseLens — Gian lận dùng lại nguyên cho rubric theo câu 
     const cheating = adaptCaseLens(new CheatingLens({ models: [scripted(script, () => called++)], sandbox: passRun(), now: () => 5_000 }));
     const note = await cheating.review(QS_CTX, QS, [], undefined, 5_000);
     expect(called).toBe(0);
-    expect(note).toMatchObject({ lens: 'gian_lan', suspected: false, concluded: false });
+    expect(note).toEqual({ lens: 'gian_lan', suspected: false, concluded: false, note: QS_LENS_INCONCLUSIVE });
     // Không truyền hạn → hành vi cũ, kết luận bình thường.
     expect(await cheating.review(QS_CTX, QS, [])).toEqual({ lens: 'gian_lan', suspected: false, concluded: true, note: 'ok' });
     expect(called).toBe(1);
