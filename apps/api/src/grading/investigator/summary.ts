@@ -13,6 +13,7 @@ const STOP_LABEL: Record<StopReason, string> = {
   models_exhausted: 'mọi bậc model đều hỏng',
   invalid_program: 'bài nộp hay gói test không gửi được sang sandbox',
   empty_submission: 'bài nộp không có dòng mã nào',
+  unsupported_harness: 'rubric theo câu hỏi chưa hỗ trợ bộ chấm gọi hàm của bài (Java)',
 };
 
 function describeRunTests(t: ToolCall, s: Extract<StructuredResult, { kind: 'run_tests' }>): string {

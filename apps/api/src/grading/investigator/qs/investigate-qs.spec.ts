@@ -301,6 +301,11 @@ describe('investigateQs()', () => {
     expect(out.result.verdict).toBeNull();
     expect(out.result.flags).toEqual([]);
     expect(out.result.summary).toMatch(/Không có kết luận\./);
+    // Ghi nợ R-S (task 8, trước khi lưu hồ sơ QS): lý do dừng riêng, không phải `invalid_program` — nhãn tóm tắt của nó
+    // ("bài nộp ... không gửi được sang sandbox") sai với bài Java gửi được nhưng chưa được hỗ trợ.
+    expect(out.result.investigation.budget.stopReason).toBe('unsupported_harness');
+    expect(out.result.summary).toMatch(/dừng vì rubric theo câu hỏi chưa hỗ trợ bộ chấm gọi hàm/);
+    expect(out.result.summary).not.toMatch(/không gửi được sang sandbox/);
     expect(out.qs).toBeNull();
     expect(model.requests).toHaveLength(0);
     expect(sandbox.requests).toHaveLength(0);

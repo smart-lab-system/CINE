@@ -1,4 +1,10 @@
+import type { LensDeps } from '../investigator/lens-loop';
+import { CheatingLens } from '../investigator/lenses/cheating-lens';
 import type { ModelTier } from '../investigator/model-pool';
+import { QsCorrectnessLens } from '../investigator/qs/lenses/correctness-lens';
+import { QsOmissionLens } from '../investigator/qs/lenses/omission-lens';
+import { QS_CTX } from '../investigator/testing/context';
+import type { QsInvestigation } from '../qs/investigation-types';
 import { buildInvestigatorDeps } from './investigator-deps';
 
 const tier = (model: string, ceiling: number): ModelTier => ({
@@ -79,6 +85,56 @@ describe('buildInvestigatorDeps — bậc model và cổng sandbox của đườ
       const env: NodeJS.ProcessEnv = raw === undefined ? {} : { QS_INVESTIGATION_ENABLED: raw };
       buildInvestigatorDeps(env, { tiers: () => [], sandbox: jest.fn() }, log);
       expect(qsWarnings(log)).toHaveLength(0);
+    });
+  });
+
+  describe('qsLenses — lăng kính của rubric theo câu hỏi (spec B §5.7, task 8)', () => {
+    const withSandbox = () =>
+      buildInvestigatorDeps(
+        { SANDBOX_REDIS_URL: 'redis://x' },
+        { tiers: () => [], sandbox: jest.fn(() => ({ client: { exec: jest.fn() }, close: async () => undefined })) as never },
+      );
+    afterEach(() => jest.restoreAllMocks());
+
+    it('có sandbox → đủ ba lăng kính: Tính đúng theo bước, Bỏ sót theo bước, Gian lận; lăng kính đường bảng lỗi giữ nguyên', () => {
+      const deps = withSandbox();
+      expect(deps.qsLenses).toBeDefined();
+      expect(deps.qsLenses!.challenger).toBeInstanceOf(QsCorrectnessLens);
+      expect(deps.qsLenses!.challenger!.name).toBe('tinh_dung');
+      expect(deps.qsLenses!.caseLenses.map((l) => l.name)).toEqual(['bo_sot', 'gian_lan']);
+      expect(deps.qsLenses!.caseLenses[0]).toBeInstanceOf(QsOmissionLens);
+      // Đường bảng lỗi không đổi: vẫn hai Challenger + hai CaseLens của nó.
+      expect(deps.challengers.map((c) => c.name)).toEqual(['tinh_dung', 'qua_tay']);
+      expect(deps.caseLenses.map((c) => c.name)).toEqual(['bo_sot', 'gian_lan']);
+    });
+
+    it('Gian lận của rubric theo câu hỏi là CheatingLens của đường bảng lỗi bọc adaptCaseLens: verdict rỗng, cùng hạn chót', async () => {
+      const review = jest
+        .spyOn(CheatingLens.prototype, 'review')
+        .mockResolvedValue({ lens: 'gian_lan', suspected: false, concluded: true, note: 'không thấy dấu hiệu' });
+      const cheating = withSandbox().qsLenses!.caseLenses[1];
+      const qs: QsInvestigation = { version: 1, approaches: [], selectionReason: null, rejectedApproaches: [], rejectedSteps: [], challenge: null };
+      const note = await cheating.review(QS_CTX, qs, [], undefined, 12345);
+      expect(note).toEqual({ lens: 'gian_lan', suspected: false, concluded: true, note: 'không thấy dấu hiệu' });
+      expect(review).toHaveBeenCalledWith(
+        QS_CTX,
+        { errors: [], missingRules: [], injectionAttempt: { detected: false, excerpt: null } },
+        [],
+        undefined,
+        12345,
+      );
+    });
+
+    it('R-Z — không tiêm đồng hồ vào LensDeps của lăng kính QS: cùng Date.now mặc định với pha phản biện', () => {
+      const lenses = withSandbox().qsLenses!;
+      expect((lenses.challenger as unknown as { deps: LensDeps }).deps.now).toBeUndefined();
+      expect((lenses.caseLenses[0] as unknown as { deps: LensDeps }).deps.now).toBeUndefined();
+    });
+
+    it('không sandbox → không có qsLenses (cùng điều kiện với lăng kính đường bảng lỗi)', () => {
+      const deps = buildInvestigatorDeps({}, { tiers: () => [], sandbox: jest.fn() });
+      expect(deps.qsLenses).toBeUndefined();
+      expect(deps.challengers).toEqual([]);
     });
   });
 

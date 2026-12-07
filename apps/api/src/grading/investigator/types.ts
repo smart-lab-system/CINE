@@ -104,7 +104,12 @@ export type StopReason =
   /** Bài nộp không dựng được thành một job sandbox hợp lệ — dừng trước lời gọi model đầu tiên. */
   | 'invalid_program'
   /** Bài không có dòng mã nào (T-EMPTY-1) — dừng trước lời gọi model đầu tiên. */
-  | 'empty_submission';
+  | 'empty_submission'
+  /**
+   * Bài gửi được sang sandbox nhưng chế độ điều tra chưa hỗ trợ bộ chấm của nó (rubric theo câu hỏi với bộ gọi hàm
+   * Java, R-S) — dừng trước lời gọi model đầu tiên. Không phải `invalid_program`: nhãn đó nói bài không gửi được.
+   */
+  | 'unsupported_harness';
 
 export interface RuleEntry {
   ruleKey: string;

@@ -6,7 +6,9 @@ import { costOf } from '../investigator/pricing';
 import { promptVersionOf } from '../investigator/prompt-version';
 import { mergeUsage } from '../investigator/usage-sink';
 import { investigate } from '../investigator/investigate';
-import type { InvestigationContext, InvestigationResult } from '../investigator/types';
+import { runQsChallengePhase } from '../investigator/qs/challenge-phase';
+import { investigateQs } from '../investigator/qs/investigate-qs';
+import type { InvestigationContext, InvestigationResult, QsContext } from '../investigator/types';
 import { lockTeacherScoring, teacherOfResult } from '../scoring/score-inputs';
 import { ScoreService } from '../scoring/score.service';
 import type { StoredInvestigation } from '../scoring/stored-investigation';
@@ -17,6 +19,8 @@ function hostOf(result: InvestigationResult): object | null {
   for (const s of Object.values(result.investigation.structuredResults)) if (s.host) return s.host;
   return null;
 }
+
+const hasQs = (ctx: InvestigationContext): ctx is InvestigationContext & { qs: QsContext } => ctx.qs !== undefined;
 
 /**
  * Nhánh `investigator` của worker chấm (3d): mở — hay nối lại — MỘT lượt chấm, dựng ngữ cảnh, điều
@@ -57,6 +61,11 @@ export class InvestigatorRunService {
       await this.scores.finishUngradable(resultId, attemptId, { class: built.class, reason: built.reason });
       return;
     }
+    // Rubric theo câu hỏi (spec B): ngữ cảnh mang `qs` khi rubric ĐÃ GHIM là QS (`InvestigationContextService.build`).
+    if (hasQs(built.ctx)) {
+      await this.runQs(resultId, attemptId, resumed, built.ctx);
+      return;
+    }
 
     const result = await investigate(built.ctx, { models: this.deps.models, sandbox: this.deps.sandbox! });
     const phase = await this.challengePhase(result, built.ctx);
@@ -83,6 +92,53 @@ export class InvestigatorRunService {
       // Lượt NỐI LẠI sau một job chết: token job trước đã tiêu không còn ghi ở đâu, nên mọi con số chi phí
       // chỉ là cận dưới — `NULL`, không phải một số thấp hơn thật (cùng nguyên tắc với model không có giá).
       costUsd: resumed ? null : costOf(mergeUsage(investigationUsage, phase.usageByModel), (model) => this.deps.priceOf?.(model)),
+    });
+    if (out.kind === 'ungradable') this.logger.warn(`kết quả ${resultId}: không chấm được (${out.class}) — ${out.reason}`);
+  }
+
+  /**
+   * Nhánh rubric theo câu hỏi (spec B, task 8): điều tra QS → pha phản biện theo bước → hồ sơ có khối `qs` → cùng
+   * `finishAttempt` (điểm do `computeQsScore` tính ở đó). Đo lường cùng khuôn với đường bảng lỗi; chi phí là NULL khi
+   * lượt nối lại HOẶC pha phản biện bỏ dở lăng kính (`usageComplete = false`, R-Y): khi đó token là cận dưới.
+   * Đồng hồ (R-Z): không tiêm `now` vào pha phản biện — lăng kính cũng không tiêm (`buildInvestigatorDeps`).
+   */
+  private async runQs(
+    resultId: string,
+    attemptId: string,
+    resumed: boolean,
+    ctx: InvestigationContext & { qs: QsContext },
+  ): Promise<void> {
+    const investigated = await investigateQs(ctx, { models: this.deps.models, sandbox: this.deps.sandbox! });
+    const lenses = this.deps.qsLenses;
+    const phase = await runQsChallengePhase(investigated, ctx, {
+      challenger: lenses?.challenger ?? null,
+      caseLenses: lenses?.caseLenses ?? [],
+    });
+    const { result } = investigated;
+    const stored: StoredInvestigation = {
+      version: 1,
+      result,
+      // Rubric theo câu hỏi không có bảng lỗi.
+      rulesSeen: [],
+      ruleTable: [],
+      modelCeiling: Math.min(1, ...result.investigation.modelsUsed.map((m) => this.deps.ceilingOf(m))),
+      // Phản biện của đường bảng lỗi không chạy; phản biện theo bước nằm trong `qs.challenge`.
+      challenge: null,
+      // Điều tra không chấm được → không có hồ sơ bước: khoá `qs` vắng mặt (không phải `null`).
+      ...(investigated.qs ? { qs: { ...investigated.qs, challenge: phase.challenge } } : {}),
+    };
+    const investigationUsage = result.usageByModel ?? {};
+    const out = await this.scores.finishAttempt(resultId, attemptId, stored, {
+      modelUsed: result.investigation.modelsUsed.join('+').slice(0, 200) || null,
+      tokensIn: result.usage.inputTokens,
+      tokensOut: result.usage.outputTokens,
+      sandboxHost: hostOf(result),
+      promptVersion: promptVersionOf('qs'),
+      usageByModel: { investigation: investigationUsage, challenge: phase.usageByModel },
+      costUsd:
+        resumed || !phase.usageComplete
+          ? null
+          : costOf(mergeUsage(investigationUsage, phase.usageByModel), (model) => this.deps.priceOf?.(model)),
     });
     if (out.kind === 'ungradable') this.logger.warn(`kết quả ${resultId}: không chấm được (${out.class}) — ${out.reason}`);
   }

@@ -1,13 +1,32 @@
 import { InvestigatorRunService } from './investigator-run.service';
 import type { InvestigatorDeps } from './investigator-deps';
 import type { InvestigationResult } from '../investigator/types';
-import { CTX } from '../investigator/testing/context';
+import { CTX, QS_CTX } from '../investigator/testing/context';
 import { investigate } from '../investigator/investigate';
 import { promptVersionOf } from '../investigator/prompt-version';
+import { runChallengePhase } from '../investigator/challenge-phase';
+import { investigateQs } from '../investigator/qs/investigate-qs';
+import { runQsChallengePhase } from '../investigator/qs/challenge-phase';
+import type { QsInvestigation, QsStoredChallenge } from '../qs/investigation-types';
+import type { StoredInvestigation } from '../scoring/stored-investigation';
 
 // `run()` gọi `investigate()` thật (một cuộc điều tra tốn tiền) và khoá hàng giảng viên qua SQL — cả hai
 // được thay ở đây để kiểm đúng phần NỐI DÂY của P0 (meta gửi cho `finishAttempt`).
 jest.mock('../investigator/investigate', () => ({ investigate: jest.fn() }));
+// Rubric theo câu hỏi (task 8): điều tra QS và pha phản biện QS được thay; pha phản biện của đường bảng lỗi vẫn là bản
+// THẬT (các ca bước 6 bên dưới chạy nó), chỉ bọc `jest.fn` để đếm lời gọi.
+jest.mock('../investigator/qs/investigate-qs', () => ({
+  ...jest.requireActual('../investigator/qs/investigate-qs'),
+  investigateQs: jest.fn(),
+}));
+jest.mock('../investigator/qs/challenge-phase', () => ({
+  ...jest.requireActual('../investigator/qs/challenge-phase'),
+  runQsChallengePhase: jest.fn(),
+}));
+jest.mock('../investigator/challenge-phase', () => {
+  const actual = jest.requireActual('../investigator/challenge-phase');
+  return { ...actual, runChallengePhase: jest.fn(actual.runChallengePhase) };
+});
 jest.mock('../scoring/score-inputs', () => ({
   ...jest.requireActual('../scoring/score-inputs'),
   lockTeacherScoring: jest.fn(),
@@ -196,5 +215,155 @@ describe('InvestigatorRunService.run() — nối dây đo lường của P0', ()
     expect(call[1]).toBe('att-old');
     expect(call[3].costUsd).toBeNull();
     expect(call[3].usageByModel).toBeDefined(); // token của lần chạy này vẫn được ghi
+  });
+});
+
+describe('InvestigatorRunService.run() — rubric theo câu hỏi (spec B, task 8)', () => {
+  const PRICE = { inPerMTok: 1, outPerMTok: 2 };
+  const QS: QsInvestigation = {
+    version: 1,
+    approaches: [
+      {
+        approachKey: 'tron',
+        steps: [{ stepKey: 'tron_s1', verdict: 'met', claimedVerdict: 'met', toolCallIds: ['tc-1'], evidenceKind: 'executed', note: null }],
+      },
+    ],
+    selectionReason: 'Bài chia đôi mảng rồi trộn.',
+    rejectedApproaches: [],
+    rejectedSteps: [],
+    challenge: null,
+  };
+  const PHASE_CHALLENGE: QsStoredChallenge = {
+    perStep: [{ approachKey: 'tron', stepKey: 'tron_s1', status: 'confirmed', toolCallIds: ['tinh_dung-tc-1'] }],
+    caseNotes: [{ lens: 'bo_sot', suspected: false, concluded: true, note: 'không còn bước nào để xét' }],
+  };
+
+  beforeEach(() => jest.clearAllMocks());
+
+  function qsRunnable(opts: {
+    ctx?: typeof CTX;
+    qs?: QsInvestigation | null;
+    usageComplete?: boolean;
+    existing?: { id: string };
+    withQsLenses?: boolean;
+  } = {}) {
+    const challenger = { name: 'tinh_dung', review: jest.fn() };
+    const caseLens = { name: 'bo_sot', review: jest.fn() };
+    const deps: InvestigatorDeps = {
+      models: [{ label: 'A', model: 'm-1', ceiling: 0.7, call: jest.fn() }],
+      sandbox: { exec: jest.fn() } as never,
+      challengers: [],
+      caseLenses: [],
+      ...(opts.withQsLenses === false ? {} : { qsLenses: { challenger, caseLenses: [caseLens] } }),
+      ceilingOf: (model) => (model === 'm-1' ? 0.7 : 0.5),
+      priceOf: (model) => (model === 'm-1' ? PRICE : undefined),
+      close: async () => undefined,
+    };
+    const row = { status: 'ai_grading', current_attempt_id: opts.existing?.id ?? null, grading_triggered_by: 'u-1', current_outcome: null };
+    const ds = {
+      transaction: async (fn: (m: unknown) => unknown) => fn({
+        query: async (sql: string) => (sql.includes('FROM examcollect.grading_result g') ? [row] : sql.includes('INSERT INTO') ? [{ id: 'att-new' }] : []),
+      }),
+    };
+    const scores = { finishAttempt: jest.fn().mockResolvedValue({ kind: 'scored' }), finishUngradable: jest.fn() };
+    const contexts = { build: async () => ({ kind: 'ok', ctx: opts.ctx ?? QS_CTX, ruleTable: [], teacherId: 'u-1' }) };
+    const base = resultWithErrors([]);
+    const result: InvestigationResult = {
+      ...base,
+      verdict: null,
+      investigation: { ...base.investigation, modelsUsed: ['m-1'] },
+      usage: { inputTokens: 700, outputTokens: 100 },
+      usageByModel: { 'm-1': { inputTokens: 700, outputTokens: 100 } },
+    };
+    const qs = opts.qs === undefined ? QS : opts.qs;
+    const investigated = { result, qs };
+    (investigateQs as jest.Mock).mockResolvedValue(investigated);
+    (runQsChallengePhase as jest.Mock).mockResolvedValue({
+      challenge: qs === null ? null : PHASE_CHALLENGE,
+      usageByModel: { 'm-1': { inputTokens: 200, outputTokens: 20 } },
+      usageComplete: opts.usageComplete ?? true,
+    });
+    return { svc: new InvestigatorRunService(ds as never, contexts as never, scores as never, deps), scores, deps, result, investigated, challenger, caseLens };
+  }
+  const storedOf = (scores: { finishAttempt: jest.Mock }) => scores.finishAttempt.mock.calls[0][2] as StoredInvestigation;
+  const metaOf = (scores: { finishAttempt: jest.Mock }) => scores.finishAttempt.mock.calls[0][3];
+
+  it('rubric QS → investigateQs rồi pha phản biện QS, KHÔNG investigate/runChallengePhase; stored.qs.challenge là kết quả pha', async () => {
+    const { svc, scores, deps, result, investigated, challenger, caseLens } = qsRunnable();
+    await svc.run('res-1');
+
+    expect(investigateQs).toHaveBeenCalledTimes(1);
+    expect(investigateQs).toHaveBeenCalledWith(QS_CTX, { models: deps.models, sandbox: deps.sandbox });
+    expect(investigate).not.toHaveBeenCalled();
+    expect(runChallengePhase).not.toHaveBeenCalled();
+    // R-Z: không tiêm đồng hồ vào pha (lăng kính cũng không) — hai bên cùng `Date.now` mặc định.
+    expect(runQsChallengePhase).toHaveBeenCalledTimes(1);
+    expect(runQsChallengePhase).toHaveBeenCalledWith(investigated, QS_CTX, { challenger, caseLenses: [caseLens] });
+
+    expect(scores.finishAttempt).toHaveBeenCalledTimes(1);
+    expect(scores.finishAttempt.mock.calls[0].slice(0, 2)).toEqual(['res-1', 'att-new']);
+    expect(storedOf(scores)).toEqual({
+      version: 1,
+      result,
+      rulesSeen: [],
+      ruleTable: [],
+      modelCeiling: 0.7,
+      challenge: null,
+      qs: { ...QS, challenge: PHASE_CHALLENGE },
+    });
+    expect(metaOf(scores)).toEqual({
+      modelUsed: 'm-1',
+      tokensIn: 700,
+      tokensOut: 100,
+      sandboxHost: null,
+      promptVersion: promptVersionOf('qs'),
+      usageByModel: {
+        investigation: { 'm-1': { inputTokens: 700, outputTokens: 100 } },
+        challenge: { 'm-1': { inputTokens: 200, outputTokens: 20 } },
+      },
+      costUsd: 0.0011, // (900·1 + 120·2) / 1e6 = 0,00114 → làm tròn 4 chữ số
+    });
+    expect(promptVersionOf('qs')).not.toBe(promptVersionOf());
+  });
+
+  it('R-Y — pha phản biện báo usageComplete = false → costUsd NULL dù mọi model có giá; token đã đếm vẫn ghi', async () => {
+    const { svc, scores } = qsRunnable({ usageComplete: false });
+    await svc.run('res-1');
+    expect(metaOf(scores).costUsd).toBeNull();
+    expect(metaOf(scores).usageByModel.challenge).toEqual({ 'm-1': { inputTokens: 200, outputTokens: 20 } });
+  });
+
+  it('lượt NỐI LẠI sau job chết → nối đúng lượt đó, costUsd NULL', async () => {
+    const { svc, scores } = qsRunnable({ existing: { id: 'att-old' } });
+    await svc.run('res-1');
+    expect(scores.finishAttempt.mock.calls[0][1]).toBe('att-old');
+    expect(metaOf(scores).costUsd).toBeNull();
+  });
+
+  it('điều tra QS không chấm được (qs null) → hồ sơ KHÔNG có khoá qs, vẫn giao finishAttempt với prompt QS', async () => {
+    const { svc, scores } = qsRunnable({ qs: null });
+    await svc.run('res-1');
+    const stored = storedOf(scores);
+    expect('qs' in stored).toBe(false);
+    expect(stored.challenge).toBeNull();
+    expect(metaOf(scores).promptVersion).toBe(promptVersionOf('qs'));
+  });
+
+  it('deps dựng tay không có qsLenses → pha QS chạy với challenger null, không lăng kính cấp bài', async () => {
+    const { svc } = qsRunnable({ withQsLenses: false });
+    await svc.run('res-1');
+    expect((runQsChallengePhase as jest.Mock).mock.calls[0][2]).toEqual({ challenger: null, caseLenses: [] });
+  });
+
+  it('rubric chung (ngữ cảnh không có qs) → đường bảng lỗi như cũ, không chạm đường QS', async () => {
+    const { svc, scores } = qsRunnable({ ctx: CTX });
+    (investigate as jest.Mock).mockResolvedValue(resultWithErrors([MODEL_ERROR]));
+    await svc.run('res-1');
+    expect(investigate).toHaveBeenCalledTimes(1);
+    expect(runChallengePhase).toHaveBeenCalledTimes(1);
+    expect(investigateQs).not.toHaveBeenCalled();
+    expect(runQsChallengePhase).not.toHaveBeenCalled();
+    expect('qs' in storedOf(scores)).toBe(false);
+    expect(metaOf(scores).promptVersion).toBe(promptVersionOf());
   });
 });

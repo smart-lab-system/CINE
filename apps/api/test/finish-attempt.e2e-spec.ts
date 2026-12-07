@@ -3,11 +3,21 @@ import { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { resultWith } from '../src/grading/decision/testing/result';
+import { largestProductApproaches, QS_BUNDLE_CASES, qsRecord, qsStoredWith } from '../src/grading/decision/testing/qs-result';
 import { ProposalService } from '../src/grading/rules/proposal.service';
+import { computeQsScore } from '../src/grading/scoring/score-qs-core';
 import { ScoreService } from '../src/grading/scoring/score.service';
 import type { StoredInvestigation } from '../src/grading/scoring/stored-investigation';
 import { forceStatus, seedResult, seedSession, SeedSession } from './helpers/grading-seed';
-import { seedInvestigatorSession, seedPrices, seedRule, storedWith, unpinBundle } from './helpers/investigator-seed';
+import {
+  seedInvestigatorSession,
+  seedPinnedBundle,
+  seedPrices,
+  seedQsRubric,
+  seedRule,
+  storedWith,
+  unpinBundle,
+} from './helpers/investigator-seed';
 
 const SEEN = [
   { ruleKey: 'sai_bien', checkedBy: 'machine' as const },
@@ -190,5 +200,127 @@ describe('ScoreService.finishAttempt (e2e)', () => {
     await scores.finishUngradable(r.resultId, r.attemptId, { class: 'system', reason: 'phiên chưa ghim gói test' });
     expect(await attempt(r.attemptId)).toMatchObject({ outcome: 'ungradable', ungradable_class: 'system', investigation: null, finished: true });
     expect(await result(r.resultId)).toMatchObject({ status: 'flagged_for_review', ungradable_class: 'system' });
+  });
+
+  describe('rubric theo câu hỏi (spec B, task 8)', () => {
+    /**
+     * Phiên có rubric "Tích lớn nhất" (fixture pilot: Sliding Window 7, Brute Force 5, Prefix Products 6, Two-Pointer 5,
+     * Logarithm 5 — M = 7, tổng mọi tiêu chí 28), gói test hai ca, và một bảng giá của giảng viên (để chứng minh nhánh
+     * QS không đọc giá: `price_table_version_id` vẫn NULL).
+     */
+    async function qsWorld(label: string) {
+      const ctx = await seedSession(ds, label);
+      const approaches = await seedQsRubric(
+        ds,
+        ctx.rubricId,
+        largestProductApproaches().map((a) => ({
+          key: a.key,
+          name: a.name,
+          steps: a.steps.map((s) => ({ description: s.description, maxPoints: s.maxPoints })),
+        })),
+      );
+      await seedPinnedBundle(ds, ctx);
+      await seedPrices(ds, ctx.teacherId, {});
+      return { ctx, approaches };
+    }
+    const qsResult = async (id: string) =>
+      (
+        await ds.query(
+          `SELECT status, ai_total_score, selected_approach_key, criterion_results, flag_for_review, ungradable_class, ungradable_reason
+             FROM examcollect.grading_result WHERE id = $1`,
+          [id],
+        )
+      )[0];
+
+    it('ra điểm QS: lượt graded, lượt tính initial có breakdown.qs, điểm thang M, khoá cách giải thắng, KHÔNG tự chốt dù bài hoàn hảo', async () => {
+      const { ctx, approaches } = await qsWorld('fa-qs-scored');
+      const [sw, bf] = approaches;
+      const r = await running(ctx);
+      // Agent nêu Brute Force trước: cách thắng do CODE chọn theo điểm đạt (7 > 5), không theo thứ tự agent nêu.
+      const stored = qsStoredWith({ approaches: [qsRecord(bf, 'met'), qsRecord(sw, 'met')] });
+
+      const out = await scores.finishAttempt(r.resultId, r.attemptId, stored, META);
+
+      expect(out).toMatchObject({ kind: 'scored', outcome: 'flagged', scoreHundredths: 700 });
+      const a = await attempt(r.attemptId);
+      expect(a).toMatchObject({ outcome: 'graded', ungradable_class: null, finished: true });
+      expect(a.investigation.qs).toEqual(stored.qs);
+      const rows = await ds.query(
+        `SELECT reason, score, breakdown, price_table_version_id FROM examcollect.score_computation WHERE grading_result_id = $1`,
+        [r.resultId],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ reason: 'initial', score: '7.00', price_table_version_id: null });
+      expect(rows[0].breakdown.errors).toEqual([]);
+      expect(rows[0].breakdown.perCriterion).toEqual([]);
+      expect(rows[0].breakdown.ungradable).toBeNull();
+      expect(rows[0].breakdown.qs).toMatchObject({
+        selectedApproachKey: sw.key,
+        scaleMaxHundredths: 700,
+        earnedHundredths: 700,
+      });
+      expect(rows[0].breakdown.caseFlags.map((f: { code: string }) => f.code)).toContain('qs_auto_disabled');
+      // Tiêu chí 4, 5: điểm trên thang M (7), không phải tổng mọi tiêu chí (28); về giảng viên, không auto_approved.
+      expect(await qsResult(r.resultId)).toMatchObject({
+        status: 'flagged_for_review',
+        ai_total_score: '7.00',
+        selected_approach_key: sw.key,
+        criterion_results: [],
+        flag_for_review: true,
+        ungradable_class: null,
+      });
+    });
+
+    it('QS ungradable (cạn ngân sách, không bước nào được tính điểm) → lượt ungradable, bài gắn cờ đúng lớp và lý do của lõi QS, không lượt tính', async () => {
+      const { ctx, approaches } = await qsWorld('fa-qs-ungradable');
+      const r = await running(ctx);
+      const stored = qsStoredWith({ stopReason: 'max_tool_calls', flags: ['budget_exhausted'], approaches: [qsRecord(approaches[0], 'not_met')] });
+      // Cùng lõi mà ScoreService gọi: dưới sàn thì điểm NULL, `breakdown.ungradable` khác null, không có `qs`
+      // (đúng hình `ck_score_computation_below_floor`) — và kết cục lượt chấm mang ĐÚNG lớp, lý do đó.
+      const expected = computeQsScore({ stored, approaches, bundleCases: QS_BUNDLE_CASES, rulerTrust: null });
+      expect(expected).toMatchObject({ outcome: 'ungradable', scoreHundredths: null });
+      expect(expected.breakdown.ungradable).toEqual(expected.ungradable);
+      expect(expected.breakdown.qs).toBeUndefined();
+      expect(expected.ungradable).toEqual({ class: 'system', reason: expect.stringMatching(/T-FLOOR-1/) });
+
+      const out = await scores.finishAttempt(r.resultId, r.attemptId, stored, META);
+
+      expect(out).toEqual({ kind: 'ungradable', ...expected.ungradable });
+      const a = await attempt(r.attemptId);
+      expect(a).toMatchObject({
+        outcome: 'ungradable',
+        ungradable_class: 'system',
+        ungradable_reason: expected.ungradable!.reason,
+        finished: true,
+      });
+      expect(a.investigation.qs).toEqual(stored.qs);
+      expect(await qsResult(r.resultId)).toMatchObject({
+        status: 'flagged_for_review',
+        ai_total_score: null,
+        selected_approach_key: null,
+        ungradable_class: 'system',
+        ungradable_reason: expected.ungradable!.reason,
+      });
+      expect(await computations(r.resultId)).toEqual([]);
+    });
+
+    it('lượt tính lại QS ra dưới sàn (gói test bị bỏ ghim) ghi được dòng: điểm NULL, breakdown.ungradable khác null, không qs', async () => {
+      const { ctx, approaches } = await qsWorld('fa-qs-below-floor');
+      const r = await running(ctx);
+      await scores.finishAttempt(r.resultId, r.attemptId, qsStoredWith({ approaches: [qsRecord(approaches[0], 'met')] }), META);
+      await unpinBundle(ds, ctx.sessionId);
+
+      await ds.transaction((m) => scores.recomputeOne(m, r.resultId, 'rule_revision', null));
+
+      const rows = await ds.query(
+        `SELECT score, breakdown FROM examcollect.score_computation WHERE grading_result_id = $1 ORDER BY created_at, id`,
+        [r.resultId],
+      );
+      expect(rows).toHaveLength(2);
+      expect(rows[1].score).toBeNull();
+      expect(rows[1].breakdown.ungradable).toEqual({ class: 'system', reason: expect.stringMatching(/gói test rỗng/) });
+      expect(rows[1].breakdown.qs).toBeUndefined();
+      expect(rows[1].breakdown.errors).toEqual([]);
+    });
   });
 });

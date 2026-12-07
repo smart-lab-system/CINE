@@ -21,6 +21,7 @@ import {
   teacherOfResult,
 } from './score-inputs';
 import { recordMissingRules } from '../rules/missing-rules';
+import { computeQsScore } from './score-qs-core';
 import type { StoredInvestigation } from './stored-investigation';
 
 /** Phần đo đạc của một lượt chấm, ghi vào dòng `grading_attempt` cùng lúc với kết cục. */
@@ -269,6 +270,8 @@ export class ScoreService {
     // `criterion_results` giữ `[]`: khuôn cột đó là của one_shot và calibration đọc nó; khung trừ
     // điểm của đường điều tra nằm ở `breakdown`. Lớp lý do xoá: bài được chấm lại (§2.3) giờ đã có
     // điểm, và `ck_grading_result_ungradable` cấm mang cả hai.
+    // Rubric theo câu hỏi (spec B, task 8): khoá cách giải đã chọn cũng là cột AI dưới cùng guard, nên đi CÙNG câu này;
+    // một UPDATE riêng sau đó sẽ bị trigger từ chối. Rubric chung không thêm khoá nào vào `.set`.
     const wrote = await m
       .createQueryBuilder()
       .update(GradingResultEntity)
@@ -279,6 +282,7 @@ export class ScoreService {
         modelUsed: stored.result.investigation.modelsUsed.join('+').slice(0, 100) || null,
         ungradableClass: null,
         ungradableReason: null,
+        ...(out.breakdown.qs ? { selectedApproachKey: out.breakdown.qs.selectedApproachKey } : {}),
       })
       .where('id = :id', { id: ctx.resultId })
       .andWhere("status = 'ai_grading'")
@@ -560,6 +564,18 @@ export class ScoreService {
     transform?: (rules: RuleSnapshot[]) => RuleSnapshot[],
   ): Promise<Computed> {
     if (!ctx.stored) throw new Error(`kết quả ${ctx.resultId} không có lượt chấm graded`);
+    // Rubric theo câu hỏi (spec B, task 8): loại do rubric ĐÃ GHIM quyết (`ctx.rubricKind`), không do `pipeline`. Điểm
+    // trên thang M từ cách giải và bước của rubric đó; không đọc bảng giá, luật hay cầu dao (không có lỗi nào để trừ,
+    // và kết quả không bao giờ tự chốt — D5), nên dòng tính điểm không ghim bản giá nào.
+    if (ctx.rubricKind === 'qs') {
+      const out = computeQsScore({
+        stored: ctx.stored,
+        approaches: ctx.qsApproaches!,
+        bundleCases: ctx.bundleCases,
+        rulerTrust: ctx.rulerTrust,
+      });
+      return { ...out, priceVersionId: null };
+    }
     const price = await currentPriceVersion(m, ctx.teacherId);
     const rules = await loadRuleSnapshots(m, ctx.teacherId, ctx.rubricName, price?.id ?? null);
     const breakerKeys = await loadOpenBreakerRuleKeys(m, ctx.teacherId);

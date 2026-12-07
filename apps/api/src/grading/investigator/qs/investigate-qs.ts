@@ -53,8 +53,17 @@ export async function investigateQs(
     renderQsSummary({ toolCalls: [], structured: {}, qs: null, rubric: ctx.qs.approaches, stopReason });
   if (invalid) return { result: invalidProgram(ctx, invalid, submissionSuspected, summarizeEarly), qs: null };
   if (ctx.harness) {
+    // Cùng khuôn "dừng trước lời gọi model đầu tiên" với `invalidProgram`, nhưng lý do dừng riêng (`unsupported_harness`):
+    // nhãn của `invalid_program` nói bài không gửi được sang sandbox, sai với bài Java (ghi nợ R-S, task 8).
+    const stopReason: StopReason = 'unsupported_harness';
+    const unsupported = invalidProgram(
+      ctx,
+      { class: 'system', reason: QS_JAVA_UNSUPPORTED_REASON },
+      submissionSuspected,
+      () => summarizeEarly(stopReason),
+    );
     return {
-      result: invalidProgram(ctx, { class: 'system', reason: QS_JAVA_UNSUPPORTED_REASON }, submissionSuspected, summarizeEarly),
+      result: { ...unsupported, investigation: { ...unsupported.investigation, budget: { ...unsupported.investigation.budget, stopReason } } },
       qs: null,
     };
   }
