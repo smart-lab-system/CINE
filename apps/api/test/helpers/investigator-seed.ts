@@ -1,5 +1,7 @@
 import { DataSource } from 'typeorm';
+import { assignQsStepKeys } from '../../src/grading/criterion-key';
 import { readFileCall, resultWith, runTestsCall } from '../../src/grading/decision/testing/result';
+import type { QsApproach, QsStep } from '../../src/grading/qs/qs.types';
 import type { StoredInvestigation } from '../../src/grading/scoring/stored-investigation';
 import { seedCriterion, seedResult, SeedSession } from './grading-seed';
 import { setSessionTestBundleAndProblem } from '../../src/grading/problem/resolve-problem-config';
@@ -11,6 +13,14 @@ import { setSessionTestBundleAndProblem } from '../../src/grading/problem/resolv
 export async function seedInvestigatorSession(ds: DataSource, ctx: SeedSession): Promise<{ bundleId: string }> {
   await seedCriterion(ds, ctx.rubricId, 'tinh_dung', 6);
   await seedCriterion(ds, ctx.rubricId, 'trinh_bay', 4);
+  return seedPinnedBundle(ds, ctx);
+}
+
+/**
+ * Chỉ gói test (hai ca `c1` nhóm `co_ban`, `c2` nhóm `bien`) ghim vào phiên và câu mặc định, KHÔNG thêm tiêu chí —
+ * cho phiên có rubric theo câu hỏi (tiêu chí phẳng sẽ lẫn vào các bước).
+ */
+export async function seedPinnedBundle(ds: DataSource, ctx: SeedSession): Promise<{ bundleId: string }> {
   const [b] = await ds.query(
     `INSERT INTO examcollect.grading_test_bundle (exam_session_id, version, origin, created_by, approved_by, approved_at)
      VALUES ($1, 1, 'teacher', $2, $2, now()) RETURNING id`,
@@ -24,6 +34,47 @@ export async function seedInvestigatorSession(ds: DataSource, ctx: SeedSession):
   // Ghim qua đường ghi kép (cột bí danh + câu mặc định, §3.3), như API: resolver chỉ đọc câu mặc định.
   await ds.transaction((m) => setSessionTestBundleAndProblem(m, ctx.sessionId, b.id));
   return { bundleId: b.id };
+}
+
+/** Một cách giải để dựng: bước là điểm (mô tả tự sinh `Bước n của <khoá>`) hoặc mô tả + điểm, theo thứ tự. */
+export interface SeedQsApproach {
+  key: string;
+  /** Mặc định = `key`. */
+  name?: string;
+  steps: (number | { description: string; maxPoints: number })[];
+}
+
+/**
+ * Biến `rubricId` thành rubric theo câu hỏi (`kind = 'qs'`): mỗi cách giải một dòng `rubric_approach` (`sort_order` =
+ * vị trí trong mảng), mỗi bước một `rubric_criterion` trỏ `approach_id`, khoá bước do `assignQsStepKeys` cấp
+ * (`{approachKey}_s{n}`, như `RubricService`). Cách không bước vẫn có dòng cách giải. Gọi TRƯỚC khi có kết quả chấm
+ * trỏ rubric (trigger đóng băng tiêu chí). Trả cấu trúc mong đợi, cùng hình với `RubricService.loadQsApproaches`.
+ */
+export async function seedQsRubric(ds: DataSource, rubricId: string, approaches: SeedQsApproach[]): Promise<QsApproach[]> {
+  await ds.query(`UPDATE examcollect.rubric SET kind = 'qs' WHERE id = $1`, [rubricId]);
+  const out: QsApproach[] = [];
+  for (const [index, approach] of approaches.entries()) {
+    const name = approach.name ?? approach.key;
+    const [row] = await ds.query(
+      `INSERT INTO examcollect.rubric_approach (rubric_id, key, name, sort_order) VALUES ($1, $2, $3, $4) RETURNING id`,
+      [rubricId, approach.key, name, index],
+    );
+    const keys = assignQsStepKeys(approach.key, approach.steps.length, index);
+    const steps: QsStep[] = approach.steps.map((s, i) =>
+      typeof s === 'number'
+        ? { key: keys[i], description: `Bước ${i + 1} của ${approach.key}`, maxPoints: s }
+        : { key: keys[i], description: s.description, maxPoints: s.maxPoints },
+    );
+    for (const [i, step] of steps.entries()) {
+      await ds.query(
+        `INSERT INTO examcollect.rubric_criterion (rubric_id, description, max_points, sort_order, key, approach_id)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [rubricId, step.description, step.maxPoints, i, step.key, row.id],
+      );
+    }
+    out.push({ key: approach.key, name, steps });
+  }
+  return out;
 }
 
 /** Bỏ ghim gói test của phiên, cả cột bí danh lẫn câu mặc định (cùng đường ghi kép). */
