@@ -5,6 +5,7 @@ import { QS_CTX } from '../../testing/context';
 import { execResult, fakeSandbox } from '../../testing/fake-sandbox';
 import { ToolCall } from '../../types';
 import type { QsStepChallengeInput } from '../challenge-phase';
+import { QS_LENS_INCONCLUSIVE, QS_STEP_CHALLENGE_JSON_SCHEMA } from '../lens-protocol';
 import { QsCorrectnessLens } from './correctness-lens';
 
 // Khuôn của lenses/correctness-lens.spec.ts, khoá theo bước thay vì theo luật.
@@ -116,9 +117,46 @@ describe('QsCorrectnessLens — xác minh lại MỘT bước đã khẳng đị
     await expect(new QsCorrectnessLens({ models: [dead], sandbox: passAll() }).review(input())).rejects.toThrow(/không kết luận được/);
   });
 
-  it('không kết luận được → lỗi ném ra mang lý do thật của vòng lăng kính (bad_output)', async () => {
+  it('không kết luận được → lỗi ném ra là câu an toàn cho giảng viên: không mã lỗi, không tên bậc model (chi tiết chỉ ở logger.warn của vòng lăng kính)', async () => {
     const lens = new QsCorrectnessLens({ models: [scripted(['không phải JSON'])], sandbox: passAll() });
-    await expect(lens.review(input())).rejects.toThrow(/bad_output/);
+    const err = await lens.review(input()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe(QS_LENS_INCONCLUSIVE);
+    expect((err as Error).message).not.toMatch(/bad_output|A-m|bậc|hết giờ \(|\d+s\b/);
+  });
+
+  it('hạn chót trong đầu vào đi vào vòng lăng kính: hạn đã qua → không hỏi model lần nào, ném câu an toàn', async () => {
+    let called = 0;
+    const lens = new QsCorrectnessLens({ models: [scripted([conclude('confirmed', [])], () => called++)], sandbox: passAll(), now: () => 5_000 });
+    await expect(lens.review(input({ deadline: 5_000 }))).rejects.toThrow(QS_LENS_INCONCLUSIVE);
+    expect(called).toBe(0);
+  });
+
+  it('mục 3 — mã trích dẫn lọc xong rỗng (chỉ trích mã của agent chấm, hay không trích) → dùng các lời gọi đủ chuẩn của CHÍNH lăng kính', async () => {
+    for (const cited of [['tc-1'], [], ['tinh_dung-tc-9']]) {
+      const lens = new QsCorrectnessLens({ models: [scripted([turn(call('list_files'), call('run_tests')), conclude('confirmed', cited)])], sandbox: passAll() });
+      // list_files (tinh_dung-tc-1) thành công nhưng không đủ chuẩn cho bước chạy mã: chỉ run_tests (tinh_dung-tc-2).
+      expect((await lens.review(input())).toolCallIds).toEqual(['tinh_dung-tc-2']);
+    }
+    // Bước cấu trúc: read_file đủ chuẩn, list_files thì không.
+    const staticLens = new QsCorrectnessLens({
+      models: [scripted([turn(call('list_files'), call('read_file', { path: 'bai-nop/main.cpp' })), conclude('refuted', [], 'không khởi tạo biến')])],
+      sandbox: passAll(),
+    });
+    expect(await staticLens.review(input(STATIC))).toEqual({ status: 'refuted', toolCallIds: ['tinh_dung-tc-2'], reason: 'không khởi tạo biến' });
+  });
+
+  it('mục 3 — trích ít nhất một mã ok của chính nó → giữ đúng các mã đó, không thêm', async () => {
+    const lens = new QsCorrectnessLens({ models: [scripted([turn(call('run_tests'), call('run', { input: '3\n' })), conclude('confirmed', ['tc-1', 'tinh_dung-tc-2'])])], sandbox: passAll() });
+    expect((await lens.review(input())).toolCallIds).toEqual(['tinh_dung-tc-2']);
+  });
+
+  it('mục 2 — model nhận khuôn có "reason" (chuỗi hay null, không bắt buộc), và một bước bị bác kèm lý do đọc được', async () => {
+    const seen: ChatTextRequest[] = [];
+    const model = scripted([turn(call('run_tests')), conclude('refuted', ['tinh_dung-tc-1'], 'bài không trộn hai nửa')], (r) => seen.push(r));
+    const r = await new QsCorrectnessLens({ models: [model], sandbox: failAll() }).review(input());
+    expect(seen[0].schema).toBe(QS_STEP_CHALLENGE_JSON_SCHEMA);
+    expect(r).toEqual({ status: 'refuted', toolCallIds: ['tinh_dung-tc-1'], reason: 'bài không trộn hai nửa' });
   });
 
   it('tin nhắn nêu cách giải, bước (khoá và mô tả), điều agent khẳng định, loại bằng chứng gốc và mã gốc; prompt nói quy tắc bằng chứng theo loại', async () => {

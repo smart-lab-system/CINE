@@ -7,7 +7,7 @@ import { CASE_NOTE_RULE, CHALLENGER_FRAME, LENS_PROTOCOL_HELP } from '../../lens
 import type { InvestigationContext, ToolCall } from '../../types';
 import type { UsageSink } from '../../usage-sink';
 import type { QsCaseLens } from '../challenge-phase';
-import { parseQsOmissionReply, QS_OMISSION_JSON_SCHEMA } from '../lens-protocol';
+import { parseQsOmissionReply, QS_LENS_INCONCLUSIVE, QS_OMISSION_JSON_SCHEMA } from '../lens-protocol';
 
 const SYSTEM_PROMPT = [
   'Bạn là lăng kính "Bỏ sót" của một hệ thống phản biện việc chấm bài lập trình theo rubric theo câu hỏi.',
@@ -68,7 +68,7 @@ export class QsOmissionLens implements QsCaseLens {
   readonly name = 'bo_sot';
   constructor(private readonly deps: LensDeps) {}
 
-  async review(ctx: InvestigationContext, qs: QsInvestigation, _toolCalls: ToolCall[], usage?: UsageSink): Promise<CaseLensNote> {
+  async review(ctx: InvestigationContext, qs: QsInvestigation, _toolCalls: ToolCall[], usage?: UsageSink, deadline?: number): Promise<CaseLensNote> {
     if (!ctx.qs) {
       return { lens: this.name, suspected: false, concluded: false, note: 'ngữ cảnh không có rubric theo câu hỏi — không xét được bỏ sót' };
     }
@@ -96,8 +96,10 @@ export class QsOmissionLens implements QsCaseLens {
       (reply) => (reply.action === 'final' ? reply.conclusion : null),
       this.deps,
       usage,
+      { deadline },
     );
-    if (!r.conclusion) return { lens: this.name, suspected: false, concluded: false, note: clampNote(`không kết luận được — ${r.failure}`) };
+    // Chi tiết (bad_output, hết bậc, hết giờ) đã được `runLensLoop` ghi vào logger.warn; ghi chú giảng viên đọc chỉ là câu an toàn.
+    if (!r.conclusion) return { lens: this.name, suspected: false, concluded: false, note: QS_LENS_INCONCLUSIVE };
 
     const answered = new Set(r.conclusion.steps.map((s) => s.stepKey));
     const achieved = new Set(r.conclusion.steps.filter((s) => s.verdict === 'achieved').map((s) => s.stepKey));

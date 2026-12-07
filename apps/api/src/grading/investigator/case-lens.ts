@@ -10,7 +10,12 @@ import { CaseLensNote } from './challenge';
  */
 export interface CaseLens {
   readonly name: string;
-  review(ctx: InvestigationContext, verdict: Verdict, toolCalls: ToolCall[], usage?: UsageSink): Promise<CaseLensNote>;
+  /**
+   * `deadline` (tuỳ chọn, cùng đồng hồ với `LensDeps.now`): hạn chót tuyệt đối của người gọi, chuyển nguyên vào
+   * `runLensLoop` — pha phản biện rubric theo câu hỏi dùng nó để lăng kính tự dừng trước nhát cắt của pha. Vắng mặt =
+   * hành vi cũ.
+   */
+  review(ctx: InvestigationContext, verdict: Verdict, toolCalls: ToolCall[], usage?: UsageSink, deadline?: number): Promise<CaseLensNote>;
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   adaptCaseLens,
   planStepChallenges,
   QS_CHALLENGE_CONCURRENCY,
+  QS_LENS_DEADLINE_MARGIN_MS,
   QS_LENS_MIN_START_MS,
   QsCaseLens,
   QsStepChallengeInput,
@@ -22,6 +23,7 @@ import {
   runQsChallengePhase,
 } from './challenge-phase';
 import type { QsInvestigateOutput } from './investigate-qs';
+import { QsCorrectnessLens } from './lenses/correctness-lens';
 
 const [TRON, CHEN] = QS_CTX.qs.approaches;
 const EMPTY_VERDICT: Verdict = { errors: [], missingRules: [], injectionAttempt: { detected: false, excerpt: null } };
@@ -172,7 +174,7 @@ describe('runQsChallengePhase — ai được phản biện', () => {
     const spy: QsStepChallenger = { name: 'x', async review() { called++; return { status: 'confirmed', toolCallIds: [] }; } };
     const caseSpy: QsCaseLens = { name: 'c', async review() { called++; return { lens: 'c', suspected: false, concluded: true, note: '' }; } };
     const r = await runQsChallengePhase(outOf(null), QS_CTX, { challenger: spy, caseLenses: [caseSpy] });
-    expect(r).toEqual({ challenge: null, usageByModel: {} });
+    expect(r).toEqual({ challenge: null, usageByModel: {}, usageComplete: true });
     expect(called).toBe(0);
   });
 
@@ -180,7 +182,7 @@ describe('runQsChallengePhase — ai được phản biện', () => {
     let called = 0;
     const caseSpy: QsCaseLens = { name: 'c', async review() { called++; return { lens: 'c', suspected: false, concluded: true, note: '' }; } };
     const r = await runQsChallengePhase(outOf(qsOf([qsRecord(TRON, 'met')])), QS_CTX, { challenger: null, caseLenses: [caseSpy] });
-    expect(r).toEqual({ challenge: null, usageByModel: {} });
+    expect(r).toEqual({ challenge: null, usageByModel: {}, usageComplete: true });
     expect(called).toBe(0);
   });
 
@@ -188,9 +190,11 @@ describe('runQsChallengePhase — ai được phản biện', () => {
     const seen: QsStepChallengeInput[] = [];
     const spy: QsStepChallenger = { name: 'x', async review(i) { seen.push(i); return { status: 'confirmed', toolCallIds: [] }; } };
     const qs = qsOf([{ approachKey: 'tron', steps: [qsStep('tron_s1', 'partially_met', { toolCallIds: ['tc-2'], evidenceKind: 'static', note: 'AGENT: cấu trúc đúng' })] }]);
-    await runQsChallengePhase(outOf(qs), QS_CTX, { challenger: spy, caseLenses: [] });
+    await runQsChallengePhase(outOf(qs), QS_CTX, { challenger: spy, caseLenses: [], now: () => 1_000 });
     expect(seen).toHaveLength(1);
-    expect(Object.keys(seen[0]).sort()).toEqual(['approach', 'claimed', 'ctx', 'evidence', 'evidenceKind', 'step', 'usage']);
+    expect(Object.keys(seen[0]).sort()).toEqual(['approach', 'claimed', 'ctx', 'deadline', 'evidence', 'evidenceKind', 'step', 'usage']);
+    // Hạn chót của lăng kính: bắt đầu pha + trần pha − khoảng đệm, cùng đồng hồ `deps.now`.
+    expect(seen[0].deadline).toBe(1_000 + CHALLENGE_PHASE_BUDGET_MS - QS_LENS_DEADLINE_MARGIN_MS);
     expect(seen[0]).toMatchObject({
       approach: { key: 'tron', name: 'Sắp xếp trộn' },
       step: { key: 'tron_s1', description: 'Chia đôi mảng đệ quy', maxPoints: 2 },
@@ -300,6 +304,8 @@ describe('runQsChallengePhase — song song giới hạn và ngân sách thời 
     // Ba lượt 4 bước (0–100, 100–200, 200–300 giây); lúc 300 giây pha còn 30 giây < 60 giây: hai bước điểm thấp nhất không bắt đầu.
     expect(endedAt).toBe(300_000);
     expect(endedAt).toBeLessThanOrEqual(CHALLENGE_PHASE_BUDGET_MS);
+    // Không lăng kính nào bị cắt (bước không bắt đầu thì không tiêu gì) → token đủ.
+    expect(r.usageComplete).toBe(true);
     const perStep = r.challenge!.perStep;
     expect(perStep.map((c) => c.stepKey)).toEqual(lon(14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1));
     expect(perStep.filter((c) => c.status === 'confirmed').map((c) => c.stepKey)).toEqual(lon(14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3));
@@ -319,6 +325,7 @@ describe('runQsChallengePhase — song song giới hạn và ngân sách thời 
     // Lúc 270 giây pha còn đúng 60 giây: hai bước cuối bắt đầu, lẽ ra xong lúc 360 giây — pha cắt ở 330 giây.
     expect(log.started).toEqual(expect.arrayContaining(lon(2, 1)));
     expect(endedAt).toBe(CHALLENGE_PHASE_BUDGET_MS);
+    expect(r.usageComplete).toBe(false);
     const perStep = r.challenge!.perStep;
     expect(perStep.filter((c) => c.status === 'confirmed')).toHaveLength(12);
     expect(perStep.slice(12)).toEqual(
@@ -336,6 +343,7 @@ describe('runQsChallengePhase — song song giới hạn và ngân sách thời 
     expect(log.maxRunning).toBe(QS_CHALLENGE_CONCURRENCY);
     expect(r.challenge!.caseNotes.map((n) => [n.lens, n.concluded])).toEqual([['bo_sot', true], ['gian_lan', true]]);
     expect(endedAt).toBeLessThanOrEqual(CHALLENGE_PHASE_BUDGET_MS);
+    expect(r.usageComplete).toBe(true);
   });
 
   it('lăng kính cấp bài chạy quá trần pha → bị cắt, concluded false, ghi chú nêu hết giờ', async () => {
@@ -348,6 +356,7 @@ describe('runQsChallengePhase — song song giới hạn và ngân sách thời 
       perStep: [],
       caseNotes: [{ lens: 'gian_lan', suspected: false, concluded: false, note: expect.stringMatching(/^hết giờ pha phản biện khi lăng kính này đang chạy/) }],
     });
+    expect(r.usageComplete).toBe(false);
   });
 
   it('không truyền đồng hồ: đồng hồ và hẹn giờ mặc định, pha xong ngay khi lăng kính xong (hẹn giờ cắt pha được huỷ)', async () => {
@@ -355,6 +364,119 @@ describe('runQsChallengePhase — song song giới hạn và ngân sách thời 
     const r = await runQsChallengePhase(outOf(qsOf([qsRecord(TRON, 'met')])), QS_CTX, { challenger: confirming, caseLenses: [quietCase('gian_lan')] });
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(r.challenge?.perStep.map((c) => c.status)).toEqual(['confirmed', 'confirmed']);
+    expect(r.usageComplete).toBe(true);
+  });
+
+  it('không truyền đồng hồ: hạn chót gửi lăng kính đo bằng Date.now — cùng đồng hồ mặc định của LensDeps.now', async () => {
+    const seen: number[] = [];
+    const spy: QsStepChallenger = { name: 'x', async review(i) { seen.push(i.deadline!); return { status: 'confirmed', toolCallIds: [] }; } };
+    const before = Date.now();
+    await runQsChallengePhase(outOf(qsOf([{ approachKey: 'tron', steps: [qsStep('tron_s1', 'met')] }])), QS_CTX, { challenger: spy, caseLenses: [] });
+    const after = Date.now();
+    const offset = CHALLENGE_PHASE_BUDGET_MS - QS_LENS_DEADLINE_MARGIN_MS;
+    expect(seen[0]).toBeGreaterThanOrEqual(before + offset);
+    expect(seen[0]).toBeLessThanOrEqual(after + offset);
+  });
+});
+
+describe('runQsChallengePhase — hạn chót tại nguồn và lưới an toàn (R-Y, fix round 1)', () => {
+  const LENS_DEADLINE = CHALLENGE_PHASE_BUDGET_MS - QS_LENS_DEADLINE_MARGIN_MS;
+  const USAGE = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheCreationTokens: 0 };
+  const LOST = { inputTokens: 7, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 };
+
+  it('hằng số: khoảng đệm dương và nhỏ hơn QS_LENS_MIN_START_MS — lăng kính được bắt đầu luôn còn giờ để chạy', () => {
+    expect(QS_LENS_DEADLINE_MARGIN_MS).toBeGreaterThan(0);
+    expect(QS_LENS_DEADLINE_MARGIN_MS).toBeLessThan(QS_LENS_MIN_START_MS);
+  });
+
+  it('mọi lăng kính (theo bước và cấp bài, kể cả bắt đầu muộn) nhận CÙNG một hạn chót tuyệt đối', async () => {
+    const clock = virtualClock();
+    const got: [string, number | undefined][] = [];
+    const challenger: QsStepChallenger = {
+      name: 'x',
+      async review(i) { got.push([i.step.key, i.deadline]); await clock.sleep(50_000); return { status: 'confirmed', toolCallIds: [] }; },
+    };
+    const caseLens = (name: string): QsCaseLens => ({
+      name,
+      async review(_ctx, _qs, _calls, _usage, deadline) { got.push([`case:${name}`, deadline]); await clock.sleep(50_000); return { lens: name, suspected: false, concluded: true, note: 'ok' }; },
+    });
+    await clock.drive(runQsChallengePhase(outOf(LON_QS), LON_CTX, { challenger, caseLenses: [caseLens('bo_sot'), caseLens('gian_lan')], now: clock.now, sleep: clock.sleep }));
+    expect(got.length).toBeGreaterThan(QS_CHALLENGE_CONCURRENCY);
+    expect(new Set(got.map(([, d]) => d))).toEqual(new Set([LENS_DEADLINE]));
+  });
+
+  it('lăng kính THẬT (Tính đúng) lẽ ra chạy quá hạn pha → tự dừng ở hạn của nó, TRƯỚC nhát cắt; bước unverified với câu an toàn; token của nó, kể cả lần hỏi bị cắt, nằm trong usageByModel; usageComplete true', async () => {
+    const clock = virtualClock();
+    // Bốn lăng kính cấp bài giữ cả bốn chỗ 100 giây → bước bắt đầu lúc 100 giây, khi trần riêng của nó (400 giây) đã
+    // muộn hơn hạn pha: chỉ hạn pha chặn được nó.
+    const { caseLens } = slowLenses(clock, 1, 100_000);
+    const calls: { at: number; timeoutMs: number | undefined }[] = [];
+    let n = 0;
+    const model: ModelTier = {
+      label: 'A', model: 'A-m', ceiling: 0.5,
+      async call(req) {
+        calls.push({ at: clock.now(), timeoutMs: req.timeoutMs });
+        // Mỗi lần hỏi cần 50 giây; provider tôn trọng timeoutMs như thật.
+        const need = 50_000;
+        if (req.timeoutMs !== undefined && req.timeoutMs < need) {
+          await clock.sleep(req.timeoutMs);
+          throw Object.assign(new Error('timeout'), { usage: LOST });
+        }
+        await clock.sleep(need);
+        n++;
+        return { content: JSON.stringify({ action: 'call', calls: [{ tool: 'run', input: `${n}\n` }], conclusion: null }), usage: USAGE };
+      },
+    };
+    const sandbox = fakeSandbox((req) => execResult(req.cases.map((c) => ({ name: c.name, group: c.group, status: 'ran', stdout: '42\n' }))));
+    const lens = new QsCorrectnessLens({ models: [model], sandbox, now: clock.now, sleep: (ms) => clock.sleep(ms) });
+    const qs = qsOf([{ approachKey: 'tron', steps: [qsStep('tron_s1', 'met')] }]);
+    const { value: r, endedAt } = await clock.drive(
+      runQsChallengePhase(outOf(qs), QS_CTX, { challenger: lens, caseLenses: ['a', 'b', 'c', 'd'].map(caseLens), now: clock.now, sleep: clock.sleep }),
+    );
+    // 100–300 giây: bốn lần hỏi thành công; lần thứ năm chỉ còn 20 giây tới hạn 320 giây → hết giờ đúng ở hạn.
+    expect(calls.map((c) => c.at)).toEqual([100_000, 150_000, 200_000, 250_000, 300_000]);
+    expect(calls.at(-1)!.timeoutMs).toBe(LENS_DEADLINE - 300_000);
+    expect(endedAt).toBe(LENS_DEADLINE);
+    expect(endedAt).toBeLessThan(CHALLENGE_PHASE_BUDGET_MS);
+    expect(r.challenge!.perStep).toEqual([
+      { approachKey: 'tron', stepKey: 'tron_s1', status: 'unverified', toolCallIds: [], reason: 'lăng kính không kết luận được trong giới hạn lượt và thời gian' },
+    ]);
+    expect(r.usageByModel).toEqual({ 'A-m': { inputTokens: 4 * 10 + 7, outputTokens: 4 * 5 } });
+    expect(r.usageComplete).toBe(true);
+  });
+
+  it('lưới an toàn: lăng kính PHỚT LỜ hạn chót vẫn bị cắt ở CHALLENGE_PHASE_BUDGET_MS → bước unverified (lý do hết giờ), token tiêu sau lúc cắt không vào sổ, usageComplete false', async () => {
+    const clock = virtualClock();
+    const seenDeadline: (number | undefined)[] = [];
+    const stubborn: QsStepChallenger = {
+      name: 'x',
+      async review(i) {
+        seenDeadline.push(i.deadline);
+        i.usage?.add('A-m', { inputTokens: 5, outputTokens: 1 });
+        await clock.sleep(400_000);
+        i.usage?.add('A-m', { inputTokens: 100, outputTokens: 100 });
+        return { status: 'refuted', toolCallIds: ['x-tc-1'] };
+      },
+    };
+    const qs = qsOf([{ approachKey: 'tron', steps: [qsStep('tron_s1', 'met')] }]);
+    const { value: r, endedAt } = await clock.drive(runQsChallengePhase(outOf(qs), QS_CTX, { challenger: stubborn, caseLenses: [], now: clock.now, sleep: clock.sleep }));
+    expect(seenDeadline).toEqual([LENS_DEADLINE]);
+    expect(endedAt).toBe(CHALLENGE_PHASE_BUDGET_MS);
+    expect(r.challenge!.perStep).toEqual([
+      { approachKey: 'tron', stepKey: 'tron_s1', status: 'unverified', toolCallIds: [], reason: expect.stringMatching(/^hết giờ pha phản biện khi đang xác minh/) },
+    ]);
+    expect(r.usageByModel).toEqual({ 'A-m': { inputTokens: 5, outputTokens: 1 } });
+    expect(r.usageComplete).toBe(false);
+  });
+
+  it('lưới an toàn: chỉ MỘT lăng kính cấp bài còn chạy lúc cắt cũng đủ làm usageComplete false, dù mọi bước đã xong', async () => {
+    const clock = virtualClock();
+    const { challenger, caseLens } = slowLenses(clock, 10_000, 400_000);
+    const qs = qsOf([qsRecord(TRON, 'met')]);
+    const { value: r } = await clock.drive(runQsChallengePhase(outOf(qs), QS_CTX, { challenger, caseLenses: [caseLens('gian_lan')], now: clock.now, sleep: clock.sleep }));
+    expect(r.challenge!.perStep.map((c) => c.status)).toEqual(['confirmed', 'confirmed']);
+    expect(r.challenge!.caseNotes[0].concluded).toBe(false);
+    expect(r.usageComplete).toBe(false);
   });
 });
 
@@ -407,5 +529,26 @@ describe('adaptCaseLens — Gian lận dùng lại nguyên cho rubric theo câu 
     const sink = new UsageSink();
     await adaptCaseLens(inner).review(QS_CTX, QS, calls, sink);
     expect(got).toEqual([{ verdict: EMPTY_VERDICT, calls, usage: sink }]);
+  });
+
+  it('hạn chót được chuyển nguyên tới lăng kính bên trong; CheatingLens chuyển tiếp vào vòng lăng kính (hạn đã qua → không hỏi model)', async () => {
+    const deadlines: (number | undefined)[] = [];
+    const inner: CaseLens = {
+      name: 'c',
+      async review(_ctx, _verdict, _calls, _usage, deadline) { deadlines.push(deadline); return { lens: 'c', suspected: false, concluded: true, note: '' }; },
+    };
+    await adaptCaseLens(inner).review(QS_CTX, QS, [], undefined, 123_456);
+    await adaptCaseLens(inner).review(QS_CTX, QS, []);
+    expect(deadlines).toEqual([123_456, undefined]);
+
+    let called = 0;
+    const script = [JSON.stringify({ action: 'final', calls: [], conclusion: { suspected: false, note: 'ok' } })];
+    const cheating = adaptCaseLens(new CheatingLens({ models: [scripted(script, () => called++)], sandbox: passRun(), now: () => 5_000 }));
+    const note = await cheating.review(QS_CTX, QS, [], undefined, 5_000);
+    expect(called).toBe(0);
+    expect(note).toMatchObject({ lens: 'gian_lan', suspected: false, concluded: false });
+    // Không truyền hạn → hành vi cũ, kết luận bình thường.
+    expect(await cheating.review(QS_CTX, QS, [])).toEqual({ lens: 'gian_lan', suspected: false, concluded: true, note: 'ok' });
+    expect(called).toBe(1);
   });
 });

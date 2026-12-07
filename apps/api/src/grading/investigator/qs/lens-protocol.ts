@@ -3,16 +3,54 @@ import { clampNote, parsePerErrorReply, PER_ERROR_JSON_SCHEMA, PerErrorReply } f
 import { readSingleJson } from '../verdict-reader';
 
 /**
- * Giao thức lăng kính của rubric theo câu hỏi (spec B §5.7). Lăng kính Tính đúng theo bước dùng lại NGUYÊN
- * `PER_ERROR_JSON_SCHEMA` / `parsePerErrorReply` (kết luận cùng khuôn status/toolCallIds/reason). Chỉ Bỏ sót có khuôn
- * riêng: một BẢNG KIỂM theo `stepKey` cho các bước đang được tính chưa đạt — cùng lý do với bảng kiểm luật của
- * `OMISSION_JSON_SCHEMA`: model không tự khai cờ, code đối chiếu với hồ sơ bước rồi mới quyết.
+ * Giao thức lăng kính của rubric theo câu hỏi (spec B §5.7). Lăng kính Tính đúng theo bước đọc trả lời bằng NGUYÊN
+ * `parsePerErrorReply` (kết luận status/toolCallIds/reason), nhưng gửi model `QS_STEP_CHALLENGE_JSON_SCHEMA` — khuôn
+ * per-error CÓ THÊM `reason`. Bỏ sót có khuôn riêng: một BẢNG KIỂM theo `stepKey` cho các bước đang được tính chưa
+ * đạt — cùng lý do với bảng kiểm luật của `OMISSION_JSON_SCHEMA`: model không tự khai cờ, code đối chiếu với hồ sơ
+ * bước rồi mới quyết.
  */
 
 export const QS_OMISSION_VERDICTS = ['achieved', 'not_achieved', 'unsure'] as const;
 export type QsOmissionVerdict = (typeof QS_OMISSION_VERDICTS)[number];
 
 const perErrorProperties = PER_ERROR_JSON_SCHEMA.properties as Record<string, unknown>;
+
+/**
+ * Câu giảng viên đọc khi một lăng kính QS không kết luận được (fix round 1, mục 4). Chi tiết kỹ thuật (bad_output, tên
+ * bậc model, loại hết giờ) đã nằm trong `logger.warn` của `runLensLoop` — không đi vào lý do bước hay ghi chú.
+ */
+export const QS_LENS_INCONCLUSIVE = 'lăng kính không kết luận được trong giới hạn lượt và thời gian';
+
+/** Nhánh object của `conclusion` trong khuôn per-error (nhánh còn lại là `{type:'null'}`). */
+function perErrorConclusionObject(): Record<string, unknown> {
+  const anyOf = (perErrorProperties.conclusion as { anyOf: Record<string, unknown>[] }).anyOf;
+  const object = anyOf.find((branch) => branch.type === 'object');
+  if (!object) throw new Error('PER_ERROR_JSON_SCHEMA: thiếu nhánh object của conclusion');
+  return object;
+}
+
+/**
+ * Khuôn gửi model của lăng kính Tính đúng theo bước (fix round 1, mục 2): y hệt `PER_ERROR_JSON_SCHEMA` nhưng
+ * `conclusion` có thêm `reason` — chuỗi hay null, KHÔNG bắt buộc. Prompt bước đòi lý do, và với
+ * `additionalProperties:false` một provider ép khuôn sẽ gạt mất (hay từ chối) khoá không khai báo. Không sửa
+ * `PER_ERROR_JSON_SCHEMA`: hai lăng kính per-error cũ dùng chung nó và nằm ngoài phạm vi.
+ */
+export const QS_STEP_CHALLENGE_JSON_SCHEMA: Record<string, unknown> = (() => {
+  const object = perErrorConclusionObject();
+  const properties = object.properties as Record<string, unknown>;
+  return {
+    ...PER_ERROR_JSON_SCHEMA,
+    properties: {
+      ...perErrorProperties,
+      conclusion: {
+        anyOf: [
+          { type: 'null' },
+          { ...object, properties: { ...properties, reason: { anyOf: [{ type: 'string' }, { type: 'null' }] } } },
+        ],
+      },
+    },
+  };
+})();
 
 /** Cùng khung `action`/`calls` với lăng kính per-error; chỉ `conclusion` là bảng kiểm bước. */
 export const QS_OMISSION_JSON_SCHEMA: Record<string, unknown> = {

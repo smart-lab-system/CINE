@@ -4,6 +4,7 @@ import type { QsInvestigation } from '../../../qs/investigation-types';
 import { ModelTier } from '../../model-pool';
 import { QS_CTX } from '../../testing/context';
 import { execResult, fakeSandbox } from '../../testing/fake-sandbox';
+import { QS_LENS_INCONCLUSIVE } from '../lens-protocol';
 import { QsOmissionLens } from './omission-lens';
 
 const USAGE = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheCreationTokens: 0 };
@@ -118,13 +119,20 @@ describe('QsOmissionLens — bảng kiểm từng bước đang được tính c
     expect(r.note).toContain('chưa xét: bước "Chèn phần tử vào đúng vị trí"');
   });
 
-  it('không kết luận được → concluded false, ghi chú nêu lý do thật của bậc model', async () => {
+  it('không kết luận được → concluded false, ghi chú là câu an toàn cho giảng viên: không mã lỗi, không tên bậc model (chi tiết chỉ ở logger.warn của vòng lăng kính)', async () => {
     const lens = new QsOmissionLens({ models: [scripted(['không phải JSON'])], sandbox: passAll() });
     const r = await lens.review(QS_CTX, QS, []);
-    expect(r.suspected).toBe(false);
-    expect(r.concluded).toBe(false);
+    expect(r).toEqual({ lens: 'bo_sot', suspected: false, concluded: false, note: QS_LENS_INCONCLUSIVE });
     expect(r.note).toContain('không kết luận được');
-    expect(r.note).toContain('bad_output');
+    expect(r.note).not.toMatch(/bad_output|A-m|bậc|hết giờ \(|\d+s\b/);
+  });
+
+  it('hạn chót của người gọi đi vào vòng lăng kính: hạn đã qua → không hỏi model lần nào, ghi chú an toàn', async () => {
+    let called = 0;
+    const lens = new QsOmissionLens({ models: [scripted([CALL], () => called++)], sandbox: passAll(), now: () => 5_000 });
+    const r = await lens.review(QS_CTX, QS, [], undefined, 5_000);
+    expect(called).toBe(0);
+    expect(r).toEqual({ lens: 'bo_sot', suspected: false, concluded: false, note: QS_LENS_INCONCLUSIVE });
   });
 
   it('kết luận hợp lệ nhưng note dài 800 ký tự → giữ kết luận, note ≤ 500', async () => {

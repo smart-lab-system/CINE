@@ -1,4 +1,3 @@
-import { performance } from 'node:perf_hooks';
 import type { QsEvidenceKind, QsInvestigation, QsStepChallenge, QsStepRecord, QsStoredChallenge } from '../../qs/investigation-types';
 import type { QsApproach, QsStep } from '../../qs/qs.types';
 import { scoreQsInvestigation } from '../../qs/score-qs-investigation';
@@ -28,6 +27,11 @@ export interface QsStepChallengeInput {
   /** Các lời gọi THÔ bước đó dẫn. */
   evidence: ToolCall[];
   usage?: UsageSink;
+  /**
+   * Hạn chót tuyệt đối của lăng kính (cùng đồng hồ với `QsChallengeDeps.now` và `LensDeps.now`), chuyển vào
+   * `runLensLoop`: mọi lần hỏi model và lời gọi công cụ dừng ở đó. Vắng mặt = chỉ trần riêng `LENS_BUDGET`.
+   */
+  deadline?: number;
 }
 
 /**
@@ -39,10 +43,13 @@ export interface QsStepChallenger {
   review(i: QsStepChallengeInput): Promise<{ status: 'confirmed' | 'refuted'; toolCallIds: string[]; reason?: string }>;
 }
 
-/** Lăng kính cấp bài của rubric theo câu hỏi (Bỏ sót, Gian lận) — chỉ gắn cờ, không đổi điểm. */
+/**
+ * Lăng kính cấp bài của rubric theo câu hỏi (Bỏ sót, Gian lận) — chỉ gắn cờ, không đổi điểm. `deadline`: như
+ * `QsStepChallengeInput.deadline`.
+ */
 export interface QsCaseLens {
   readonly name: string;
-  review(ctx: InvestigationContext, qs: QsInvestigation, toolCalls: ToolCall[], usage?: UsageSink): Promise<CaseLensNote>;
+  review(ctx: InvestigationContext, qs: QsInvestigation, toolCalls: ToolCall[], usage?: UsageSink, deadline?: number): Promise<CaseLensNote>;
 }
 
 const EMPTY_VERDICT: Verdict = { errors: [], missingRules: [], injectionAttempt: { detected: false, excerpt: null } };
@@ -54,7 +61,7 @@ const EMPTY_VERDICT: Verdict = { errors: [], missingRules: [], injectionAttempt:
 export function adaptCaseLens(lens: CaseLens): QsCaseLens {
   return {
     name: lens.name,
-    review: (ctx, _qs, toolCalls, usage) => lens.review(ctx, EMPTY_VERDICT, toolCalls, usage),
+    review: (ctx, _qs, toolCalls, usage, deadline) => lens.review(ctx, EMPTY_VERDICT, toolCalls, usage, deadline),
   };
 }
 
@@ -62,13 +69,23 @@ export function adaptCaseLens(lens: CaseLens): QsCaseLens {
 export const QS_CHALLENGE_CONCURRENCY = 4;
 /** Không bắt đầu một lăng kính khi pha còn ít hơn chừng này trong `CHALLENGE_PHASE_BUDGET_MS`. */
 export const QS_LENS_MIN_START_MS = 60_000;
+/**
+ * Lăng kính nhận hạn chót SỚM hơn nhát cắt của pha chừng này (fix round 1, R-Y). Lăng kính dừng ở hạn của nó, ghi token
+ * vào sink rồi mới trả về; nếu hạn của lăng kính TRÙNG nhát cắt thì hai bên chạy đua đúng một khoảnh khắc và nhát cắt
+ * thường thắng (provider, sandbox trả lời trễ hơn hạn vài trăm ms), làm rơi token của lần hỏi cuối. Khoảng đệm cũng
+ * nuốt độ trễ khi huỷ một lần chạy sandbox. Nhát cắt ở `CHALLENGE_PHASE_BUDGET_MS` vẫn giữ làm lưới an toàn.
+ */
+export const QS_LENS_DEADLINE_MARGIN_MS = 10_000;
 
 export interface QsChallengeDeps {
   /** Tính đúng theo bước. null (không có sandbox) → không có pha phản biện, như `runChallengePhase`. */
   challenger: QsStepChallenger | null;
   /** Bỏ sót, Gian lận (qua `adaptCaseLens`). */
   caseLenses: readonly QsCaseLens[];
-  /** Đồng hồ của pha (ms). Mặc định `performance.now` — pha chỉ đo khoảng thời gian của chính nó. */
+  /**
+   * Đồng hồ của pha (ms epoch). Mặc định `Date.now` — PHẢI cùng đồng hồ với `LensDeps.now` của các lăng kính (mặc định
+   * cũng `Date.now`), vì pha chuyển cho chúng một hạn chót TUYỆT ĐỐI. Test truyền cùng một đồng hồ giả cho cả hai.
+   */
   now?: () => number;
   /**
    * Hẹn giờ cắt pha ở `CHALLENGE_PHASE_BUDGET_MS`; phải xong (resolve) khi `signal` bị huỷ. Mặc định `setTimeout` có
@@ -138,18 +155,37 @@ function cancellableSleep(ms: number, signal: AbortSignal): Promise<void> {
 
 type Job = { kind: 'case'; index: number; lens: QsCaseLens } | { kind: 'step'; index: number; planned: PlannedStep };
 
+export interface QsChallengePhaseResult {
+  challenge: QsStoredChallenge | null;
+  /** Token của mọi lần hỏi model mà các lăng kính đã ghi vào sink TRƯỚC lúc pha trả về. */
+  usageByModel: UsageByModel;
+  /**
+   * true chỉ khi MỌI lăng kính đã bắt đầu đều trả về trước nhát cắt `CHALLENGE_PHASE_BUDGET_MS` — khi đó
+   * `usageByModel` là đủ. false: có lăng kính bị bỏ giữa chừng, token nó tiêu sau lúc cắt không được đếm, nên
+   * `usageByModel` chỉ là cận dưới. Khi false, người gọi PHẢI lưu `costUsd = null` — cùng luật với `resumed` ở
+   * `investigator-run.service.ts` (`costUsd: resumed ? null : costOf(...)`): không ghi một con số chi phí biết là thiếu.
+   */
+  usageComplete: boolean;
+}
+
 /**
  * Pha phản biện của MỘT lượt chấm rubric theo câu hỏi. `challenge: null` khi không có hồ sơ QS (điều tra ungradable)
  * hay không có lăng kính theo bước.
  *
  * Lên lịch bằng MỘT hàng đợi, tối đa `QS_CHALLENGE_CONCURRENCY` lăng kính chạy cùng lúc (không `Promise.all` trên mọi
  * bước): lăng kính cấp bài đứng đầu hàng (chỉ vài cái, luôn kịp chạy), rồi các bước theo `planStepChallenges`. Đồng hồ
- * là `deps.now`. Một lăng kính chỉ BẮT ĐẦU khi pha còn ít nhất `QS_LENS_MIN_START_MS`; pha bị cắt CỨNG ở
- * `CHALLENGE_PHASE_BUDGET_MS` (trần job `gradeJobTimeoutMs` cộng đúng số này): lăng kính đang chạy lúc đó bị bỏ, kết
- * luận muộn của nó không được đọc, và token nó tiêu SAU lúc cắt không vào `usageByModel` (giới hạn đã biết: chi phí ghi
- * là cận dưới khi có cắt; không chờ nó là để không vượt trần job). Bước không kịp → `unverified` kèm lý do hết giờ (cờ `challenge_incomplete` ở
- * `decideQs`); lăng kính cấp bài không kịp → `concluded: false`. Lỗi của lăng kính theo bước → `unverified`, không bao
- * giờ `refuted`; lỗi của lăng kính cấp bài → `suspected: false, concluded: false`.
+ * là `deps.now`. Một lăng kính chỉ BẮT ĐẦU khi pha còn ít nhất `QS_LENS_MIN_START_MS`.
+ *
+ * Hai tầng giờ (fix round 1, R-Y). Tầng 1, tại nguồn: mọi lăng kính nhận hạn chót tuyệt đối
+ * `bắt đầu pha + CHALLENGE_PHASE_BUDGET_MS − QS_LENS_DEADLINE_MARGIN_MS`; `runLensLoop` dừng mọi lần hỏi model và mọi
+ * lời gọi công cụ ở đó, ghi token rồi trả về, nên lăng kính chậm vẫn kết thúc TRƯỚC nhát cắt và token của nó nằm trong
+ * `usageByModel`. Tầng 2, lưới an toàn: pha bị cắt CỨNG ở `CHALLENGE_PHASE_BUDGET_MS` (trần job `gradeJobTimeoutMs` cộng
+ * đúng số này) cho lăng kính không tôn trọng hạn; lăng kính còn chạy lúc cắt bị bỏ, kết luận muộn không được đọc, token
+ * nó tiêu sau lúc cắt không vào `usageByModel`, và `usageComplete` là false.
+ *
+ * Bước không kịp → `unverified` kèm lý do hết giờ (cờ `challenge_incomplete` ở `decideQs`); lăng kính cấp bài không kịp
+ * → `concluded: false`. Lỗi của lăng kính theo bước → `unverified`, không bao giờ `refuted`; lỗi của lăng kính cấp bài →
+ * `suspected: false, concluded: false`.
  *
  * Một `UsageSink` cho mỗi lời gọi (các lăng kính là singleton dùng chung giữa các job).
  */
@@ -157,15 +193,17 @@ export async function runQsChallengePhase(
   out: QsInvestigateOutput,
   ctx: InvestigationContext,
   deps: QsChallengeDeps,
-): Promise<{ challenge: QsStoredChallenge | null; usageByModel: UsageByModel }> {
+): Promise<QsChallengePhaseResult> {
   const sink = new UsageSink();
   const qs = out.qs;
   const challenger = deps.challenger;
-  if (!qs || !challenger) return { challenge: null, usageByModel: sink.snapshot() };
+  if (!qs || !challenger) return { challenge: null, usageByModel: sink.snapshot(), usageComplete: true };
   if (!ctx.qs) throw new Error('runQsChallengePhase: ngữ cảnh không có rubric theo câu hỏi (ctx.qs vắng mặt)');
 
-  const now = deps.now ?? (() => performance.now());
+  const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? cancellableSleep;
+  const deadline = now() + CHALLENGE_PHASE_BUDGET_MS;
+  const lensDeadline = deadline - QS_LENS_DEADLINE_MARGIN_MS;
   const toolCalls = out.result.investigation.toolCalls;
   const byId = new Map(toolCalls.map((t) => [t.id, t]));
   const plan = planDetailed(qs, ctx.qs.approaches);
@@ -190,6 +228,7 @@ export async function runQsChallengePhase(
       ctx,
       evidence: record.toolCallIds.map((id) => byId.get(id)).filter((t): t is ToolCall => t !== undefined),
       usage: sink,
+      deadline: lensDeadline,
     };
     try {
       const r = await challenger.review(input);
@@ -201,13 +240,12 @@ export async function runQsChallengePhase(
   };
   const reviewCase = async (lens: QsCaseLens): Promise<CaseLensNote> => {
     try {
-      return await lens.review(ctx, qs, toolCalls, sink);
+      return await lens.review(ctx, qs, toolCalls, sink, lensDeadline);
     } catch {
       return caseTimeout(lens, CASE_BROKEN);
     }
   };
 
-  const deadline = now() + CHALLENGE_PHASE_BUDGET_MS;
   const running = new Set<Job>();
   let closed = false;
   let cursor = 0;
@@ -240,6 +278,9 @@ export async function runQsChallengePhase(
   await Promise.race([workers, sleep(Math.max(0, deadline - now()), abort.signal)]);
   closed = true;
   abort.abort();
+  // Đọc CÙNG lúc với snapshot: lăng kính còn trong `running` chưa trả về, token nó còn tiêu sẽ không vào snapshot.
+  const usageComplete = running.size === 0;
+  const usageByModel = sink.snapshot();
 
   // Hết giờ trước khi mọi việc xong: việc đang chạy bị cắt, việc chưa tới lượt không bắt đầu.
   for (const job of jobs) {
@@ -251,6 +292,7 @@ export async function runQsChallengePhase(
   }
   return {
     challenge: { perStep: perStep as QsStepChallenge[], caseNotes: caseNotes as CaseLensNote[] },
-    usageByModel: sink.snapshot(),
+    usageByModel,
+    usageComplete,
   };
 }

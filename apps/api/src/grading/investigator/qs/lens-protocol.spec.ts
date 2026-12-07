@@ -1,5 +1,5 @@
-import { PER_ERROR_JSON_SCHEMA } from '../lens-protocol';
-import { parseQsOmissionReply, QS_OMISSION_JSON_SCHEMA } from './lens-protocol';
+import { parsePerErrorReply, PER_ERROR_JSON_SCHEMA } from '../lens-protocol';
+import { parseQsOmissionReply, QS_LENS_INCONCLUSIVE, QS_OMISSION_JSON_SCHEMA, QS_STEP_CHALLENGE_JSON_SCHEMA } from './lens-protocol';
 
 const final = (conclusion: unknown) => JSON.stringify({ action: 'final', calls: [], conclusion });
 
@@ -70,5 +70,48 @@ describe('QS_OMISSION_JSON_SCHEMA', () => {
     const item = ((conclusion.properties as Record<string, { items: Record<string, unknown> }>).steps).items;
     expect(item.required).toEqual(['stepKey', 'verdict']);
     expect((item.properties as Record<string, { enum?: string[] }>).verdict.enum).toEqual(['achieved', 'not_achieved', 'unsure']);
+  });
+});
+
+describe('QS_STEP_CHALLENGE_JSON_SCHEMA — khuôn của lăng kính Tính đúng theo bước (fix round 1, mục 2)', () => {
+  type Obj = Record<string, unknown>;
+  const conclusionObject = (schema: Obj): Obj =>
+    ((schema.properties as Obj).conclusion as { anyOf: Obj[] }).anyOf.find((b) => b.type === 'object')!;
+
+  it('y hệt khuôn per-error, chỉ thêm "reason" (chuỗi hay null) vào kết luận — KHÔNG bắt buộc', () => {
+    const props = QS_STEP_CHALLENGE_JSON_SCHEMA.properties as Obj;
+    const base = PER_ERROR_JSON_SCHEMA.properties as Obj;
+    expect(props.action).toEqual(base.action);
+    expect(props.calls).toEqual(base.calls);
+    expect(QS_STEP_CHALLENGE_JSON_SCHEMA.required).toEqual(PER_ERROR_JSON_SCHEMA.required);
+    expect(QS_STEP_CHALLENGE_JSON_SCHEMA.additionalProperties).toBe(false);
+    expect(((props.conclusion as { anyOf: Obj[] }).anyOf)[0]).toEqual({ type: 'null' });
+    const qs = conclusionObject(QS_STEP_CHALLENGE_JSON_SCHEMA);
+    const per = conclusionObject(PER_ERROR_JSON_SCHEMA);
+    expect(qs.additionalProperties).toBe(false);
+    expect(qs.required).toEqual(['status', 'toolCallIds']);
+    expect(qs.properties).toEqual({ ...(per.properties as Obj), reason: { anyOf: [{ type: 'string' }, { type: 'null' }] } });
+  });
+
+  it('PER_ERROR_JSON_SCHEMA không đổi: kết luận vẫn chỉ có status và toolCallIds', () => {
+    expect(Object.keys(conclusionObject(PER_ERROR_JSON_SCHEMA).properties as Obj)).toEqual(['status', 'toolCallIds']);
+  });
+
+  it('một bước bị bác kèm lý do: mọi khoá của kết luận có trong khuôn QS (khuôn per-error sẽ gạt "reason") và đọc ra giữ lý do; reason null đọc là vắng', () => {
+    const conclusion = { status: 'refuted', toolCallIds: ['tinh_dung-tc-1'], reason: 'bài không trộn hai nửa đã sắp' };
+    const allowed = Object.keys(conclusionObject(QS_STEP_CHALLENGE_JSON_SCHEMA).properties as Obj);
+    expect(Object.keys(conclusion).every((k) => allowed.includes(k))).toBe(true);
+    expect(Object.keys(conclusionObject(PER_ERROR_JSON_SCHEMA).properties as Obj)).not.toContain('reason');
+    expect(parsePerErrorReply(final(conclusion))).toEqual({ action: 'final', calls: [], conclusion });
+    expect(parsePerErrorReply(final({ ...conclusion, reason: null }))).toEqual({
+      action: 'final', calls: [], conclusion: { status: 'refuted', toolCallIds: ['tinh_dung-tc-1'], reason: undefined },
+    });
+  });
+});
+
+describe('QS_LENS_INCONCLUSIVE — câu giảng viên đọc khi lăng kính không kết luận được', () => {
+  it('tiếng Việt, không mã nội bộ, không QA/QS, không tên bậc', () => {
+    expect(QS_LENS_INCONCLUSIVE).toBe('lăng kính không kết luận được trong giới hạn lượt và thời gian');
+    expect(QS_LENS_INCONCLUSIVE).not.toMatch(/[A-Z_]{2,}|_|bad_output|tier|bậc/);
   });
 });

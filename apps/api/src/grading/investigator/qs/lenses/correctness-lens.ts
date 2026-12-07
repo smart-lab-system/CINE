@@ -1,5 +1,6 @@
 import { LensDeps, runLensLoop } from '../../lens-loop';
-import { lensArgsFor, parsePerErrorReply, PER_ERROR_JSON_SCHEMA } from '../../lens-protocol';
+import { lensArgsFor, parsePerErrorReply } from '../../lens-protocol';
+import { QS_LENS_INCONCLUSIVE, QS_STEP_CHALLENGE_JSON_SCHEMA } from '../lens-protocol';
 import { CHALLENGER_FRAME, LENS_PROTOCOL_HELP } from '../../lenses/frame';
 import type { ToolCall } from '../../types';
 import type { QsStepChallengeInput, QsStepChallenger } from '../challenge-phase';
@@ -59,25 +60,31 @@ export class QsCorrectnessLens implements QsStepChallenger {
       this.name,
       SYSTEM_PROMPT,
       userMessage,
-      PER_ERROR_JSON_SCHEMA,
+      QS_STEP_CHALLENGE_JSON_SCHEMA,
       parsePerErrorReply,
       lensArgsFor as never,
       (reply) => (reply.action === 'final' ? reply.conclusion : null),
       this.deps,
       i.usage,
+      { deadline: i.deadline },
     );
-    if (!r.conclusion) throw new Error(`lăng kính Tính đúng không kết luận được — ${r.failure}`);
-    const ok = r.toolCalls.filter((t) => t.status === 'ok');
-    const okIds = new Set(ok.map((t) => t.id));
-    const toolCallIds = r.conclusion.toolCallIds.filter((id) => okIds.has(id));
+    // Chi tiết (bad_output, hết bậc, hết giờ) đã được `runLensLoop` ghi vào logger.warn; giảng viên chỉ đọc câu an toàn.
+    if (!r.conclusion) throw new Error(QS_LENS_INCONCLUSIVE);
     const verb = r.conclusion.status === 'confirmed' ? 'xác nhận' : 'bác';
-    if (structural) {
-      if (!ok.some((t) => t.tool === 'read_file' || runs(t))) {
-        throw new Error(`lăng kính Tính đúng ${verb} bước này mà không tự đọc mã hay chạy thử lần nào — không được tin`);
-      }
-    } else if (!ok.some(runs)) {
-      throw new Error(`lăng kính Tính đúng ${verb} bước này mà không tự chạy thử lần nào — không được tin`);
+    const qualifies = structural ? (t: ToolCall) => t.tool === 'read_file' || runs(t) : runs;
+    const qualifying = r.toolCalls.filter((t) => t.status === 'ok' && qualifies(t));
+    if (qualifying.length === 0) {
+      throw new Error(
+        structural
+          ? `lăng kính Tính đúng ${verb} bước này mà không tự đọc mã hay chạy thử lần nào — không được tin`
+          : `lăng kính Tính đúng ${verb} bước này mà không tự chạy thử lần nào — không được tin`,
+      );
     }
+    // Chỉ giữ mã trích dẫn là lời gọi `ok` CỦA CHÍNH lăng kính; lọc xong mà rỗng (model trích sai, trích mã của agent
+    // chấm, hay không trích) thì dùng các lời gọi đủ chuẩn của chính nó — một phán quyết luôn mang ít nhất một mã của mình.
+    const okIds = new Set(r.toolCalls.filter((t) => t.status === 'ok').map((t) => t.id));
+    const cited = r.conclusion.toolCallIds.filter((id) => okIds.has(id));
+    const toolCallIds = cited.length > 0 ? cited : qualifying.map((t) => t.id);
     return { status: r.conclusion.status, toolCallIds, ...(r.conclusion.reason === undefined ? {} : { reason: r.conclusion.reason }) };
   }
 }
