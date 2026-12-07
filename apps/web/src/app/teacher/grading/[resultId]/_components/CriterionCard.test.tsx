@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { CriterionCard } from './CriterionCard';
+import { hueFor } from './AnswerPane';
 import type { GradingResult } from '@/lib/api/grading';
 
 type Criterion = GradingResult['criterionResults'][number];
@@ -26,7 +27,7 @@ function card(props: Record<string, unknown> = {}) {
       maxPoints={4}
       confidence={0.42}
       draft={{ criterionId: 'c1', verdict: 'partially_met', points: 2 }}
-      active={false}
+      active={true}
       onActivate={vi.fn()}
       onChange={vi.fn()}
       {...props}
@@ -37,7 +38,7 @@ function card(props: Record<string, unknown> = {}) {
 describe('CriterionCard', () => {
   it('phân biệt BỐN trạng thái đối chiếu, và null KHÔNG giống ok', () => {
     const { rerender } = card();
-    expect(screen.getByText(/khớp từng chữ/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Trích dẫn khớp$/i)).toBeInTheDocument();
 
     const rerenderWith = (check: Criterion['check']) =>
       rerender(
@@ -48,7 +49,7 @@ describe('CriterionCard', () => {
           maxPoints={4}
           confidence={0.42}
           draft={{ criterionId: 'c1', verdict: 'partially_met', points: 2 }}
-          active={false}
+          active={true}
           onActivate={vi.fn()}
           onChange={vi.fn()}
         />,
@@ -58,7 +59,7 @@ describe('CriterionCard', () => {
     // null = chấm trước khi hệ thống ghi lại phép đối chiếu. Gộp vào 'ok'
     // làm mọi bài cũ trông như đã được kiểm.
     expect(screen.getByText(/chưa kiểm tra lại/i)).toBeInTheDocument();
-    expect(screen.queryByText(/khớp từng chữ/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Trích dẫn khớp$/i)).not.toBeInTheDocument();
 
     rerenderWith('unverified');
     // Chuỗi này xuất hiện ở CẢ badge lẫn câu giải thích bên dưới - cả hai
@@ -106,12 +107,37 @@ describe('CriterionCard', () => {
     expect(screen.getAllByRole('button', { name: '0' })).toHaveLength(1);
   });
 
-  it('bấm tiêu đề thì báo ra ngoài để cuộn tới dẫn chứng', () => {
+  it('bấm mũi tên mở/thu; bấm tiêu đề nhảy highlight (onSelectTitle)', () => {
     const onActivate = vi.fn();
-    card({ onActivate });
+    const onSelectTitle = vi.fn();
+    card({ onActivate, onSelectTitle, active: false });
 
-    fireEvent.click(screen.getByText('Xử lý nhất quán dữ liệu'));
+    fireEvent.click(screen.getByRole('button', { name: 'Xử lý nhất quán dữ liệu' }));
+    expect(onSelectTitle).toHaveBeenCalled();
+    expect(onActivate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Mở rộng: Xử lý nhất quán dữ liệu/i }));
     expect(onActivate).toHaveBeenCalled();
+  });
+
+  it('thu gọn: ẩn giải trình, vẫn hiện điểm và verdict trên header', () => {
+    card({ active: false });
+    expect(screen.getByRole('button', { name: /Mở rộng: Xử lý nhất quán dữ liệu/i })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(screen.queryByText(/Tối đa .* điểm/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Đạt một phần/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Trích dẫn từ bài làm/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Cho điểm lại/i)).not.toBeInTheDocument();
+  });
+
+  it('mở rộng: hiện giải trình và aria-expanded', () => {
+    card({ active: true });
+    expect(screen.getByRole('button', { name: /Thu gọn: Xử lý nhất quán dữ liệu/i })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.getByText(/Trích dẫn từ bài làm/i)).toBeInTheDocument();
   });
 
   it('không dùng thuật ngữ nội bộ', () => {
@@ -123,5 +149,23 @@ describe('CriterionCard', () => {
     const { container } = card();
     expect(screen.getByText(/“ghi một bản ghi trạng thái trung gian”/)).toBeInTheDocument();
     expect(container.textContent).not.toContain('\u201e');
+  });
+
+  it('khối trích dẫn tô cùng hue với mark trong bài (theo index)', () => {
+    card({ index: 2 });
+    const quote = screen.getByText(/“ghi một bản ghi trạng thái trung gian”/).parentElement;
+    expect(quote).toHaveStyle({ backgroundColor: hueFor(2) });
+  });
+
+  it('trích dẫn nhiều dòng giữ xuống dòng / thụt lề trong <pre>', () => {
+    card({
+      criterion: criterion({
+        evidence: 'class Main {\n  static int f() {\n    return 1;\n  }\n}',
+      }),
+    });
+    const block = screen.getByText(/class Main \{/);
+    expect(block.tagName).toBe('PRE');
+    expect(block).toHaveClass('whitespace-pre-wrap');
+    expect(block.textContent).toContain('\n  static int f()');
   });
 });

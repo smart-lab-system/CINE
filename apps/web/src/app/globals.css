@@ -103,11 +103,16 @@
        warning / danger carry a JUDGEMENT (passed / careful / broken), while
        these carry only "belongs to criterion N". Tinting criterion 3's
        quote green would read as "this criterion passed" even when it did
-       not. Kept light enough for --foreground to clear 4.5:1 on top. */
+       not. Kept light enough for --foreground to clear 4.5:1 on top.
+       Eight slots so QS/QA với >4 tiêu chí ít xoay trùng viền/mark. */
     --ev-1: 45 93% 76%;
     --ev-2: 213 94% 87%;
     --ev-3: 152 55% 85%;
     --ev-4: 280 70% 89%;
+    --ev-5: 12 90% 84%;
+    --ev-6: 175 55% 80%;
+    --ev-7: 320 70% 88%;
+    --ev-8: 65 70% 78%;
 
     /* Elevation - soft, multi-layer, tinted with the slate text colour
        instead of pure black, so shadows read as depth rather than dirt. */
@@ -175,6 +180,10 @@
     --ev-2: 213 55% 30%;
     --ev-3: 152 45% 24%;
     --ev-4: 280 45% 30%;
+    --ev-5: 12 55% 32%;
+    --ev-6: 175 45% 26%;
+    --ev-7: 320 45% 30%;
+    --ev-8: 65 50% 28%;
 
     --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.35);
     --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.45);

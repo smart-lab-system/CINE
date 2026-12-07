@@ -7,7 +7,7 @@ import { AgentSocketIdentity } from '../common/exam-live-socket';
 import { ExamSessionService } from '../exam-session/exam-session.service';
 import { ExamSessionEntity } from '../exam-session/entities/exam-session.entity';
 import { RequiredDeliverableEntryEntity } from '../exam-session/entities/required-deliverable-entry.entity';
-import { renderFilename, FilenameContext } from '../exam-session/filename-template';
+import { renderFilename, FilenameContext, persistableSeatLabel } from '../exam-session/filename-template';
 import { StorageService } from '../storage/storage.service';
 import { SubmissionEntity } from './entities/submission.entity';
 import { RequestUploadUrlDto } from './dto/request-upload-url.dto';
@@ -65,8 +65,8 @@ export interface SubmissionStatusView {
   /**
    * Tên file của đúng sinh viên này. Mẫu khai trên deliverable (`{MSSV}.cpp`)
    * được render ở đây, cùng hàm đã dùng lúc tạo folder trên máy thi.
-   * `{SOMAY}` thành `UNKNOWN`: tên máy chỉ sống trên socket lúc thu, không
-   * được lưu lại.
+   * `{SOMAY}` lấy từ `submission.seat_label` (ghi lúc vào phòng). Ghế chưa
+   * có thì vẫn thành `UNKNOWN`.
    */
   filename: string | null;
 }
@@ -80,12 +80,13 @@ function renderSubmissionFilename(
   studentMssv: string,
   studentName: string,
   roomName: string,
+  seatLabel: string | null | undefined,
 ): string | null {
   if (!pattern) return null;
   return renderFilename(pattern, {
     studentMssv,
     studentName,
-    seatLabel: '',
+    seatLabel: seatLabel ?? '',
     roomLabel: roomName,
   });
 }
@@ -338,6 +339,7 @@ export class SubmissionService {
           row.studentMssv,
           row.studentNameInput,
           roomName,
+          row.seatLabel,
         );
         return {
           studentMssv: row.studentMssv,
@@ -420,6 +422,7 @@ export class SubmissionService {
           row.studentMssv,
           row.studentNameInput,
           row.examSession.roomName ?? '',
+          row.seatLabel,
         );
         return {
           id: row.id,
@@ -653,6 +656,7 @@ export class SubmissionService {
   ): Promise<SubmissionEntity> {
     const repo = manager.getRepository(SubmissionEntity);
     const submittedAt = new Date();
+    const storedSeat = persistableSeatLabel(identity.seatLabel);
     const fileFields = {
       storageKey,
       checksum: dto.checksum,
@@ -661,6 +665,9 @@ export class SubmissionService {
       fileSize: String(dto.fileSize),
       submittedAt,
       studentNameInput: identity.fullName,
+      // Ghế rỗng không ghi đè nhãn đã lưu lúc join - nếu không `{SOMAY}`
+      // trên tên file lúc thu bài lại thành UNKNOWN.
+      ...(storedSeat ? { seatLabel: storedSeat } : {}),
     };
 
     const existing = await repo.findOne({

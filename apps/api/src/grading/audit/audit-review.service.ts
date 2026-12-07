@@ -151,7 +151,7 @@ export class AuditReviewService {
    */
   async submissionDownload(resultId: string): Promise<{ downloadUrl: string; fileName: string }> {
     const [row] = await this.ds.query(
-      `SELECT s.storage_key, s.student_mssv, s.student_name_input,
+      `SELECT s.storage_key, s.student_mssv, s.student_name_input, s.seat_label,
               rd.required_filename, es.room_name
          FROM examcollect.grading_result g
          JOIN examcollect.submission s ON s.id = g.submission_id
@@ -164,7 +164,7 @@ export class AuditReviewService {
     const fileName = renderFilename(row.required_filename as string, {
       studentMssv: row.student_mssv as string,
       studentName: (row.student_name_input as string) ?? '',
-      seatLabel: '',
+      seatLabel: (row.seat_label as string) ?? '',
       roomLabel: (row.room_name as string) ?? '',
     });
     const { downloadUrl } = await this.storage.generateDownloadUrl(row.storage_key as string, {

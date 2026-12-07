@@ -14,6 +14,10 @@ vi.mock('../_components/PlaygroundFromSubmissionButton', () => ({
   PlaygroundFromSubmissionButton: () => <button type="button">Chạy thử</button>,
 }));
 
+vi.mock('@/components/submissions/SubmissionPreviewModal', () => ({
+  SubmissionPreviewModal: () => null,
+}));
+
 const submitMock = vi.fn();
 let resultsData: GradingResult[] = [];
 let textData: SubmissionText | undefined;
@@ -153,7 +157,7 @@ describe('GradingDetailPage', () => {
     const panel = await screen.findByTestId('audit-panel');
     expect(panel).toHaveAttribute('data-result', 'r1');
     expect(panel).toHaveAttribute('data-mssv', '2151010023');
-    expect(screen.queryByRole('button', { name: /Lưu duyệt/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Duyệt bài/ })).not.toBeInTheDocument();
   });
 
   it('bài đã nhận xét (teacher_reviewed) không còn là panel kiểm mù', async () => {
@@ -201,7 +205,7 @@ describe('GradingDetailPage', () => {
     await page();
 
     expect(await screen.findByText(/AI đang chấm bài này - đã 3 phút 1\d giây/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Lưu duyệt/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Duyệt bài/ })).not.toBeInTheDocument();
   });
 
   it('bài đã chốt thì cảnh báo sẽ ghi nhật ký', async () => {
@@ -222,7 +226,7 @@ describe('GradingDetailPage', () => {
     await page();
 
     expect(screen.getByText('Chấm bằng đọc mã, không chạy')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Lưu duyệt' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Duyệt bài' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chấm lại bằng AI' })).toBeInTheDocument();
   });
 
@@ -248,10 +252,11 @@ describe('GradingDetailPage', () => {
     await page();
     await screen.findByText('Xử lý nhất quán dữ liệu');
 
+    fireEvent.click(screen.getByRole('button', { name: /Ghi chú · tuỳ chọn/i }));
     fireEvent.change(screen.getByLabelText(/Ghi chú riêng/), {
       target: { value: 'châm chước lỗi chính tả' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /^Lưu duyệt$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Duyệt bài$/ }));
 
     expect(submitMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -268,7 +273,7 @@ describe('GradingDetailPage', () => {
     await screen.findByText('Xử lý nhất quán dữ liệu');
 
     fireEvent.click(screen.getByRole('button', { name: '4' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Lưu duyệt$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Duyệt bài$/ }));
 
     expect(submitMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -314,7 +319,7 @@ describe('GradingDetailPage', () => {
     expect(screen.getByText(/nội dung lỗi bị cắt/)).toBeInTheDocument();
   });
 
-  it('AI không chấm được → chấm tay được, Lưu duyệt gửi đủ tiêu chí từ rubric', async () => {
+  it('AI không chấm được → chấm tay được, Duyệt bài gửi đủ tiêu chí từ rubric', async () => {
     resultsData = [
       result({
         ungradableReason:
@@ -331,7 +336,7 @@ describe('GradingDetailPage', () => {
     expect(screen.getByText(/AI chưa chấm tiêu chí này/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '4' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Lưu duyệt$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Duyệt bài$/ }));
 
     expect(submitMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -405,7 +410,7 @@ describe('GradingDetailPage', () => {
 
     expect(await screen.findByText('Lỗi hệ thống tìm thấy')).toBeInTheDocument();
     // Không có bàn chấm theo tiêu chí của đường one_shot.
-    expect(screen.queryByRole('button', { name: /Lưu duyệt/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Duyệt bài/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Thang chấm & giải trình')).not.toBeInTheDocument();
   });
 

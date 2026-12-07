@@ -33,6 +33,31 @@ const session = {
 } as SessionOverviewItem;
 
 describe('SessionHeader', () => {
+  it('"Đổi phiên" nằm cột trái (cùng khối với tiêu đề), không cùng group với "Chốt điểm phiên"', () => {
+    render(<SessionHeader session={session} sessionId="s1" resultCount={5} systemFailed={0} remaining={0} />);
+    const back = screen.getByRole('link', { name: 'Đổi phiên' });
+    const finalize = screen.getByRole('link', { name: 'Chốt điểm phiên' });
+    const title = screen.getByRole('heading', { level: 1, name: session.name });
+    expect(back.parentElement).toBe(title.parentElement);
+    expect(finalize.parentElement).not.toBe(title.parentElement);
+  });
+
+  it('hiện "Thiết lập" khi có prepareReviewHref', () => {
+    render(
+      <SessionHeader
+        session={session}
+        sessionId="s1"
+        resultCount={5}
+        systemFailed={0}
+        prepareReviewHref="/teacher/grading?sessionId=s1&view=prepare"
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'Thiết lập' })).toHaveAttribute(
+      'href',
+      '/teacher/grading?sessionId=s1&view=prepare',
+    );
+  });
+
   it('khi sẵn sàng chốt (remaining=0, chưa chốt hết): "Chốt điểm phiên" là nút chính', () => {
     render(<SessionHeader session={session} sessionId="s1" resultCount={5} systemFailed={0} remaining={0} allFinalized={false} />);
     const link = screen.getByRole('link', { name: 'Chốt điểm phiên' });
@@ -40,12 +65,15 @@ describe('SessionHeader', () => {
     expect(screen.queryByText(/bài chưa xong/)).not.toBeInTheDocument();
   });
 
-  it('khi còn bài chưa xong (remaining>0): "Chốt điểm phiên" là nút phụ và nêu số bài còn lại', () => {
+  it('khi còn bài chưa xong (remaining>0): "Chốt điểm phiên" là nút phụ và nêu số bài còn lại cạnh nút', () => {
     render(<SessionHeader session={session} sessionId="s1" resultCount={5} systemFailed={0} remaining={2} allFinalized={false} />);
     const link = screen.getByRole('link', { name: 'Chốt điểm phiên' });
     expect(link.className).not.toContain('bg-accent-strong');
     expect(link.className).toContain('bg-surface');
-    expect(screen.getByText('Còn 2 bài chưa xong')).toBeInTheDocument();
+    const hint = screen.getByText('Còn 2 bài chưa xong');
+    expect(hint).toBeInTheDocument();
+    // Cùng hàng với nút (cùng parent flex), không xếp dưới làm lệch các nút khác.
+    expect(hint.parentElement).toBe(link.parentElement);
   });
 
   it('khi mọi bài đã chốt (allFinalized=true): "Chốt điểm phiên" là nút phụ và không có chú thích còn bài chưa xong', () => {

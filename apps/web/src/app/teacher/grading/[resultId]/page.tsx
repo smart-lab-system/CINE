@@ -1,9 +1,9 @@
 'use client';
 
-import { use, useMemo, useRef, useState } from 'react';
+import { use, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, FolderOpen } from 'lucide-react';
+import { ArrowLeft, ChevronDown, FolderOpen } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,11 +25,12 @@ import { isReadingCode } from '@/lib/session-triage';
 import { PlaygroundFromSubmissionButton } from '../_components/PlaygroundFromSubmissionButton';
 import { RegradeButton } from '../_components/RegradeButton';
 import { GradingInProgressAlert } from '../_components/GradingInProgressAlert';
-import { AnswerPane } from './_components/AnswerPane';
+import { AnswerPane, GRADING_COLUMN_SCROLL, GRADING_TOP_PANEL } from './_components/AnswerPane';
 import { CriterionCard } from './_components/CriterionCard';
 import { ManualCriterionCard } from './_components/ManualCriterionCard';
 import { AdvocatePanel } from './_components/AdvocatePanel';
 import { InvestigatorDossier } from './_components/investigator/InvestigatorDossier';
+import { reducedMotionScrollBehavior, scrollIntoContainer } from './_components/scroll-into-container';
 import { useMarkResultOpened } from '@/hooks/useReviewGroups';
 import { getSubmissionDownload } from '@/lib/api/audit';
 import {
@@ -76,9 +77,52 @@ export default function GradingDetailPage({
   const submit = useSubmitReview(sessionId || undefined);
 
   const [draft, setDraft] = useState<ReviewCriterion[] | null>(null);
+  /** Tiêu chí đang chọn để gán minh chứng / tô highlight (một cái). */
   const [activeCriterionId, setActive] = useState<string | null>(null);
+  /** Ép AnswerPane cuộn lại highlight khi bấm tiêu đề cùng một tiêu chí. */
+  const [highlightScrollSignal, setHighlightScrollSignal] = useState(0);
+  /** Nhiều tiêu chí có thể mở cùng lúc - không accordion. Mặc định mở hết lần đầu có dữ liệu. */
+  const [expandedCriterionIds, setExpandedCriterionIds] = useState<Set<string>>(() => new Set());
+  const criteriaExpandInitialized = useRef(false);
   const [privateNote, setPrivateNote] = useState('');
   const [studentFeedback, setStudentFeedback] = useState('');
+  /** Phản biện + Ghi chú mở/đóng cùng lúc - tránh một cột trống. */
+  const [topPanelsOpen, setTopPanelsOpen] = useState(false);
+
+  function toggleCriterionExpanded(criterionId: string) {
+    // Chỉ mở/thu - không đổi tiêu chí đang chọn. Đổi active ở đây sẽ khiến
+    // vùng giao trên bài làm nhảy sang màu tiêu chí vừa bấm chevron.
+    setExpandedCriterionIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(criterionId)) next.delete(criterionId);
+      else next.add(criterionId);
+      return next;
+    });
+  }
+
+  /** Bấm tiêu đề: nhảy highlight trong bài, không đổi trạng thái mở/thu. */
+  function focusCriterionHighlight(criterionId: string) {
+    setActive(criterionId);
+    setHighlightScrollSignal((n) => n + 1);
+  }
+
+  function selectCriterion(criterionId: string) {
+    setActive(criterionId);
+    setExpandedCriterionIds((prev) => {
+      const next = new Set(prev);
+      next.add(criterionId);
+      return next;
+    });
+    // Chỉ cuộn khi chọn từ highlight bài làm - không cuộn khi mở hết tiêu chí lúc tải trang.
+    queueMicrotask(() => {
+      const card = document.querySelector(
+        `[data-criterion-card="${CSS.escape(criterionId)}"]`,
+      ) as HTMLElement | null;
+      const container = card?.closest('[data-criteria-scroll]') as HTMLElement | null;
+      if (!card || !container) return;
+      scrollIntoContainer(container, card, reducedMotionScrollBehavior());
+    });
+  }
   // Đã ghi nhận xét kiểm mẫu trong lần xem này: giữ bản tiết lộ trên màn hình dù danh sách làm mới đổi trạng thái bài
   // sang teacher_reviewed - tới khi giảng viên bấm "Mở hồ sơ" (D19).
   const [audited, setAudited] = useState(false);
@@ -134,12 +178,21 @@ export default function GradingDetailPage({
   }, [result, rubric, needsManualRubric]);
   const rows = draft ?? initial;
 
+  useEffect(() => {
+    if (criteriaExpandInitialized.current || rows.length === 0) return;
+    criteriaExpandInitialized.current = true;
+    setExpandedCriterionIds(new Set(rows.map((row) => row.criterionId)));
+    // Mở hết tiêu chí không được kéo khung cuộn xuống cuối.
+    queueMicrotask(() => {
+      const pane = document.querySelector('[data-criteria-scroll]') as HTMLElement | null;
+      if (!pane) return;
+      pane.scrollTop = 0;
+    });
+  }, [rows]);
+
   // Tổng LUÔN tính từ các ô, không cho nhập tay - khớp với việc server cũng
   // tính bằng tổng và bỏ qua mọi tổng client gửi lên.
   const total = Math.round(rows.reduce((sum, row) => sum + row.points, 0) * 100) / 100;
-
-  const criterionIndexOf = (criterionId: string) =>
-    rubric?.criteria.findIndex((criterion) => criterion.id === criterionId) ?? 0;
 
   function update(criterionId: string, patch: Partial<ReviewCriterion>) {
     setDraft(rows.map((row) => (row.criterionId === criterionId ? { ...row, ...patch } : row)));
@@ -234,7 +287,7 @@ export default function GradingDetailPage({
     qsMode && selectedApproachKey
       ? rubric?.approaches?.find((a) => a.key === selectedApproachKey) ?? null
       : null;
-  /** QS: chỉ hiện bước của cách giải đã chọn; vẫn giữ đủ `rows` khi Lưu duyệt. */
+  /** QS: chỉ hiện bước của cách giải đã chọn; vẫn giữ đủ `rows` khi Duyệt bài. */
   const visibleRows =
     qsMode && selectedApproachKey && rubric
       ? rows.filter((row) => {
@@ -242,6 +295,35 @@ export default function GradingDetailPage({
           return spec?.approachKey === selectedApproachKey;
         })
       : rows;
+
+  function expandAllCriteria() {
+    setExpandedCriterionIds(new Set(visibleRows.map((row) => row.criterionId)));
+  }
+
+  function collapseAllCriteria() {
+    setExpandedCriterionIds(new Set());
+  }
+
+  const criteriaToolbar = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="section-label mb-0">Tiêu chí</h3>
+      <div className="flex items-center gap-1">
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-caption" onClick={expandAllCriteria}>
+          Mở tất cả
+        </Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-caption" onClick={collapseAllCriteria}>
+          Thu gọn tất cả
+        </Button>
+      </div>
+    </div>
+  );
+
+  /** Màu tô: theo thứ tự thẻ đang hiện (QS = bước cách giải), không theo list rubric xen kẽ. */
+  const visibleCriterionIds = new Set(visibleRows.map((row) => row.criterionId));
+  const criterionIndexOf = (criterionId: string) => {
+    const inVisible = visibleRows.findIndex((row) => row.criterionId === criterionId);
+    return inVisible >= 0 ? inVisible : -1;
+  };
   const waitingForCriteria = readOnly && !manualRubricEntry && visibleRows.length === 0;
 
   return (
@@ -297,6 +379,20 @@ export default function GradingDetailPage({
             <FolderOpen className="h-4 w-4" aria-hidden="true" />
             Mở bài nộp
           </Button>
+          {!frozen && (
+            <Button
+              size="sm"
+              loading={submit.isPending}
+              onClick={() =>
+                submit.mutate(
+                  { gradingResultId: result.id, criteria: rows, privateNote, studentFeedback },
+                  { onSuccess: () => setDraft(null) },
+                )
+              }
+            >
+              {published ? 'Lưu và ghi nhật ký' : 'Duyệt bài'}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -333,64 +429,160 @@ export default function GradingDetailPage({
           <AlertDescription>
             {aiFailedToGrade
               ? `AI không chấm được bài này - ${result.ungradableReason}. Chấm tay các tiêu chí bên dưới.`
-              : 'Môn này chấm tay theo rubric - nhập điểm từng tiêu chí bên dưới rồi Lưu duyệt.'}
+              : 'Môn này chấm tay theo rubric - nhập điểm từng tiêu chí bên dưới rồi Duyệt bài.'}
           </AlertDescription>
         </Alert>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="overflow-hidden">
-          <CardHeader className="border-b border-border/70">
+      {/* Phản biện | Ghi chú - thu gọn chỉ còn tiêu đề; mở mới hiện khung cố định. */}
+      {((!waitingForCriteria && !manualRubricEntry) || !frozen) && (
+        <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+          <div className="min-w-0">
+            {!waitingForCriteria && !manualRubricEntry && (
+              <AdvocatePanel
+                opinion={result.advocateOpinion}
+                hasQuestion={readiness.data?.hasQuestion ?? false}
+                expanded={topPanelsOpen}
+                onExpandedChange={setTopPanelsOpen}
+                suggestions={(result.advocateOpinion?.suggestedVerdicts ?? [])
+                  .map((s) => {
+                    const spec = rubric?.criteria.find((c) => c.id === s.criterionId);
+                    if (!spec) return null;
+                    return {
+                      criterionId: s.criterionId,
+                      suggestedVerdict: s.suggestedVerdict,
+                      maxPoints: spec.maxPoints,
+                      label: spec.description,
+                    };
+                  })
+                  .filter((s): s is NonNullable<typeof s> => s !== null)}
+                onApply={(criterionId, next) => update(criterionId, next)}
+              />
+            )}
+          </div>
+          <div className="min-w-0">
+            {!frozen && (
+              <section
+                className={[
+                  'overflow-hidden rounded-lg border border-border bg-card shadow-sm',
+                  topPanelsOpen ? GRADING_TOP_PANEL : '',
+                ].join(' ')}
+              >
+                <button
+                  type="button"
+                  aria-expanded={topPanelsOpen}
+                  onClick={() => setTopPanelsOpen((v) => !v)}
+                  className={[
+                    'flex w-full shrink-0 items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-surface-2',
+                    topPanelsOpen ? 'border-b border-border' : '',
+                  ].join(' ')}
+                >
+                  <span className="text-small font-semibold">Ghi chú · tuỳ chọn</span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={[
+                      'h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200',
+                      topPanelsOpen ? 'rotate-180' : '',
+                    ].join(' ')}
+                  />
+                </button>
+                {topPanelsOpen && (
+                  <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="private-note">Ghi chú riêng của bạn</Label>
+                      <textarea
+                        id="private-note"
+                        rows={3}
+                        maxLength={4000}
+                        value={privateNote}
+                        onChange={(event) => setPrivateNote(event.target.value)}
+                        placeholder="Ví dụ: đã châm chước 0,5đ lỗi diễn đạt."
+                        className="w-full rounded-md border border-border bg-surface px-3 py-2 text-small"
+                      />
+                      <p className="text-caption text-muted-foreground">Không gửi cho sinh viên.</p>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="student-feedback">Nhận xét gửi sinh viên</Label>
+                      <textarea
+                        id="student-feedback"
+                        rows={3}
+                        maxLength={4000}
+                        value={studentFeedback}
+                        onChange={(event) => setStudentFeedback(event.target.value)}
+                        placeholder="Ví dụ: bài tốt, thiếu ví dụ minh hoạ cho phần nhất quán dữ liệu."
+                        className="w-full rounded-md border border-border bg-surface px-3 py-2 text-small"
+                      />
+                      <p className="text-caption text-muted-foreground">
+                        Xuất ra phiếu phúc khảo kèm trích dẫn đã cho điểm.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
+        <Card className="flex h-full min-h-0 max-h-[min(80vh,42rem)] flex-col overflow-hidden">
+          <CardHeader className="shrink-0 border-b border-border/70 px-4 py-4">
             <CardTitle className="text-h3">Bài làm</CardTitle>
           </CardHeader>
-          <CardContent className="p-4">
+          <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 py-4">
             {text.data ? (
               <AnswerPane
                 text={text.data}
                 layout={readsCode ? 'code' : 'essay'}
                 criterionIndexOf={criterionIndexOf}
+                visibleCriterionIds={visibleCriterionIds}
                 activeCriterionId={activeCriterionId}
-                onSelectCriterion={setActive}
+                highlightScrollSignal={highlightScrollSignal}
+                onSelectCriterion={selectCriterion}
                 onPin={frozen ? undefined : pinEvidence}
               />
             ) : (
               <p className="text-small text-muted-foreground">Chưa tải được nội dung bài làm.</p>
             )}
             {!frozen && (
-              <p className="mt-3 border-l-2 border-border pl-2.5 text-caption text-muted-foreground">
+              <p className="shrink-0 border-l-2 border-border pl-2.5 text-caption text-muted-foreground">
                 Bôi đen một đoạn trong bài làm để gán nó làm minh chứng cho tiêu chí đang chọn.
               </p>
             )}
           </CardContent>
         </Card>
 
-        <Card className="flex min-h-0 flex-col overflow-hidden">
-          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b border-border/70">
-            <div className="flex min-w-0 flex-col gap-1">
-              <CardTitle className="text-h3">Thang chấm &amp; giải trình</CardTitle>
-              {qsMode && selectedApproach && (
-                <p className="text-small text-muted-foreground">
-                  Cách giải đã chọn:{' '}
-                  <span className="font-medium text-foreground">{selectedApproach.name}</span>
-                  <span className="font-mono text-caption"> ({selectedApproach.key})</span>
-                </p>
-              )}
-              {qsMode && selectedApproachKey && !selectedApproach && (
-                <p className="text-small text-muted-foreground">
-                  Cách giải đã chọn: <span className="font-mono">{selectedApproachKey}</span>
+        <Card className="flex h-full min-h-0 max-h-[min(80vh,42rem)] flex-col overflow-hidden">
+          <CardHeader className="shrink-0 gap-2 border-b border-border/70 px-4 py-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <CardTitle className="text-h3">Chấm điểm</CardTitle>
+              {!waitingForCriteria && (
+                <p className="shrink-0 text-right">
+                  <span className="text-h3 tabular-nums">{total}</span>
+                  <span className="text-caption text-muted-foreground">
+                    {' '}
+                    / {rubric?.totalPoints ?? '-'} · AI đề xuất{' '}
+                    <span className="tabular-nums">{result.aiTotalScore ?? '-'}</span>
+                  </span>
                 </p>
               )}
             </div>
-            {result.confidence !== null && (
-              <Badge variant="warning">
-                độ tin cậy {result.confidence.toFixed(2).replace('.', ',')}
-              </Badge>
+            {qsMode && selectedApproach && (
+              <p className="text-small text-muted-foreground">
+                Cách giải đã chọn:{' '}
+                <span className="font-medium text-foreground">{selectedApproach.name}</span>
+              </p>
+            )}
+            {qsMode && selectedApproachKey && !selectedApproach && (
+              <p className="text-small text-muted-foreground">
+                Cách giải đã chọn: <span className="font-medium text-foreground">{selectedApproachKey}</span>
+              </p>
             )}
           </CardHeader>
 
           <CardContent
             data-criteria-scroll
-            className="flex min-h-0 max-h-[80vh] flex-col gap-3 overflow-y-auto p-4 [scroll-padding-top:0.75rem]"
+            className={`flex flex-col gap-3 px-4 py-4 ${GRADING_COLUMN_SCROLL}`}
           >
             {waitingForCriteria ? (
               <div className="flex flex-col gap-3">
@@ -402,80 +594,59 @@ export default function GradingDetailPage({
                 <Skeleton aria-hidden="true" className="h-16 w-4/5" />
               </div>
             ) : manualRubricEntry
-              ? visibleRows.map((row) => {
-                  const spec = rubric?.criteria.find((item) => item.id === row.criterionId);
-                  return (
-                    <ManualCriterionCard
-                      key={row.criterionId}
-                      index={criterionIndexOf(row.criterionId)}
-                      description={spec?.description ?? 'Tiêu chí'}
-                      maxPoints={spec?.maxPoints ?? 0}
-                      draft={row}
-                      active={activeCriterionId === row.criterionId}
-                      onActivate={() => setActive(row.criterionId)}
-                      onChange={(patch) => update(row.criterionId, patch)}
-                      badgeLabel={
-                        aiFailedToGrade ? 'AI chưa chấm tiêu chí này' : 'Nhập điểm theo rubric'
-                      }
-                    />
-                  );
-                })
-              : visibleRows.map((row) => {
-                  const criterion = result.criterionResults.find(
-                    (item) => item.criterionId === row.criterionId,
-                  );
-                  const spec = rubric?.criteria.find((item) => item.id === row.criterionId);
-                  if (!criterion) return null;
-                  return (
-                    <CriterionCard
-                      key={row.criterionId}
-                      criterion={criterion}
-                      index={criterionIndexOf(row.criterionId)}
-                      description={spec?.description ?? 'Tiêu chí'}
-                      maxPoints={spec?.maxPoints ?? 0}
-                      confidence={result.confidence}
-                      showConfidence={false}
-                      draft={row}
-                      active={activeCriterionId === row.criterionId}
-                      onActivate={() => setActive(row.criterionId)}
-                      onChange={(patch) => update(row.criterionId, patch)}
-                    >
-                      <AdvocatePanel
-                        opinion={result.advocateOpinion}
-                        criterionId={row.criterionId}
+              ? (
+                <>
+                  {criteriaToolbar}
+                  {visibleRows.map((row) => {
+                    const spec = rubric?.criteria.find((item) => item.id === row.criterionId);
+                    return (
+                      <ManualCriterionCard
+                        key={row.criterionId}
+                        index={criterionIndexOf(row.criterionId)}
+                        description={spec?.description ?? 'Tiêu chí'}
                         maxPoints={spec?.maxPoints ?? 0}
-                        hasQuestion={readiness.data?.hasQuestion ?? false}
-                        onApply={(next) => update(row.criterionId, next)}
+                        draft={row}
+                        active={expandedCriterionIds.has(row.criterionId)}
+                        onActivate={() => toggleCriterionExpanded(row.criterionId)}
+                        onSelectTitle={() => focusCriterionHighlight(row.criterionId)}
+                        onChange={(patch) => update(row.criterionId, patch)}
+                        badgeLabel={
+                          aiFailedToGrade ? 'AI chưa chấm tiêu chí này' : 'Nhập điểm theo rubric'
+                        }
                       />
-                    </CriterionCard>
-                  );
-                })}
+                    );
+                  })}
+                </>
+              )
+              : (
+                <>
+                  {criteriaToolbar}
+                  {visibleRows.map((row) => {
+                    const criterion = result.criterionResults.find(
+                      (item) => item.criterionId === row.criterionId,
+                    );
+                    const spec = rubric?.criteria.find((item) => item.id === row.criterionId);
+                    if (!criterion) return null;
+                    return (
+                      <CriterionCard
+                        key={row.criterionId}
+                        criterion={criterion}
+                        index={criterionIndexOf(row.criterionId)}
+                        description={spec?.description ?? 'Tiêu chí'}
+                        maxPoints={spec?.maxPoints ?? 0}
+                        confidence={result.confidence}
+                        showConfidence={false}
+                        draft={row}
+                        active={expandedCriterionIds.has(row.criterionId)}
+                        onActivate={() => toggleCriterionExpanded(row.criterionId)}
+                        onSelectTitle={() => focusCriterionHighlight(row.criterionId)}
+                        onChange={(patch) => update(row.criterionId, patch)}
+                      />
+                    );
+                  })}
+                </>
+              )}
           </CardContent>
-
-          {!frozen && (
-            <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface px-5 py-3.5">
-              <div>
-                <span className="text-h1 tabular-nums">{total}</span>
-                <span className="text-caption text-muted-foreground">
-                  {' '}
-                  / {rubric?.totalPoints ?? '-'} · AI đề xuất{' '}
-                  <span className="tabular-nums">{result.aiTotalScore ?? '-'}</span>
-                </span>
-              </div>
-              <Button
-                size="sm"
-                loading={submit.isPending}
-                onClick={() =>
-                  submit.mutate(
-                    { gradingResultId: result.id, criteria: rows, privateNote, studentFeedback },
-                    { onSuccess: () => setDraft(null) },
-                  )
-                }
-              >
-                {published ? 'Lưu và ghi nhật ký' : 'Lưu duyệt'}
-              </Button>
-            </div>
-          )}
         </Card>
       </div>
 
@@ -491,46 +662,6 @@ export default function GradingDetailPage({
         <Alert variant="destructive">
           <AlertDescription>{submit.error.message}</AlertDescription>
         </Alert>
-      )}
-
-      {!frozen && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-h3">Ghi chú</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="private-note">Ghi chú riêng của bạn</Label>
-              <textarea
-                id="private-note"
-                rows={3}
-                maxLength={4000}
-                value={privateNote}
-                onChange={(event) => setPrivateNote(event.target.value)}
-                placeholder="Ví dụ: đã châm chước 0,5đ lỗi diễn đạt."
-                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-small"
-              />
-              <p className="text-caption text-muted-foreground">
-                Không gửi cho sinh viên.
-              </p>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="student-feedback">Nhận xét gửi sinh viên</Label>
-              <textarea
-                id="student-feedback"
-                rows={3}
-                maxLength={4000}
-                value={studentFeedback}
-                onChange={(event) => setStudentFeedback(event.target.value)}
-                placeholder="Ví dụ: bài tốt, thiếu ví dụ minh hoạ cho phần nhất quán dữ liệu."
-                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-small"
-              />
-              <p className="text-caption text-muted-foreground">
-                Xuất ra phiếu phúc khảo kèm trích dẫn đã cho điểm.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
       )}
     </div>
   );

@@ -535,9 +535,11 @@ export class ExamSessionGateway
     // mở được từ lớp đã gán nên fallback session.teacherId luôn có.
     client.data.homeTeacherId = enrollment.homeTeacherId ?? session.teacherId;
     // Đọc lại ở submission:confirm để render bản chụp entry bên trong file
-    // nén - seatLabel đã resolve lúc join; không ghi DB.
+    // nén. Cùng nhãn được ghi xuống submission.seat_label để lúc thu bài
+    // render lại `{SOMAY}` đúng ghế, không thành UNKNOWN.
     client.data.machineName = dto.machineName ?? null;
     client.data.seatLabel = seatLabel;
+    await this.attendance.rememberSeatLabel(session.id, dto.studentId, seatLabel);
 
     // Joined AFTER all validation passed, and only to the agents room -
     // never teacherRoom (see its comment: that would leak every

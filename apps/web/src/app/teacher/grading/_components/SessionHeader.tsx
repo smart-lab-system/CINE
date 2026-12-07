@@ -22,9 +22,9 @@ function regradeLabel(systemFailed: number, stuck: number): string {
 }
 
 /**
- * Đầu trang của một phiên (spec §3.3): tên phiên + *Đổi phiên* · lớp, phòng, số bài nộp · *Chốt điểm phiên* (trang
- * riêng, mục 3.10) · *Chấm lại N bài lỗi hệ thống* (chỉ đếm bài lớp system, có hộp xác nhận, §2.3). Không có nút *Xuất điểm* ở
- * đây: ghi điểm ra ngoài chỉ mở sau khi chốt.
+ * Đầu trang của một phiên (spec §3.3): *Đổi phiên* (ghost, cột trái) + tên phiên · lớp, phòng, số bài nộp · cụm
+ * action phải *Thiết lập* · *Chốt điểm phiên* (trang riêng, mục 3.10) · *Chấm lại N bài lỗi hệ thống* (chỉ đếm bài lớp
+ * system, có hộp xác nhận, §2.3). Không có nút *Xuất điểm* ở đây: ghi điểm ra ngoài chỉ mở sau khi chốt.
  */
 export function SessionHeader({
   session,
@@ -47,33 +47,36 @@ export function SessionHeader({
   allFinalized?: boolean;
   /** Số bài còn "đang chấm" nhưng không tiến trình nào xử lý: chấm lại chung một nút với bài lỗi hệ thống. */
   stuck?: number;
-  /** Có địa chỉ thì hiện lối xem lại bước chuẩn bị. Màn chuẩn bị sửa được và màn đang xem lại thì để null. */
+  /** Có địa chỉ thì hiện lối mở lại bước chuẩn bị (*Thiết lập*). Màn chuẩn bị sửa được và màn đang xem lại thì để null. */
   prepareReviewHref?: string | null;
 }) {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-      <div className="flex flex-col gap-1.5">
+      <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+        <BackToListLink />
         <h1 className="text-h1 text-foreground">{session.name}</h1>
         <p className="text-small text-muted-foreground">
           {[session.className, session.roomName].filter(Boolean).join(' · ')}
         </p>
         <p className="text-small font-medium tabular-nums">{submittedLabel(session)}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <BackToListLink />
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
         {prepareReviewHref && (
           <Button asChild variant="outline">
-            <Link href={prepareReviewHref}>Xem bước chuẩn bị</Link>
+            <Link href={prepareReviewHref}>Thiết lập</Link>
           </Button>
         )}
         {resultCount > 0 ? (
           // Chỉ là CTA chính khi thật sự sẵn sàng chốt (remaining = 0 và chưa chốt hết).
-          <div className="flex flex-col items-end gap-1">
+          // Nhãn "còn N bài" nằm CẠNH nút (không xếp dưới) để không đẩy nút lệch so với Thiết lập / Chấm lại.
+          <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant={remaining > 0 || allFinalized ? 'outline' : 'default'}>
               <Link href={`/teacher/grading/finalize?sessionId=${sessionId}`}>Chốt điểm phiên</Link>
             </Button>
             {remaining > 0 && (
-              <span className="text-caption text-muted-foreground">Còn {remaining} bài chưa xong</span>
+              <span className="text-caption text-muted-foreground whitespace-nowrap">
+                Còn {remaining} bài chưa xong
+              </span>
             )}
           </div>
         ) : (

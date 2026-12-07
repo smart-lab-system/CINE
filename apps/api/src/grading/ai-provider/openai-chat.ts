@@ -70,6 +70,59 @@ interface ChatCall {
 }
 
 /**
+ * Host DeepSeek chính thức — payload OpenAI của họ lệch gateway kiểu vilao:
+ * chỉ nhận `response_format.type = json_object` (không có `json_schema`),
+ * và thinking bật mặc định nếu không khai.
+ */
+export function isDeepSeekBaseUrl(baseUrl: string): boolean {
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase();
+    return host === 'api.deepseek.com' || host.endsWith('.deepseek.com');
+  } catch {
+    return /deepseek\.com/i.test(baseUrl);
+  }
+}
+
+/**
+ * Body `chat/completions` theo host.
+ *
+ * DeepSeek: bật thinking + `reasoning_effort: high` để gần Claude
+ * (`thinking: adaptive` + `output_config.effort: high`). Không gửi
+ * `temperature` — Claude grader cũng không gửi, và DeepSeek bỏ qua
+ * temperature khi đang thinking. Zod vẫn validate sau khi nhận.
+ *
+ * Gateway OpenAI khác: giữ `json_schema` strict — đã đo là ép thật.
+ */
+export function buildChatCompletionsBody(
+  config: OpenAITierConfig,
+  call: Pick<ChatCall, 'messages' | 'schemaName' | 'schema' | 'maxTokens'>,
+): Record<string, unknown> {
+  const common = {
+    model: config.model,
+    max_tokens: call.maxTokens,
+    stream: false,
+    messages: call.messages,
+  };
+
+  if (isDeepSeekBaseUrl(config.baseUrl)) {
+    return {
+      ...common,
+      thinking: { type: 'enabled' },
+      reasoning_effort: 'high',
+      response_format: { type: 'json_object' },
+    };
+  }
+
+  return {
+    ...common,
+    response_format: {
+      type: 'json_schema',
+      json_schema: { name: call.schemaName, strict: true, schema: call.schema },
+    },
+  };
+}
+
+/**
  * Kết quả một lượt văn bản thô. `finishReason` để chẩn đoán phản hồi không đọc được (cụt, rỗng, dừng
  * vì lý do khác); tuỳ chọn để bậc giả trong test và provider khác không phải khai.
  */
@@ -93,16 +146,7 @@ async function postChat(
       Authorization: `Bearer ${config.apiKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      model: config.model,
-      max_tokens: call.maxTokens,
-      stream: false,
-      response_format: {
-        type: 'json_schema',
-        json_schema: { name: call.schemaName, strict: true, schema: call.schema },
-      },
-      messages: call.messages,
-    }),
+    body: JSON.stringify(buildChatCompletionsBody(config, call)),
     signal: AbortSignal.timeout(call.timeoutMs ?? 90_000),
   });
 
@@ -164,7 +208,9 @@ async function postChat(
   }
 
   const content = choice?.message?.content;
-  if (!content) {
+  // DeepSeek `json_object`: output không nhận ra JSON thì API thay bằng khoảng
+  // trắng — truthy nhưng rỗng sau trim, phải bắt như "không có nội dung".
+  if (!content || !content.trim()) {
     throw spentError(`${config.tier}: model không trả về nội dung nào (finish_reason=${choice?.finish_reason ?? 'không rõ'})`);
   }
 

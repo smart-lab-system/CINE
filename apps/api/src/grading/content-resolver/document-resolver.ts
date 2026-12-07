@@ -1,15 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { DeliverableType } from '../../exam-session/entities/required-deliverable.entity';
-import { extractText, GradingInputTooLargeError } from '../extract-text';
+import { GradingInputTooLargeError } from '../extract-text';
 import { MAX_GRADING_INPUT_BYTES } from '../grading.types';
+import { resolveCodeProjectText } from './code-project-text';
 import { ResolvedContent, SubmissionContentResolver } from './submission-content-resolver';
 
 /**
  * Bài tự luận: `.docx` qua mammoth, và các định dạng text thuần.
  *
- * Định dạng không đọc được (`.pdf`, `.doc`, ảnh, archive) trả chuỗi RỖNG
- * chứ không ném — xem `extractText` để biết vì sao đoán nội dung còn tệ hơn
- * là thừa nhận không đọc được.
+ * Gói `.zip` khai nhầm loại `document` (form mặc định Tài liệu) nhưng bên
+ * trong có mã nguồn (vd. `Main.java` bắt buộc) vẫn được giải nén lấy mã —
+ * cùng luật với `CodeProjectResolver` / `resolveCodeProjectText`. Không đổi
+ * form tạo phiên; RAR / zip không có nguồn / PDF vẫn trả chuỗi rỗng.
  */
 @Injectable()
 export class DocumentResolver implements SubmissionContentResolver {
@@ -27,6 +29,7 @@ export class DocumentResolver implements SubmissionContentResolver {
       throw new GradingInputTooLargeError(bytes.byteLength);
     }
 
-    return { text: await extractText(bytes, declaredFilename) };
+    // Zip → mã nguồn; không phải archive → `extractText` (docx / txt / …).
+    return { text: await resolveCodeProjectText(bytes, declaredFilename) };
   }
 }

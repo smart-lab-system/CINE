@@ -135,12 +135,22 @@ export function finalizeCounts(results: GradingResult[]) {
   return { acceptedUnopened: c.auto, reviewed: c.reviewed, alreadyFinal: c.finalised };
 }
 
+/** Gói nộp nén - form hub chỉ nhận `.zip`/`.rar`. */
+const ARCHIVE_FILENAME = /\.(zip|rar)$/i;
+
 /**
- * Bài code chấm bằng đọc mã, không chạy (spec T-UI-19): đường `one_shot` cho một yêu cầu nộp `code_project` -
- * bài code cũ chưa khai ngôn ngữ, hoặc khai `java`/`node` mà môi trường chạy bài không chạy được.
+ * Bài code chấm bằng đọc mã, không chạy (spec T-UI-19): đường `one_shot` cho
+ * `code_project`, HOẶC gói `.zip`/`.rar` khai nhầm `document` (mặc định form)
+ * mà bước chấm vẫn trích mã nguồn - cần layout `<pre>` giữ thụt lề.
  */
-export function isReadingCode(result: Pick<GradingResult, 'pipeline' | 'deliverableType'>): boolean {
-  return result.pipeline === 'one_shot' && result.deliverableType === 'code_project';
+export function isReadingCode(
+  result: Pick<GradingResult, 'pipeline' | 'deliverableType' | 'requiredFilename'>,
+): boolean {
+  if (result.pipeline !== 'one_shot') return false;
+  if (result.deliverableType === 'code_project') return true;
+  if (result.deliverableType !== 'document') return false;
+  const name = result.requiredFilename?.trim() ?? '';
+  return ARCHIVE_FILENAME.test(name);
 }
 
 const distinct = (flags: { ruleKey: string; code: string }[], code: string) =>

@@ -170,8 +170,31 @@ describe('isReadingCode (T-UI-19)', () => {
   it('a code deliverable on the legacy path is graded by reading, not running', () => {
     expect(isReadingCode({ pipeline: 'one_shot', deliverableType: 'code_project' })).toBe(true);
   });
+  it('document zip (form mặc định Tài liệu + gói nộp) vẫn coi là đọc mã - giữ format code', () => {
+    expect(
+      isReadingCode({
+        pipeline: 'one_shot',
+        deliverableType: 'document',
+        requiredFilename: '{SOMAY}_{MSSV}_{HOTEN}.zip',
+      }),
+    ).toBe(true);
+    expect(
+      isReadingCode({
+        pipeline: 'one_shot',
+        deliverableType: 'document',
+        requiredFilename: 'BaiThi.RAR',
+      }),
+    ).toBe(true);
+  });
   it('an essay, an image, and a code result on the investigator path are not', () => {
     expect(isReadingCode({ pipeline: 'one_shot', deliverableType: 'document' })).toBe(false);
+    expect(
+      isReadingCode({
+        pipeline: 'one_shot',
+        deliverableType: 'document',
+        requiredFilename: 'Cau1.docx',
+      }),
+    ).toBe(false);
     expect(isReadingCode({ pipeline: 'one_shot', deliverableType: 'image' })).toBe(false);
     expect(isReadingCode({ pipeline: 'investigator', deliverableType: 'code_project' })).toBe(false);
   });

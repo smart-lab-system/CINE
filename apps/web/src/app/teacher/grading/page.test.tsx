@@ -449,7 +449,7 @@ describe('view=prepare - look back at the prepare step', () => {
   it('the list screen links to the prepare review and keeps a state filter', () => {
     search = 'sessionId=s1&state=needsYou';
     render(<GradingPage />);
-    expect(screen.getByRole('link', { name: 'Xem bước chuẩn bị' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Thiết lập' })).toHaveAttribute(
       'href',
       '/teacher/grading?sessionId=s1&state=needsYou&view=prepare',
     );
@@ -458,7 +458,7 @@ describe('view=prepare - look back at the prepare step', () => {
   it('the running screen links to the prepare review', () => {
     h.progress = { ...h.progress, data: progress({ total: 2, pending: 1, done: 1 }) };
     render(<GradingPage />);
-    expect(screen.getByRole('link', { name: 'Xem bước chuẩn bị' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Thiết lập' })).toHaveAttribute(
       'href',
       '/teacher/grading?sessionId=s1&view=prepare',
     );
@@ -468,7 +468,7 @@ describe('view=prepare - look back at the prepare step', () => {
     h.results = { ...h.results, data: [] };
     h.progress = { ...h.progress, data: progress({ total: 0, done: 0 }) };
     render(<GradingPage />);
-    expect(screen.queryByRole('link', { name: 'Xem bước chuẩn bị' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Thiết lập' })).not.toBeInTheDocument();
   });
 
   it('view=prepare on a graded session replaces the list with the read-only prepare panel', () => {
@@ -478,7 +478,7 @@ describe('view=prepare - look back at the prepare step', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.queryByTestId('running-panel')).not.toBeInTheDocument();
     expect(screen.queryByTestId('review-groups')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Xem bước chuẩn bị' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Thiết lập' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Quay lại danh sách bài' })).toHaveAttribute(
       'href',
       '/teacher/grading?sessionId=s1&state=needsYou',
