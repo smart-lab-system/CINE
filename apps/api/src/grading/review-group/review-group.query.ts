@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { isQsRubricSql } from '../scoring/rubric-kind';
 import type { BreakdownError } from '../scoring/score-core';
 import { groupResults } from './review-group';
 import type { ReviewGroup } from './review-group.types';
@@ -24,6 +25,10 @@ type Queryable = Pick<EntityManager, 'query'>;
  * luật với `latestComputationRow`) có điểm. Bài chưa có lượt tính và bài dưới sàn (`ungradable_class` khác null, hoặc
  * lượt tính mới nhất có điểm null) bị để ngoài: nhóm `none` nghĩa là "hệ thống không tìm thấy lỗi", không phải "hệ
  * thống không chấm được".
+ *
+ * Bài của rubric theo câu hỏi cũng bị để ngoài (spec B §5.9): điểm của nó theo cách giải và bước, `breakdown.errors`
+ * luôn rỗng — không phải "không tìm thấy lỗi" mà là "không có lỗi để tìm". Nó được xác nhận từng bài bằng khoá
+ * `qs:<id>` (`ReviewGroupConfirmService`). Loại theo rubric ĐÃ GHIM của bài, bằng điều kiện dùng chung `isQsRubricSql`.
  */
 export async function loadGroupedRows(q: Queryable, sessionId: string): Promise<GroupedRow[]> {
   // Phiên bản rubric lấy từ `grading_result.rubric_id_version`, cột mà các đường tính lại dùng để khoanh phạm vi theo
@@ -44,6 +49,7 @@ export async function loadGroupedRows(q: Queryable, sessionId: string): Promise<
         AND g.pipeline = 'investigator'
         AND g.ungradable_class IS NULL
         AND last.score IS NOT NULL
+        AND NOT ${isQsRubricSql('g')}
       ORDER BY g.id`,
     [sessionId],
   );

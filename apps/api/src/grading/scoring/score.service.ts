@@ -21,6 +21,7 @@ import {
   teacherOfResult,
 } from './score-inputs';
 import { recordMissingRules } from '../rules/missing-rules';
+import { isQsRubricSql } from './rubric-kind';
 import { computeQsScore } from './score-qs-core';
 import type { StoredInvestigation } from './stored-investigation';
 
@@ -315,7 +316,9 @@ export class ScoreService {
    * gọi. `ruleId` → chỉ bài mà lượt tính mới nhất có lỗi của luật đó; `rubricId` → chỉ bài của
    * rubric đó; `rubricName` → chỉ bài của mọi phiên bản rubric mang tên đó; `noErrors` → chỉ bài mà
    * lượt tính mới nhất có `breakdown.errors` rỗng (lớp bài không lỗi của cầu dao, spec 2026-10-21 §5.3).
-   * Bài chấm tay không bao giờ tính lại (§2.2).
+   * Bài chấm tay không bao giờ tính lại (§2.2). Bài của rubric theo câu hỏi cũng không (spec B §5.9): điểm của nó theo
+   * cách giải và bước, không theo luật, giá, đánh dấu tiêu chí hay cầu dao — và `errors` luôn rỗng của nó không phải
+   * "bài không lỗi" mà phạm vi `noErrors` nhắm tới.
    */
   async recomputeForTeacher(
     m: EntityManager,
@@ -340,6 +343,7 @@ export class ScoreService {
          JOIN examcollect.grading_attempt a ON a.id = g.current_attempt_id AND a.outcome = 'graded'
         WHERE es.teacher_id = $1
           AND g.pipeline = 'investigator'
+          AND NOT ${isQsRubricSql('g')}
           AND g.status IN ('auto_approved', 'audit_pending', 'flagged_for_review', 'teacher_reviewed')
           AND NOT EXISTS (SELECT 1 FROM examcollect.teacher_review t
                            WHERE t.grading_result_id = g.id AND t.kind = 'manual_score')
@@ -495,6 +499,8 @@ export class ScoreService {
       byRule.set(p.error_rule_id, p.deduction === null ? null : parseHundredths(p.deduction));
       pricesByRubric.set(p.rubric_name, byRule);
     }
+    // Bài của rubric theo câu hỏi không vào kế hoạch (spec B §5.9): điểm đã chốt của nó theo cách giải và bước, không
+    // theo giá — `repriceBreakdown` trên nó cho tổng mọi tiêu chí của rubric (mọi bước của mọi cách), không phải điểm.
     const rows: { id: string; score: string; computation_id: string; price_id: string | null; breakdown: ScoreBreakdown }[] =
       await m.query(
         `SELECT g.id, fc.score, fc.id AS computation_id, fc.price_table_version_id AS price_id, fc.breakdown
@@ -502,6 +508,7 @@ export class ScoreService {
            JOIN examcollect.submission s ON s.id = g.submission_id
            JOIN examcollect.score_computation fc ON fc.id = g.finalized_computation_id AND fc.score IS NOT NULL
           WHERE s.exam_session_id = $1 AND g.pipeline = 'investigator'
+            AND NOT ${isQsRubricSql('g')}
             AND NOT EXISTS (SELECT 1 FROM examcollect.teacher_review t
                              WHERE t.grading_result_id = g.id AND t.kind = 'manual_score')
           ORDER BY g.id

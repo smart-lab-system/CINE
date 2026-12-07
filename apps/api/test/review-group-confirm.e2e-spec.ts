@@ -1,14 +1,23 @@
+import { randomUUID } from 'node:crypto';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { PostgresExceptionFilter } from '../src/common/postgres-exception.filter';
+import { largestProductApproaches, qsRecord, qsStoredWith } from '../src/grading/decision/testing/qs-result';
 import * as advance from '../src/grading/lifecycle/advance';
 import { ScoreService } from '../src/grading/scoring/score.service';
 import { createTestAccount } from './helpers/create-account';
 import { forceStatus, scoreResult, seedResult, seedSession } from './helpers/grading-seed';
-import { seedInvestigatorResult, seedInvestigatorSession, seedPrices, seedRule, storedWith } from './helpers/investigator-seed';
+import {
+  seedInvestigatorResult,
+  seedInvestigatorSession,
+  seedPrices,
+  seedQsRubric,
+  seedRule,
+  storedWith,
+} from './helpers/investigator-seed';
 
 /** `sai_bien` máy kiểm (nhóm `bien` fail → lỗi), `ten_bien` model kiểm. */
 const SEEN = [
@@ -79,6 +88,55 @@ describe('Xác nhận hàng loạt theo nhóm lỗi (e2e)', () => {
     expect(await statusOf(id)).toBe('flagged_for_review');
     return id;
   }
+  /** Bài rubric chung KHÔNG lỗi (nhóm `bien` pass), tự quyết rồi hạ về `flagged_for_review` như `flagged` → nhóm `none`. */
+  async function flaggedClean(w: World): Promise<string> {
+    const { resultId } = await seedInvestigatorResult(ds, w.ctx, storedWith(SEEN, [], false));
+    expect(await scores.computeInitial(resultId)).toMatchObject({ outcome: 'auto' });
+    await ds.query(
+      `UPDATE examcollect.grading_result SET status = 'flagged_for_review', flag_for_review = true WHERE id = $1 AND status = 'auto_approved'`,
+      [resultId],
+    );
+    expect(await statusOf(resultId)).toBe('flagged_for_review');
+    return resultId;
+  }
+  /**
+   * Bài rubric theo câu hỏi của cùng phiên (rubric "Tích lớn nhất" riêng), chấm qua `finishAttempt`: Sliding Window đạt
+   * mọi bước → 7,00, `flagged_for_review` (D5) — lượt tính mới nhất có điểm, `breakdown.errors` rỗng: đúng hình nhóm
+   * `none` nếu không bị loại.
+   */
+  async function qsFlagged(w: World): Promise<string> {
+    const [rubric] = await ds.query(`INSERT INTO examcollect.rubric (version, teacher_id, name) VALUES (1, $1, $2) RETURNING id`, [
+      w.ctx.teacherId,
+      `Rubric QS ${randomUUID()}`,
+    ]);
+    const approaches = await seedQsRubric(
+      ds,
+      rubric.id,
+      largestProductApproaches().map((a) => ({
+        key: a.key,
+        name: a.name,
+        steps: a.steps.map((s) => ({ description: s.description, maxPoints: s.maxPoints })),
+      })),
+    );
+    const { resultId } = await seedResult(ds, { ...w.ctx, rubricId: rubric.id }, 'investigator');
+    const [a] = await ds.query(
+      `INSERT INTO examcollect.grading_attempt (grading_result_id, attempt_no, triggered_by) VALUES ($1, 1, $2) RETURNING id`,
+      [resultId, w.ctx.teacherId],
+    );
+    await ds.query(`UPDATE examcollect.grading_result SET current_attempt_id = $2 WHERE id = $1`, [resultId, a.id]);
+    const meta = { modelUsed: 'm', tokensIn: 100, tokensOut: 20, sandboxHost: null };
+    const out = await scores.finishAttempt(resultId, a.id, qsStoredWith({ approaches: [qsRecord(approaches[0], 'met')] }), meta);
+    expect(out).toMatchObject({ kind: 'scored', outcome: 'flagged', scoreHundredths: 700 });
+    expect(await statusOf(resultId)).toBe('flagged_for_review');
+    return resultId;
+  }
+  /** Dòng chấm tay trên bài còn gắn cờ (như ca (b)). */
+  const manualScore = (w: World, id: string) =>
+    ds.query(
+      `INSERT INTO examcollect.teacher_review (grading_result_id, teacher_id, final_score, kind, edited_criteria)
+       VALUES ($1, $2, '4.00', 'manual_score', '[]'::jsonb)`,
+      [id, w.owner.id],
+    );
 
   const listGroups = (token: string, sessionId: string) =>
     request(app.getHttpServer()).get(`/exam-sessions/${sessionId}/review-groups`).set(as(token));
@@ -295,5 +353,114 @@ describe('Xác nhận hàng loạt theo nhóm lỗi (e2e)', () => {
     await confirm(w.owner.token, w.ctx.sessionId, { key, resultIds: [] }).expect(400);
     expect(await statusOf(a)).toBe('flagged_for_review');
     expect(await reviewsOf(a)).toEqual([]);
+  });
+
+  // Rubric theo câu hỏi (spec B §5.9): không có lỗi để gom nhóm — bài QS không vào nhóm nào và chỉ xác nhận được qua
+  // khoá `qs:<id>` của chính nó (nhóm một bài, cùng đường khoá và ghi như nhóm thường).
+
+  it('(qs-a) bài QS gắn cờ (errors rỗng, có điểm) không nằm trong nhóm nào, kể cả none; nhóm của bài rubric chung không đổi', async () => {
+    const w = await world('qs-a');
+    const a = await flagged(w);
+    const clean = await flaggedClean(w);
+    const qs = await qsFlagged(w);
+    // Đúng hình nhóm `none` nếu không bị loại: lượt tính mới nhất có điểm, `errors` rỗng.
+    expect(
+      await ds.query(
+        `SELECT score, breakdown -> 'errors' AS errors FROM examcollect.score_computation
+          WHERE grading_result_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`,
+        [qs],
+      ),
+    ).toEqual([{ score: '7.00', errors: [] }]);
+
+    const groups = (await listGroups(w.owner.token, w.ctx.sessionId).expect(200)).body as {
+      key: string;
+      ruleId: string | null;
+      resultIds: string[];
+      sampleResultIds: string[];
+    }[];
+    expect(groups.map((g) => [g.ruleId, g.key === 'none' ? 'none' : 'single', g.resultIds])).toEqual([
+      [w.bien.ruleId, 'single', [a]],
+      [null, 'none', [clean]],
+    ]);
+    expect(groups.flatMap((g) => [...g.resultIds, ...g.sampleResultIds])).not.toContain(qs);
+  });
+
+  it('(qs-b) bài QS nêu trong resultIds của khoá nhóm thường → 409 cả lô, không ghi gì — kể cả bài QS đã chấm tay; khoá qs: nêu thêm bài khác → 409', async () => {
+    const w = await world('qs-b');
+    const a = await flagged(w);
+    const clean = await flaggedClean(w);
+    const qs = await qsFlagged(w);
+    const manual = await qsFlagged(w);
+    await manualScore(w, manual);
+
+    await confirm(w.owner.token, w.ctx.sessionId, { key: 'none', resultIds: [clean, qs] }).expect(409);
+    await confirm(w.owner.token, w.ctx.sessionId, { key: 'none', resultIds: [clean, manual] }).expect(409);
+    await confirm(w.owner.token, w.ctx.sessionId, { key: await keyOf(w, w.bien.ruleId), resultIds: [a, qs] }).expect(409);
+    // Khoá `qs:` là đúng MỘT bài: bài rubric chung (đủ điều kiện, thuộc nhóm của nó) nêu kèm → 409 cả lô.
+    await confirm(w.owner.token, w.ctx.sessionId, { key: `qs:${qs}`, resultIds: [qs, a] }).expect(409);
+
+    for (const id of [a, clean, qs, manual]) {
+      expect(await statusOf(id)).toBe('flagged_for_review');
+      expect((await reviewsOf(id)).filter((r) => r.kind === 'system_confirm')).toEqual([]);
+    }
+  });
+
+  it('(qs-c) khoá qs:<id> → một dòng system_confirm trỏ lượt tính mới nhất, final_score bằng điểm lượt đó, bài sang teacher_reviewed; gọi lại → 404', async () => {
+    const w = await world('qs-c');
+    const a = await flagged(w);
+    const qs = await qsFlagged(w);
+    // Lượt tính thứ hai (như dòng tính lại mà đường luật từng để lại trước spec B): dòng xác nhận phải trỏ dòng MỚI NHẤT.
+    await ds.query(
+      `INSERT INTO examcollect.score_computation
+         (grading_result_id, attempt_id, price_table_version_id, rubric_id_version, test_bundle_id, reason, score, breakdown, created_by, created_at)
+       SELECT grading_result_id, attempt_id, price_table_version_id, rubric_id_version, test_bundle_id, 'rule_revision', score, breakdown,
+              created_by, clock_timestamp()
+         FROM examcollect.score_computation WHERE grading_result_id = $1`,
+      [qs],
+    );
+    const seen = await latestComputation(qs);
+    const [{ n }] = await ds.query(`SELECT count(*)::int AS n FROM examcollect.score_computation WHERE grading_result_id = $1`, [qs]);
+    expect(n).toBe(2);
+    expect(seen.score).toBe('7.00');
+
+    const res = await confirm(w.owner.token, w.ctx.sessionId, { key: `qs:${qs}` }).expect(200);
+    expect(res.body).toEqual({ confirmed: 1, skipped: [] });
+    expect(await statusOf(qs)).toBe('teacher_reviewed');
+    expect(await reviewsOf(qs)).toEqual([
+      { kind: 'system_confirm', teacher_id: w.owner.id, final_score: '7.00', confirmed_computation_id: seen.id },
+    ]);
+    // Xác nhận không sinh lượt tính mới; bài rubric chung của phiên không bị đụng.
+    expect((await latestComputation(qs)).id).toBe(seen.id);
+    expect(await statusOf(a)).toBe('flagged_for_review');
+    expect(await reviewsOf(a)).toEqual([]);
+
+    // Bài không còn gắn cờ → nhóm một bài không còn → 404, không ghi gì thêm.
+    await confirm(w.owner.token, w.ctx.sessionId, { key: `qs:${qs}` }).expect(404);
+    expect(await reviewsOf(qs)).toHaveLength(1);
+  });
+
+  it('(qs-d) khoá qs:<id>: bài rubric chung → 404; bài QS đã chấm tay → skipped has_manual; bài phiên khác → 400; khoá sai dạng → 404 — không ghi gì', async () => {
+    const w = await world('qs-d');
+    const a = await flagged(w);
+    const manual = await qsFlagged(w);
+    await manualScore(w, manual);
+    const other = await world('qs-d-other');
+    const foreign = await qsFlagged(other);
+
+    await confirm(w.owner.token, w.ctx.sessionId, { key: `qs:${a}` }).expect(404);
+    expect((await confirm(w.owner.token, w.ctx.sessionId, { key: `qs:${manual}` }).expect(200)).body).toEqual({
+      confirmed: 0,
+      skipped: [{ resultId: manual, reason: 'has_manual' }],
+    });
+    await confirm(w.owner.token, w.ctx.sessionId, { key: `qs:${foreign}` }).expect(400);
+    await confirm(w.owner.token, w.ctx.sessionId, { key: `qs:${randomUUID()}` }).expect(400);
+    await confirm(w.owner.token, w.ctx.sessionId, { key: 'qs:khong-phai-uuid' }).expect(404);
+
+    expect(await statusOf(a)).toBe('flagged_for_review');
+    expect(await reviewsOf(a)).toEqual([]);
+    expect(await statusOf(manual)).toBe('flagged_for_review');
+    expect((await reviewsOf(manual)).map((r) => r.kind)).toEqual(['manual_score']);
+    expect(await statusOf(foreign)).toBe('flagged_for_review');
+    expect(await reviewsOf(foreign)).toEqual([]);
   });
 });

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { parseHundredths } from '../scoring/hundredths';
+import { isQsRubricSql } from '../scoring/rubric-kind';
 import { lockTeacherScoring } from '../scoring/score-inputs';
 import { RecomputeSummary, ScoreService } from '../scoring/score.service';
 import { writeNextPriceVersion } from './price-version';
@@ -44,7 +45,10 @@ export class PriceService {
     });
   }
 
-  /** Xem trước một giá — KHÔNG ghi gì (T-POL-5). Chỉ bài của rubric đó; bài chấm tay không tính. */
+  /**
+   * Xem trước một giá — KHÔNG ghi gì (T-POL-5). Chỉ bài của rubric đó; bài chấm tay không tính. Bài của rubric theo câu
+   * hỏi không tính dù rubric đó trùng tên (spec B §5.9): giá không đổi điểm của nó, như `recomputeForTeacher` bỏ qua nó.
+   */
   async preview(teacherId: string, rubricErrorId: string, deduction: string | null): Promise<PricePreview> {
     const assignment = await this.assignments.owned(this.ds.manager, teacherId, rubricErrorId);
     const hundredths = deduction === null ? null : parseHundredths(deduction);
@@ -54,6 +58,7 @@ export class PriceService {
          JOIN examcollect.submission s ON s.id = g.submission_id
          JOIN examcollect.exam_session es ON es.id = s.exam_session_id
         WHERE es.teacher_id = $1 AND g.pipeline = 'investigator'
+          AND NOT ${isQsRubricSql('g')}
           AND g.rubric_id_version IN (SELECT id FROM examcollect.rubric WHERE teacher_id = $1 AND name = $3)
           AND g.status <> 'audit_pending'
           AND NOT EXISTS (SELECT 1 FROM examcollect.teacher_review t
