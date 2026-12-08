@@ -11,12 +11,12 @@ import type { RubricApproachLite } from './qs-view';
 
 /** Vì sao một cách giải bị từ chối nguyên khối (khớp `QsApproachRejectReason` của máy chủ). */
 export const APPROACH_REJECT_CAUSE: Record<QsApproachRejectReason, string> = {
-  // evidence-floor.ts thêm khoá vào tập đã nêu TRƯỚC khi tra rubric: khoá lạ nằm trong hai khoá phân biệt đầu tiên thì
+  // evidence-floor.ts thêm khoá vào tập đã nêu TRƯỚC khi tra rubric: khoá lạ nằm trong hai khoá khác nhau nêu đầu tiên thì
   // chiếm một chỗ, nằm sau thì không. Câu nói điều kiện đó, vì tuỳ thứ tự nêu mà nó có đẩy một cách hợp lệ ra hay không.
-  unknown_approach: 'khoá cách giải không có trong rubric (nếu là một trong hai khoá nêu đầu tiên thì vẫn chiếm một trong hai chỗ hệ thống xét)',
+  unknown_approach: 'khoá cách giải không có trong rubric (nếu là một trong hai khoá khác nhau nêu đầu tiên thì vẫn chiếm một trong hai chỗ hệ thống xét)',
   // Đúng cả khi lần nêu đầu cũng bị loại (vì thừa): lần nêu thêm không bao giờ được xét.
   duplicate_approach: 'nêu lại, hệ thống không xét lần nêu thêm',
-  extra_approach: 'vượt quá hai cách hệ thống xét (khoá cách giải lạ nêu trước đó cũng được tính vào hai cách này)',
+  extra_approach: 'vượt quá hai cách hệ thống xét (nếu trước đó có khoá cách giải lạ thì khoá đó cũng được tính vào hai cách này)',
 };
 
 export interface RejectedApproachItem {
@@ -65,7 +65,7 @@ export function rejectedItemsOf(
   selectedApproachKey?: string | null,
 ): QsRejectedItems {
   const nameOf = (key: string): string => rubric?.find((a) => a.key === key)?.name ?? key;
-  // Một khoá nêu nhiều lần sinh nhiều mục (vượt hai cách rồi nêu lại: hai lý do): cả khoá đã bị bỏ, chỉ hiện lý do đầu.
+  // Một khoá nêu nhiều lần sinh nhiều mục (vượt hai cách rồi nêu lại: hai lý do): chỉ hiện lý do đầu (cách vượt hai thì cả khoá đã bị bỏ; cách được giữ mà bị nêu lại vẫn được xét, chỉ lần nêu thêm bị bỏ).
   const approachSeen = new Set<string>();
   const approaches: RejectedApproachItem[] = [];
   for (const r of qs.rejectedApproaches ?? []) {

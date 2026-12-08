@@ -42,13 +42,13 @@ describe('rejectedItemsOf — mục hệ thống bỏ qua khi chấm', () => {
       {
         key: 'khong_co',
         name: 'khong_co',
-        cause: 'khoá cách giải không có trong rubric (nếu là một trong hai khoá nêu đầu tiên thì vẫn chiếm một trong hai chỗ hệ thống xét)',
+        cause: 'khoá cách giải không có trong rubric (nếu là một trong hai khoá khác nhau nêu đầu tiên thì vẫn chiếm một trong hai chỗ hệ thống xét)',
       },
       { key: 'sliding_window', name: 'Sliding Window', cause: 'nêu lại, hệ thống không xét lần nêu thêm' },
       {
         key: 'brute_force',
         name: 'Brute Force',
-        cause: 'vượt quá hai cách hệ thống xét (khoá cách giải lạ nêu trước đó cũng được tính vào hai cách này)',
+        cause: 'vượt quá hai cách hệ thống xét (nếu trước đó có khoá cách giải lạ thì khoá đó cũng được tính vào hai cách này)',
       },
     ]);
   });
@@ -82,7 +82,7 @@ describe('rejectedItemsOf — mục hệ thống bỏ qua khi chấm', () => {
       {
         key: 'brute_force',
         name: 'Brute Force',
-        cause: 'vượt quá hai cách hệ thống xét (khoá cách giải lạ nêu trước đó cũng được tính vào hai cách này)',
+        cause: 'vượt quá hai cách hệ thống xét (nếu trước đó có khoá cách giải lạ thì khoá đó cũng được tính vào hai cách này)',
       },
     ]);
   });
