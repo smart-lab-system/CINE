@@ -12,6 +12,7 @@ import { NGAN_XEP_V1 } from './scenarios/ngan-xep-v1';
 import { NGAN_XEP_V2 } from './scenarios/ngan-xep-v2';
 import { NGAN_XEP_3CAU } from './scenarios/ngan-xep-3cau';
 import { QS_LARGEST_PRODUCT_V1 } from './scenarios/qs-largest-product-v1';
+import { QsStatedSteps, statedStepCounts } from './qs-step-counts';
 import { HttpError, isConnectPhaseError, isNetworkError, withRetry } from './retry';
 
 /**
@@ -412,6 +413,8 @@ interface QsDetailResponse {
     caseFlags: { code: string; detail?: string }[];
     qs?: { selectedApproachKey: string; perStep: { earnedHundredths: number; evidenceKind: string; mentioned: boolean; rejected?: string }[] };
   } | null;
+  /** Hồ sơ từng bước của `ResultDetail.qs`: chỉ phần phép đếm bước bị từ chối cần. */
+  qs: QsStatedSteps | null;
   investigation: {
     flags: string[];
     usage: { inputTokens: number; outputTokens: number };
@@ -427,6 +430,8 @@ function actualQsOf(
 ): ActualQsSubmission {
   const ordinal = ordinalOf(row.requiredFilename);
   const perStep = d.breakdown?.qs?.perStep ?? [];
+  // Bước bị từ chối đếm trên MỌI cách giải agent nêu, không chỉ cách được chọn (xem qs-step-counts.ts).
+  const stated = statedStepCounts(d.qs);
   const creditOf = (kind: string) => perStep.filter((p) => p.evidenceKind === kind).reduce((a, p) => a + p.earnedHundredths, 0);
   const usage = d.investigation?.usage;
   const budget = d.investigation?.investigation.budget;
@@ -439,8 +444,8 @@ function actualQsOf(
     evidence: {
       executedCredit: creditOf('executed'),
       staticCredit: creditOf('static'),
-      rejectedSteps: perStep.filter((p) => p.rejected !== undefined).length,
-      mentionedSteps: perStep.filter((p) => p.mentioned).length,
+      rejectedSteps: stated.rejected,
+      mentionedSteps: stated.stated,
     },
     flags: [...new Set([...(d.breakdown?.caseFlags ?? []).map((f) => f.code), ...(d.investigation?.flags ?? [])])],
     finishedAtSec: doneAt.get(unitKey(row.studentMssv, ordinal)) ?? null,

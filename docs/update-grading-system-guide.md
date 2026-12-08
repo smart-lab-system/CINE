@@ -1,6 +1,6 @@
 # Hệ thống chấm điểm — hướng dẫn cho người tiếp nhận (rev 5)
 
-**Cập nhật:** 2026-12-08 (rev 5 — thay rev 4 ngày 2026-10-22; thêm §2.3 đường điều tra rubric theo câu hỏi và một dòng cờ ở §7) · **Trạng thái code:** `main` = `a643cae` như rev 4; rev 5 đo trên nhánh `feat/qs-investigation` (HEAD trước task 14: `c26f51e3`, chưa merge) · **Baseline của rev 4:** `main` = `a643cae` (merge PR #92, nhánh `feat/cham-diem-duyet-nhanh-p1`, ngày 2026-10-21)
+**Cập nhật:** 2026-12-08 (rev 5 — thay rev 4 ngày 2026-10-22; thêm §2.3 đường điều tra rubric theo câu hỏi và một dòng cờ ở §7) · **Trạng thái code:** `main` = `a643cae` như rev 4; rev 5 đo trên nhánh `feat/qs-investigation` ở thời điểm xong task 14 và review toàn nhánh (chưa merge, chưa đo lại `main`) · **Baseline của rev 4:** `main` = `a643cae` (merge PR #92, nhánh `feat/cham-diem-duyet-nhanh-p1`, ngày 2026-10-21)
 
 Tài liệu này dành cho người **sẽ sửa code này sau tôi**. Nó mô tả hệ thống **như đang có** trên `main`, không phải thiết kế mong muốn. Chỗ nào chưa làm, nó nói thẳng là chưa làm. Chỗ nào chưa kiểm lại trong lượt này, nó ghi *(chưa xác minh)*.
 
@@ -222,7 +222,7 @@ Rubric có `kind = 'qs'` chấm bài code C++/Python bằng đường điều tr
 
 **Bản đồ hàm** — đường đi của một lượt, từ `InvestigatorRunService.run` (`pipeline/investigator-run.service.ts`):
 
-1. **Nhận diện rubric QS** — `rubricKindOfResult` (`scoring/rubric-kind.ts`) đọc `rubric.kind` của `grading_result.rubric_id_version`. Loại rubric đọc từ `rubric.kind` của rubric đã ghim, không suy từ `pipeline`. `loadQsApproaches` nạp các cách giải và bước theo `sort_order`.
+1. **Nhận diện rubric QS** — loại rubric đọc từ `rubric.kind` của rubric đã ghim (`grading_result.rubric_id_version`), không suy từ `pipeline`. Đường chạy thật (`InvestigationContextService.build`, `loadScoreContext`) đọc `rb.kind` ngay trong câu truy vấn của chúng rồi qua `asRubricKind`; `rubricKindOfResult` (`scoring/rubric-kind.ts`) là bản truy vấn riêng cho nơi không có sẵn hàng đó (chi tiết kết quả, ngoại lệ lỗi, chấm tay). `loadQsApproaches` nạp các cách giải và bước theo `sort_order`.
 2. **Ngữ cảnh** — `InvestigationContextService.build` (`pipeline/investigation-context.service.ts`) đọc rubric QS đã **ghim** cho câu của kết quả thành `ctx.qs`. `ctx.rules` và `ruleTable` luôn rỗng, kể cả khi giảng viên có lỗi gán vào đúng tên rubric.
 3. **Khoá phía worker** — ngay sau `build`, `run()` kiểm cờ: cờ tắt mà có `ctx.qs` thì `finishUngradable` lớp `system`, không gọi model và không gọi sandbox.
 4. **Điều tra** — `investigateQs` (`investigator/qs/investigate-qs.ts`) chạy cùng vòng lặp, công cụ và ngân sách với đường bảng lỗi; giao thức ở `investigator/qs/protocol.ts`. Sàn bằng chứng theo bước, `floorQsVerdict` (`investigator/qs/evidence-floor.ts`): bước `executed` cần lời gọi `run`/`run_tests` ok; bước `static` cần `read_file`/`list_files` ok. Bằng chứng hỏng thì bước thành `not_met` và nằm trong danh sách bị từ chối.
@@ -256,7 +256,7 @@ Rubric có `kind = 'qs'` chấm bài code C++/Python bằng đường điều tr
 | `approach_unverified` | Cách tốt nhất đạt dưới 50% max của chính nó, và còn cách chưa xác minh | `QS_APPROACH_UNVERIFIED_RATIO` = 0,5 |
 | `qs_auto_disabled` | Cờ chính sách D5 | Luôn có ở kết quả có điểm |
 
-Cờ dùng chung với đường bảng lỗi cũng xuất hiện ở đây: `investigation_flag` (kể cả `evidence_rejected`), `challenge_suspected`, `challenge_incomplete` (bước `unverified` hoặc lăng kính cấp bài chưa xét xong), `ruler_unverified`. Ngưỡng 10% và 50% là giá trị khởi đầu, **chưa đo** (Task 15).
+Cờ dùng chung với đường bảng lỗi cũng xuất hiện ở đây: `investigation_flag` (kể cả `evidence_rejected`), `challenge_suspected`, `challenge_incomplete` (lăng kính cấp bài chưa xét xong, hoặc bước `unverified` CỦA CÁCH ĐƯỢC CHỌN; bước ở cách không được chọn không tính vì không đổi được điểm), `ruler_unverified`. Ngưỡng 10% và 50% là giá trị khởi đầu, **chưa đo** (Task 15).
 
 **Vì sao không tự chốt (D5)**: bản đầu của đường QS không bao giờ tự chốt. Kết quả có điểm luôn `flagged_for_review`; kết quả dưới sàn luôn `ungradable`. `qs_auto_disabled` gắn để giảng viên thấy đúng lý do. Plan chốt điều này cho bản đầu; chưa có số đo thật nào để xét nới (Task 15 chưa chạy).
 
@@ -270,9 +270,11 @@ Cờ dùng chung với đường bảng lỗi cũng xuất hiện ở đây: `in
   3. Worker: `InvestigatorRunService.run`, cho job đã xếp sẵn trước khi cờ tắt. Job kết thúc `ungradable` lớp `system`, lý do nhắc cờ.
 - Web đọc cùng cờ qua `qsInvestigationEnabled` trong tổng quan bài nộp (`submission-overview.service.ts`), đọc lại ở mỗi request.
 
+**Chỗ loại bài QS khỏi các đường chỉ dành cho bảng lỗi** (bài QS không có lỗi, nên các đường này nếu đụng tới sẽ tính sai thang): tính lại sau khi đổi luật (`ScoreService.recomputeForTeacher`, cả phạm vi `noErrors`), áp lại giá và xem trước áp lại (`planReapply`, `reapplyFinalizedSession`), xem trước giá (`price.service.ts`), nhóm duyệt nhanh (`review-group.query.ts`); đều lọc bằng `isQsRubricSql` (`scoring/rubric-kind.ts`). Ngoại lệ lỗi (`setErrorException`) trả 409 cho bài QS; trần điểm chấm tay của bài QS là M chứ không phải tổng mọi tiêu chí. Vì vậy §2.2 (áp lại luật, giá) và §3.4 (gom nhóm) mô tả bài rubric chung; bài QS không đi qua chúng.
+
 **Chưa làm** (có chủ đích):
 
-- **Lối chấm một lượt cho rubric QS, chưa bị cờ chặn**: `pipelineFor` (`pipeline.ts`) gửi bài JavaScript/TypeScript/node và mọi bài code không phải cpp/python về `one_shot`. `gradeOne` (`grading.service.ts`) nạp cách giải bằng `rubrics.loadQsApproaches` cho MỌI rubric và chấm QS bằng `resolveAndScoreQs`, không đọc cờ. Hành vi này có trước commit này. Chưa rõ đây có phải ý định sản phẩm không, và chưa có test nào phủ ca này.
+- **Lối chấm một lượt cho rubric QS, chưa bị cờ chặn**: `pipelineFor` (`pipeline.ts`) gửi về `one_shot` mọi bài không phải code, bài code khai ngôn ngữ khác cpp/python/java (JavaScript, TypeScript, node…), và bài Java không có bộ chạy gọi hàm trong gói test đã ghim. Bài Java CÓ bộ chạy đi đường `investigator`; với rubric QS đường đó đóng ở `QS_JAVA_UNSUPPORTED_REASON` (spec C). `gradeOne` (`grading.service.ts`) nạp cách giải bằng `rubrics.loadQsApproaches` cho MỌI rubric và chấm QS bằng `resolveAndScoreQs`, không đọc cờ. Hành vi này có trước commit này. Chưa rõ đây có phải ý định sản phẩm không, và chưa có test nào phủ ca này.
 
 - **Java** (spec C): `QS_JAVA_UNSUPPORTED_REASON` (`investigator/qs/investigate-qs.ts`) đóng bài Java về giảng viên, không gọi model. Bộ chạy Java cho QS là spec C riêng.
 - **Nhóm duyệt nhanh cho bài QS**: chưa có. Bài QS chỉ xác nhận từng bài bằng khoá `qs:<resultId>` (`review-group/review-group-confirm.service.ts`).
