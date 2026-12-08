@@ -1,0 +1,179 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { QsStepTable } from './QsStepTable';
+import { buildQsView, type QsApproachView } from './qs-view';
+import { QS_A, QS_D, RUBRIC, STRUCTURED, TOOL_CALLS } from './qs-fixtures';
+
+const scrollIntoView = vi.fn();
+beforeAll(() => {
+  Element.prototype.scrollIntoView = scrollIntoView;
+});
+afterAll(() => {
+  // @ts-expect-error - jsdom không có sẵn hàm này; dọn lại sau test.
+  delete Element.prototype.scrollIntoView;
+});
+
+const swOf = (data: typeof QS_D, rubric: typeof RUBRIC | undefined = RUBRIC): QsApproachView =>
+  buildQsView({ ...data, rubric }).approaches.find((a) => a.selected)!;
+
+function renderTable(approach: QsApproachView, extra: Partial<React.ComponentProps<typeof QsStepTable>> = {}) {
+  const props = {
+    approach,
+    calls: TOOL_CALLS,
+    structuredResults: STRUCTURED,
+    focus: null,
+    onOpenSubmission: vi.fn(),
+    ...extra,
+  };
+  return { ...render(<QsStepTable {...props} />), props };
+}
+
+const stepButton = (namePart: string) => screen.getByRole('button', { name: new RegExp(namePart) });
+const bodyOf = (button: HTMLElement) => document.getElementById(button.getAttribute('aria-controls')!)!;
+
+describe('QsStepTable - nhãn và điểm từng bước', () => {
+  it('mỗi bước có CHỮ kết quả, không chỉ màu', () => {
+    renderTable(swOf(QS_D));
+    expect(within(stepButton('Khởi tạo biên cửa sổ')).getByText('Đạt')).toBeInTheDocument();
+    expect(within(stepButton('Logic cửa sổ kích thước k')).getByText('Đạt một phần')).toBeInTheDocument();
+    expect(within(stepButton('Cập nhật tích lớn nhất')).getByText('Không được tính')).toBeInTheDocument();
+    expect(within(stepButton('Chia đúng phần tử')).getByText('Chưa được xét')).toBeInTheDocument();
+  });
+
+  it('điểm đạt / tối đa của từng bước', () => {
+    renderTable(swOf(QS_D));
+    expect(stepButton('Logic cửa sổ kích thước k')).toHaveTextContent('1,0 / 2,0');
+    expect(stepButton('Khởi tạo biên cửa sổ')).toHaveTextContent('1,0 / 1,0');
+    expect(stepButton('Cập nhật tích lớn nhất')).toHaveTextContent('0,0 / 1,0');
+  });
+
+  it('chip bằng chứng: Đã chạy, Chỉ đọc mã, Không có bằng chứng', () => {
+    renderTable(swOf(QS_D));
+    expect(within(stepButton('Logic cửa sổ kích thước k')).getByText('Đã chạy')).toBeInTheDocument();
+    expect(within(stepButton('Khởi tạo biên cửa sổ')).getByText('Chỉ đọc mã')).toBeInTheDocument();
+    expect(within(stepButton('Chia đúng phần tử')).getByText('Không có bằng chứng')).toBeInTheDocument();
+  });
+
+  it('bước nên xem kỹ có nhãn kèm lý do; bước đạt đủ chỉ đọc mã không có nhãn', () => {
+    renderTable(swOf(QS_D));
+    expect(stepButton('Logic cửa sổ kích thước k')).toHaveTextContent('Nên xem kỹ: chỉ đạt một phần');
+    expect(stepButton('Khởi tạo biên cửa sổ')).not.toHaveTextContent('Nên xem kỹ');
+  });
+
+  it('dòng đếm: số bước và số bước nên xem kỹ', () => {
+    renderTable(swOf(QS_D));
+    expect(screen.getByText(/bước · 3 nên xem kỹ/)).toBeInTheDocument();
+  });
+});
+
+describe('QsStepTable - mở và gập', () => {
+  it('bước nên xem kỹ có lượt hoặc bị loại thì mở sẵn; bước chưa xét không có lượt thì gập', () => {
+    renderTable(swOf(QS_D));
+    expect(stepButton('Logic cửa sổ kích thước k')).toHaveAttribute('aria-expanded', 'true');
+    expect(stepButton('Cập nhật tích lớn nhất')).toHaveAttribute('aria-expanded', 'true');
+    expect(stepButton('Chia đúng phần tử')).toHaveAttribute('aria-expanded', 'false');
+    expect(stepButton('Khởi tạo biên cửa sổ')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('nút bước là nút thật, có aria-controls trỏ tới thân bước; bấm để mở và gập', () => {
+    renderTable(swOf(QS_D));
+    const btn = stepButton('Khởi tạo biên cửa sổ');
+    expect(btn.tagName).toBe('BUTTON');
+    expect(bodyOf(btn)).not.toBeVisible();
+    fireEvent.click(btn);
+    expect(btn).toHaveAttribute('aria-expanded', 'true');
+    expect(bodyOf(btn)).toBeVisible();
+    expect(bodyOf(btn)).toHaveTextContent('Bước này chỉ dựa trên đọc mã, chưa chạy thử.');
+    fireEvent.click(btn);
+    expect(btn).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('Mở hết và Thu gọn hết', () => {
+    renderTable(swOf(QS_D));
+    const stepToggles = () => Array.from(document.querySelectorAll<HTMLElement>('button[aria-controls]'));
+    expect(stepToggles()).toHaveLength(6);
+    fireEvent.click(screen.getByRole('button', { name: 'Mở hết' }));
+    for (const b of stepToggles()) expect(b).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn hết' }));
+    for (const b of stepToggles()) expect(b).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('"Xem bằng chứng bước N" từ thẻ điểm (focus): mở đúng bước đang gập và cuộn tới', () => {
+    const { rerender, props } = renderTable(swOf(QS_D), { focus: null });
+    expect(stepButton('Khởi tạo biên cửa sổ')).toHaveAttribute('aria-expanded', 'false');
+    rerender(<QsStepTable {...props} focus={{ index: 0, nonce: 1 }} />);
+    expect(stepButton('Khởi tạo biên cửa sổ')).toHaveAttribute('aria-expanded', 'true');
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
+});
+
+describe('QsStepTable - thân bước', () => {
+  it('bước bị loại: "Hệ thống ghi: Đạt" và nói không được tính (0 điểm)', () => {
+    renderTable(swOf(QS_D));
+    const body = bodyOf(stepButton('Cập nhật tích lớn nhất'));
+    expect(body).toHaveTextContent('Hệ thống ghi: Đạt. Khi kiểm lại, không có lượt kiểm tra hợp lệ đi kèm nên bước này không được tính (0 điểm).');
+  });
+
+  it('lượt thiếu trong hồ sơ: nói rõ không dùng làm bằng chứng', () => {
+    renderTable(swOf(QS_D));
+    expect(bodyOf(stepButton('Cập nhật tích lớn nhất'))).toHaveTextContent(
+      'Hệ thống trích lượt #9 làm căn cứ, nhưng hồ sơ chạy thật không có lượt này, nên không dùng làm bằng chứng.',
+    );
+  });
+
+  it('lượt hiện là chữ "#N", không phải liên kết neo (một lượt xuất hiện ở nhiều bước)', () => {
+    const { container } = renderTable(swOf(QS_D));
+    expect(within(bodyOf(stepButton('Logic cửa sổ kích thước k'))).getByText('#1')).toBeInTheDocument();
+    expect(container.querySelector('a[href="#tc-1"]')).toBeNull();
+  });
+
+  it('run_tests: ca không đạt đứng trước, ca đạt gập sau nút "Xem N ca đạt"', () => {
+    renderTable(swOf(QS_D));
+    const body = bodyOf(stepButton('Logic cửa sổ kích thước k'));
+    const failing = within(body).getByText(/k_bang_n/);
+    expect(failing).toHaveTextContent('k_bang_n · nhóm bien · Không đạt');
+    expect(within(body).queryByText(/vd1/)).toBeNull();
+    fireEvent.click(within(body).getByRole('button', { name: 'Xem 3 ca đạt' }));
+    expect(within(body).getByText(/vd1/)).toBeInTheDocument();
+  });
+
+  it('phản biện xác nhận: hiện "Giữ nguyên" và lý do', () => {
+    renderTable(swOf(QS_D));
+    const body = bodyOf(stepButton('Logic cửa sổ kích thước k'));
+    expect(body).toHaveTextContent('Hệ thống tự kiểm tra lại: “Bước này có đạt thật không?”');
+    expect(body).toHaveTextContent('Giữ nguyên');
+    expect(body).toHaveTextContent('Kiểm lại: dòng 14 đúng là nhân lại cả cửa sổ.');
+  });
+
+  it('phản biện bác bỏ: hiện "Bác bỏ", kết quả bước là "Chưa đạt" (0 điểm)', () => {
+    const refuted = structuredClone(QS_A);
+    refuted.qs.challenge = {
+      caseNotes: [],
+      perStep: [{ approachKey: 'sliding_window', stepKey: 'sw_prod', status: 'refuted', toolCallIds: ['tc-1'], reason: 'Không khởi tạo prod.' }],
+    };
+    refuted.breakdown.perStep = refuted.breakdown.perStep.map((p) =>
+      p.stepKey === 'sw_prod' ? { ...p, verdict: 'not_met', earnedHundredths: 0, challenge: 'refuted' } : p,
+    );
+    renderTable(swOf(refuted as typeof QS_D));
+    const btn = stepButton('Khởi tạo biến tích');
+    expect(within(btn).getByText('Chưa đạt')).toBeInTheDocument();
+    expect(btn).toHaveTextContent('0,0 / 1,0');
+    expect(bodyOf(btn)).toHaveTextContent('Bác bỏ');
+    expect(bodyOf(btn)).toHaveTextContent('Không khởi tạo prod.');
+  });
+
+  it('có nút "Mở bài nộp" trong từng bước và gọi onOpenSubmission', () => {
+    const onOpenSubmission = vi.fn();
+    renderTable(swOf(QS_D), { onOpenSubmission });
+    fireEvent.click(within(bodyOf(stepButton('Logic cửa sổ kích thước k'))).getByRole('button', { name: 'Mở bài nộp' }));
+    expect(onOpenSubmission).toHaveBeenCalledTimes(1);
+  });
+
+  it('cách không được chấm mà rubric không có mô tả bước: báo "Không tải được mô tả bước của cách này"', () => {
+    const view = buildQsView({ ...QS_A, rubric: undefined });
+    const bf = view.approaches.find((a) => a.key === 'brute_force')!;
+    renderTable(bf);
+    expect(screen.getByText('Không tải được mô tả bước của cách này')).toBeInTheDocument();
+  });
+});

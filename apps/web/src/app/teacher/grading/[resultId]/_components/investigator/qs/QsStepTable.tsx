@@ -1,0 +1,240 @@
+'use client';
+
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ChevronDown, TriangleAlert } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import type { StructuredRunTests, ToolCallView } from '@/lib/api/grading';
+import { CallEvidence } from '../ErrorEvidence';
+import { CHALLENGE_LABEL, CLAIMED_TEXT, EVIDENCE_LABEL, RESULT_LABEL, pointsText } from './qs-labels';
+import type { QsApproachView, QsStepView } from './qs-view';
+
+const EVIDENCE_HOW: Record<QsStepView['evidenceKind'], string> = {
+  executed: 'Bạn kiểm: đối chiếu số ca đạt và đầu ra ở trên với bài nộp.',
+  static:
+    'Bạn kiểm: mở bài nộp, đọc đúng các dòng mà nhận định nêu. Đầu ra lượt “Đọc file” ở trên là toàn bộ file hệ thống đã đọc.',
+  none: 'Chưa có bằng chứng hợp lệ. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.',
+};
+
+const EVIDENCE_NOTE: Record<QsStepView['evidenceKind'], string> = {
+  executed: 'Bước này dựa trên kết quả chạy.',
+  static: 'Bước này chỉ dựa trên đọc mã, chưa chạy thử. Nên đối chiếu với bài nộp.',
+  none: 'Chưa có bằng chứng kèm theo; đây mới là nhận định của hệ thống.',
+};
+
+const CHALLENGE_TINT: Record<'confirmed' | 'refuted' | 'unverified', string> = {
+  confirmed: 'bg-success-subtle',
+  refuted: 'bg-danger-subtle',
+  unverified: 'bg-warning-subtle',
+};
+
+const callNumber = (id: string) => id.replace('tc-', '');
+
+/**
+ * Danh sách bước của một cách giải dạng accordion (spec B §5.10). Mỗi bước: số, mô tả, nhãn kết quả bằng chữ,
+ * điểm đạt trên tối đa, chip loại bằng chứng và cờ "Nên xem kỹ". Thân bước: nhận định của hệ thống, bằng chứng
+ * (dùng chung thẻ lượt với bảng lỗi, có chữ "#N" thay vì neo), khối phản biện và dòng "Bạn kiểm".
+ */
+export function QsStepTable({
+  approach,
+  calls,
+  structuredResults,
+  focus,
+  onOpenSubmission,
+}: {
+  approach: QsApproachView;
+  calls: ToolCallView[];
+  structuredResults?: Record<string, { kind: string } | StructuredRunTests>;
+  /** Yêu cầu mở và cuộn tới một bước (từ "Xem bằng chứng bước N" ở thẻ điểm). `nonce` đổi mỗi lần bấm. */
+  focus: { index: number; nonce: number } | null;
+  onOpenSubmission: () => void;
+}) {
+  const uid = useId();
+  const steps = approach.steps;
+  // Bước nên xem kỹ mở sẵn khi có gì để xem (có lượt hoặc bị loại); bước chưa xét không có lượt thì gập.
+  const initiallyOpen = useMemo(
+    () => new Set(steps.flatMap((s, i) => (s.attention && (s.toolCallIds.length > 0 || s.rejected !== null) ? [i] : []))),
+    [steps],
+  );
+  const [open, setOpen] = useState<Set<number>>(initiallyOpen);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const attentionCount = steps.filter((s) => s.attention !== null).length;
+
+  useEffect(() => {
+    if (!focus) return;
+    setOpen((prev) => new Set(prev).add(focus.index));
+    const el = buttons.current[focus.index];
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+    el?.focus({ preventScroll: true });
+  }, [focus]);
+
+  const toggle = (index: number) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-caption text-muted-foreground tabular-nums">{`${steps.length} bước · ${attentionCount} nên xem kỹ`}</span>
+        <span className="flex gap-3">
+          <Button type="button" variant="link" className="h-auto p-0" onClick={() => setOpen(new Set(steps.map((_, i) => i)))}>
+            Mở hết
+          </Button>
+          <Button type="button" variant="link" className="h-auto p-0" onClick={() => setOpen(new Set())}>
+            Thu gọn hết
+          </Button>
+        </span>
+      </div>
+
+      {!approach.stepsKnown && <p className="text-caption text-warning-strong">Không tải được mô tả bước của cách này</p>}
+
+      <ol className="flex flex-col gap-2">
+        {steps.map((step, i) => {
+          const isOpen = open.has(i);
+          const bodyId = `${uid}-body-${i}`;
+          const result = RESULT_LABEL[step.result];
+          const evidence = EVIDENCE_LABEL[step.evidenceKind];
+          return (
+            <li
+              key={step.stepKey}
+              className={`rounded-lg border bg-surface ${step.attention ? 'border-warning' : 'border-border'}`}
+            >
+              <button
+                ref={(el) => {
+                  buttons.current[i] = el;
+                }}
+                type="button"
+                aria-expanded={isOpen}
+                aria-controls={bodyId}
+                onClick={() => toggle(i)}
+                className="flex min-h-[48px] w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg px-3 py-2.5 text-left hover:bg-surface-2"
+              >
+                <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-surface-2 text-caption font-semibold text-muted-foreground tabular-nums">
+                  {i + 1}
+                </span>
+                <span className="min-w-0 flex-1 basis-[220px] break-words text-small font-medium">
+                  {step.description}
+                  {step.attention && (
+                    <span className="mt-1 flex">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-warning-subtle px-2 py-0.5 text-caption font-semibold text-warning-strong">
+                        <TriangleAlert className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+                        Nên xem kỹ: {step.attention}
+                      </span>
+                    </span>
+                  )}
+                </span>
+                <span className={`rounded-md px-2 py-0.5 text-caption font-semibold ${result.className}`}>{result.text}</span>
+                <span className="min-w-[52px] text-right text-small font-semibold tabular-nums">
+                  {step.maxHundredths === null ? '-' : `${pointsText(step.earnedHundredths)} / ${pointsText(step.maxHundredths)}`}
+                </span>
+                <span className={`rounded-full px-2 py-0.5 text-caption font-semibold ${evidence.className}`}>{evidence.text}</span>
+                <ChevronDown
+                  className={`h-4 w-4 flex-none text-muted-foreground transition-transform motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              <div id={bodyId} hidden={!isOpen} className="flex flex-col gap-3 border-t border-border p-3 text-small">
+                <StepBody step={step} calls={calls} structuredResults={structuredResults} onOpenSubmission={onOpenSubmission} />
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+function StepBody({
+  step,
+  calls,
+  structuredResults,
+  onOpenSubmission,
+}: {
+  step: QsStepView;
+  calls: ToolCallView[];
+  structuredResults?: Record<string, { kind: string } | StructuredRunTests>;
+  onOpenSubmission: () => void;
+}) {
+  const callOf = (id: string) => calls.find((c) => c.id === id);
+  const missing = (id: string) => (
+    <p key={`missing-${id}`} className="text-caption text-warning-strong">
+      Hệ thống trích lượt #{callNumber(id)} làm căn cứ, nhưng hồ sơ chạy thật không có lượt này, nên không dùng làm bằng chứng.
+    </p>
+  );
+  const evidenceCard = (id: string) => {
+    const call = callOf(id);
+    return call ? (
+      <CallEvidence
+        key={id}
+        call={call}
+        qs
+        structured={call.structuredRef ? structuredResults?.[call.structuredRef] : undefined}
+      />
+    ) : (
+      missing(id)
+    );
+  };
+  // Lượt mà phản biện dẫn nhưng bước này không dẫn: hiện luôn thẻ trong khối phản biện.
+  const challengeOnly = (step.challenge?.toolCallIds ?? []).filter((id) => !step.toolCallIds.includes(id));
+
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <h4 className="section-label">Hệ thống nhận định</h4>
+        {step.rejected !== null ? (
+          <p>
+            {step.claimedVerdict ? (
+              <>
+                Hệ thống ghi: <b>{CLAIMED_TEXT[step.claimedVerdict]}</b>. Khi kiểm lại, không có lượt kiểm tra hợp lệ đi kèm nên bước
+                này <b>không được tính</b> (0 điểm).
+              </>
+            ) : (
+              <>Bước này không được tính (0 điểm).</>
+            )}
+            {step.note && <span className="mt-1 block text-muted-foreground">Lời hệ thống: “{step.note}”</span>}
+          </p>
+        ) : step.note ? (
+          <p>{step.note}</p>
+        ) : (
+          <p>Hệ thống không nhận định bước này nên không có điểm. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.</p>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1">
+          <h4 className="section-label">Bằng chứng</h4>
+          <p className="text-caption text-muted-foreground">{EVIDENCE_NOTE[step.evidenceKind]}</p>
+        </div>
+        {step.toolCallIds.map((id) => evidenceCard(id))}
+      </div>
+
+      {step.challenge && (
+        <div className={`flex flex-col gap-1.5 rounded-md p-2.5 ${CHALLENGE_TINT[step.challenge.status]}`}>
+          <p>
+            <b>Hệ thống tự kiểm tra lại: “Bước này có đạt thật không?”</b>{' '}
+            <span className={`rounded-md px-2 py-0.5 text-caption font-semibold ${CHALLENGE_LABEL[step.challenge.status].className}`}>
+              {CHALLENGE_LABEL[step.challenge.status].text}
+            </span>
+          </p>
+          {step.challenge.reason && <p className="text-muted-foreground">{step.challenge.reason}</p>}
+          {step.challenge.toolCallIds.length > 0 && (
+            <p className="text-caption">Căn cứ {step.challenge.toolCallIds.map((id) => `#${callNumber(id)}`).join(', ')}</p>
+          )}
+          {challengeOnly.map((id) => evidenceCard(id))}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-2 p-2.5">
+        <span className="min-w-0 flex-1 break-words text-caption">{EVIDENCE_HOW[step.evidenceKind]}</span>
+        <Button type="button" variant="outline" size="sm" onClick={onOpenSubmission}>
+          Mở bài nộp
+        </Button>
+      </div>
+    </>
+  );
+}

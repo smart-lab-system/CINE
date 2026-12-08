@@ -730,6 +730,8 @@ export interface ResultDetail {
     notConsidered: { ruleId: string; ruleKey: string }[];
     /** Khác null = lượt tính ra DƯỚI SÀN (§4.4): dòng tính lại không mang điểm, lý do nằm ở đây. */
     ungradable: { class: 'system' | 'submission'; reason: string } | null;
+    /** Bài rubric theo câu hỏi: số đo theo bước và cách giải được chấm (spec B §5.10). Vắng/null với rubric chung. */
+    qs?: QsBreakdown | null;
   } | null;
   investigation: {
     kind: 'verdict' | 'ungradable';
@@ -806,6 +808,36 @@ export interface ResultDetailQs {
   /** Danh sách báo cáo: một bước có thể xuất hiện hai lần - đếm theo cặp khoá riêng, không đếm mục. */
   rejectedSteps: { approachKey: string; stepKey: string; reason: QsStepRejectReason }[];
   challenge: { perStep: QsStepChallenge[]; caseNotes: (ChallengeNote & { concluded?: boolean })[] } | null;
+}
+
+/** Mirrors QsBreakdownStep (apps/api/src/grading/qs/investigation-types.ts). Điểm do máy chủ tính. */
+export interface QsBreakdownStep {
+  stepKey: string;
+  description: string;
+  maxHundredths: number;
+  earnedHundredths: number;
+  /** Sau sàn bằng chứng và sau phản biện: bước bị bác là `not_met`. */
+  verdict: QsStepVerdict;
+  claimedVerdict: QsStepVerdict | null;
+  /** Có = agent nhắc tới bước này. Không nhắc tới thì bước là "chưa được xét". */
+  mentioned: boolean;
+  evidenceKind: QsEvidenceKind;
+  toolCallIds: string[];
+  rejected?: QsStepRejectReason;
+  challenge?: QsStepChallenge['status'];
+}
+
+/** Mirrors QsBreakdown (apps/api/src/grading/qs/investigation-types.ts). */
+export interface QsBreakdown {
+  selectedApproachKey: string;
+  selectionSource: 'code_highest_earned' | 'code_tie_sort_order';
+  approachMaxHundredths: number;
+  /** Mẫu số quy đổi: tổng điểm của cách giải có tổng cao nhất trong rubric. */
+  scaleMaxHundredths: number;
+  earnedHundredths: number;
+  problemPointsHundredths: number;
+  candidates: { approachKey: string; earnedHundredths: number; approachMaxHundredths: number }[];
+  perStep: QsBreakdownStep[];
 }
 
 /** Chi tiết một lượt tính điểm + đường điều tra - Hồ sơ một bài (§5). */

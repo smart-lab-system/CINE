@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock-up v3 - Hồ sơ bài rubric theo câu hỏi (trang Chấm điểm)</title>
+<style>
+/* Token lấy từ apps/web/src/app/globals.css (bản sáng và bản tối). Không phụ thuộc file nào khác. */
+:root{
+  --background:hsl(220 33% 98%); --surface:hsl(0 0% 100%); --surface-2:hsl(220 20% 96%);
+  --foreground:hsl(222 47% 11%); --muted:hsl(215 16% 47%); --border:hsl(220 16% 90%);
+  --primary:hsl(231 48% 30%); --primary-fg:#fff; --primary-subtle:hsl(231 60% 95%);
+  --accent-strong:hsl(174 62% 31%); --accent-subtle:hsl(174 45% 94%);
+  --success-strong:hsl(152 60% 26%); --success-subtle:hsl(152 50% 94%);
+  --warning-strong:hsl(38 92% 30%); --warning-subtle:hsl(38 92% 94%);
+  --danger-strong:hsl(0 72% 43%); --danger-subtle:hsl(0 86% 96%); --danger:hsl(0 72% 51%);
+  --info-strong:hsl(205 80% 34%); --info-subtle:hsl(205 80% 95%);
+  --r:12px; --shadow:0 1px 2px rgb(15 23 42 / .05);
+}
+[data-theme=dark]{
+  --background:hsl(222 40% 8%); --surface:hsl(222 33% 12%); --surface-2:hsl(222 28% 17%);
+  --foreground:hsl(210 30% 96%); --muted:hsl(215 16% 65%); --border:hsl(222 22% 22%);
+  --primary:hsl(231 55% 66%); --primary-fg:hsl(231 48% 12%); --primary-subtle:hsl(231 35% 22%);
+  --accent-strong:hsl(174 55% 60%); --accent-subtle:hsl(174 35% 20%);
+  --success-strong:hsl(152 50% 62%); --success-subtle:hsl(152 30% 18%);
+  --warning-strong:hsl(38 85% 68%); --warning-subtle:hsl(38 40% 20%);
+  --danger-strong:hsl(0 80% 72%); --danger-subtle:hsl(0 40% 20%); --danger:hsl(0 72% 60%);
+  --info-strong:hsl(205 80% 68%); --info-subtle:hsl(205 40% 20%);
+  --shadow:none;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--background);color:var(--foreground);font:15px/1.5 Inter,system-ui,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
+.mockbar{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--border);padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.mockbar h1{font-size:15px;margin:0 8px 0 0;font-weight:700;white-space:nowrap}
+.seg{display:inline-flex;flex-wrap:wrap;max-width:100%;border:1px solid var(--border);border-radius:9px;overflow:hidden}
+.seg button{background:var(--surface);color:var(--foreground);border:0;padding:7px 11px;cursor:pointer;font-size:13px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--primary);color:var(--primary-fg)}
+.seg button+button{border-left:1px solid var(--border)}
+.toggle{font-size:13px;display:inline-flex;gap:6px;align-items:center;color:var(--muted)}
+.intro{max-width:1320px;margin:18px auto 0;padding:0 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.note{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;font-size:14px}
+.note h2{font-size:13px;margin:0 0 6px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.note ul{margin:0;padding-left:18px}
+.note li{margin:3px 0}
+.key{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;margin-right:4px}
+.stage{max-width:1320px;margin:18px auto 40px;padding:0 20px}
+.stage-lead{font-size:14px;color:var(--muted);margin:0 0 12px}
+.frame{width:1280px;max-width:100%;margin:0 auto;background:var(--background);border:1px solid var(--border);border-radius:16px;padding:20px;overflow:hidden}
+.frame.m{width:390px;padding:14px}
+.crumb{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin:8px 0 14px}
+.head h2{font-size:24px;line-height:1.2;margin:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.head .sub{font-size:13px;color:var(--muted);margin-top:4px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;padding:8px 14px;font-size:14px;font-weight:600;border:1px solid var(--border);background:var(--surface);color:var(--foreground);white-space:nowrap;min-height:40px;cursor:pointer}
+.btn.p{background:var(--primary);color:var(--primary-fg);border-color:var(--primary)}
+.btn.sm{min-height:36px;padding:5px 11px;font-size:13px}
+.pill{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.pill.warn{background:var(--warning-subtle);color:var(--warning-strong)}
+.pill.bad{background:var(--danger-subtle);color:var(--danger-strong)}
+.pill.ok{background:var(--success-subtle);color:var(--success-strong)}
+.tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:8px;vertical-align:middle;white-space:nowrap;text-transform:none;letter-spacing:0}
+.tag.ok{background:var(--success-subtle);color:var(--success-strong)}
+.tag.new{background:var(--accent-subtle);color:var(--accent-strong)}
+.tag.chg{background:var(--warning-subtle);color:var(--warning-strong)}
+body:not(.show-tags) .tag{display:none}
+.banner{background:var(--warning-subtle);border:1px solid var(--border);border-left:4px solid var(--warning-strong);border-radius:var(--r);padding:12px 14px;margin-bottom:14px}
+.banner h3{margin:0 0 6px;font-size:14px;color:var(--warning-strong)}
+.banner ul{margin:0;padding-left:18px;font-size:14px}
+.banner li{margin:4px 0}
+.banner .hint{display:block;font-size:13px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 404px;gap:16px;align-items:start}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.col-r{position:sticky;top:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px;box-shadow:var(--shadow);position:relative;min-width:0}
+.sl{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 4px;display:flex;align-items:center;flex-wrap:wrap}
+.card p.lead{font-size:13px;color:var(--muted);margin:2px 0 10px}
+.score{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.score .n{font-size:44px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.score .of{font-size:18px;color:var(--muted)}
+.formula{font-size:13px;background:var(--surface-2);border-radius:8px;padding:8px 10px;margin-top:10px}
+.formula b{font-variant-numeric:tabular-nums}
+.small{font-size:12px;color:var(--muted)}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.bd{font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap;display:inline-block}
+.bd.met{background:var(--success-subtle);color:var(--success-strong)}
+.bd.part{background:var(--warning-subtle);color:var(--warning-strong)}
+.bd.not{background:var(--danger-subtle);color:var(--danger-strong)}
+.bd.none{background:var(--surface-2);color:var(--muted)}
+.bd.rej{background:var(--danger-subtle);color:var(--danger-strong)}
+.quote{font-size:14px;border-left:3px solid var(--border);padding:2px 0 2px 10px;margin:10px 0 0}
+.quote .k{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.ctrl{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.dec-note{font-size:13px;color:var(--muted);margin:0}
+.dec-mc{font-size:13px;color:var(--muted)}
+.dec-mc b{color:var(--foreground)}
+ul.plain{margin:6px 0 0;padding-left:18px;font-size:14px}
+ul.plain li{margin:4px 0}
+.ung{border-left:4px solid var(--danger-strong)}
+/* ---------- Khối "Cách giải và bằng chứng" ---------- */
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+.tab{border:1px solid var(--border);border-radius:10px;padding:8px 12px;background:var(--surface);cursor:pointer;text-align:left;min-height:44px;font-size:14px;font-weight:600}
+.tab .t2{display:block;font-size:12px;color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+.tab[aria-selected=true]{border-color:var(--primary);background:var(--primary-subtle)}
+.unchk{font-size:13px;color:var(--muted);margin:6px 0 0}
+.unchk summary{cursor:pointer;padding:6px 0;min-height:32px}
+.unchk p{margin:2px 0 6px}
+.bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;margin:12px 0 8px}
+.bar .cnt{font-size:13px;color:var(--muted)}
+.bar .cnt b{color:var(--foreground)}
+.link-btn{background:none;border:0;padding:4px 0;color:var(--accent-strong);cursor:pointer;text-decoration:underline;font-size:13px;min-height:28px}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.step{border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.step.attn{border-left:4px solid var(--warning-strong)}
+.step-h{width:100%;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:10px 12px;background:none;border:0;text-align:left;cursor:pointer;min-height:48px;border-radius:10px}
+.step-h:hover{background:var(--surface-2)}
+.step-h .nbr{width:24px;height:24px;border-radius:999px;background:var(--surface-2);color:var(--muted);font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.step-h .sd{flex:1 1 240px;min-width:0;font-size:14px;font-weight:500}
+.step-h .sd .why{display:block;margin-top:3px}
+.step-h .pt{font-variant-numeric:tabular-nums;font-size:14px;font-weight:600;min-width:46px;text-align:right}
+.chev{flex:none;transition:transform .15s ease;color:var(--muted)}
+.step-h[aria-expanded=true] .chev{transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){.chev{transition:none}}
+.step-b{border-top:1px solid var(--border);padding:12px;display:flex;flex-direction:column;gap:12px;font-size:14px}
+.evh{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 4px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.chip.exec{background:var(--success-subtle);color:var(--success-strong)}
+.chip.static{background:var(--info-subtle);color:var(--info-strong)}
+.chip.none{background:var(--surface-2);color:var(--muted)}
+.chip.attn{background:var(--warning-subtle);color:var(--warning-strong)}
+.ev{border:1px solid var(--border);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
+.ev+.ev{margin-top:8px}
+.ev .evt{margin:0;font-size:14px}
+.ev .evt a{font-weight:600;color:var(--accent-strong);text-decoration:none}
+.ev .ok{color:var(--success-strong)}
+.ev .bad{color:var(--danger-strong)}
+pre.out{margin:0;background:var(--surface-2);border-radius:6px;padding:8px;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow:hidden;white-space:pre;max-height:7.6em}
+pre.out.full{max-height:22em;overflow:auto}
+ul.cases{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px;font-size:13px}
+ul.cases li{color:var(--muted)}
+ul.cases li.f{color:var(--danger-strong);font-weight:600}
+.lens{border-radius:8px;padding:8px 10px;font-size:14px}
+.lens.confirmed{background:var(--success-subtle)}
+.lens.refuted{background:var(--danger-subtle)}
+.lens.unverified{background:var(--warning-subtle)}
+.lens p{margin:0 0 4px}
+.lens .why{color:var(--muted)}
+.warnp{margin:0;font-size:13px;color:var(--warning-strong)}
+.verify{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:var(--surface-2);border-radius:8px;padding:8px 10px;font-size:13px}
+details.more-calls{margin-top:12px;border-top:1px solid var(--border);padding-top:8px}
+details.more-calls summary{cursor:pointer;font-size:13px;font-weight:600;padding:6px 0;min-height:32px}
+.step,.step-b>*,.ev,.lens,.verify{min-width:0}
+.step-h .sd{overflow-wrap:anywhere}
+pre.out{max-width:100%;overflow-x:auto;overflow-y:hidden;max-height:6.4em}
+pre.out.full{max-height:22em;overflow-y:auto}
+details.cs{font-size:13px}
+details.cs summary{cursor:pointer;color:var(--accent-strong);padding:4px 0;min-height:28px}
+.sec{margin-top:16px}
+.sec h4{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 6px}
+.sec p{margin:0 0 6px;font-size:14px}
+.headline{font-size:15px;margin:10px 0 0}
+.cmp{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.cmp li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:14px}
+.cmp li.sel{border-color:var(--primary);background:var(--primary-subtle)}
+.cmp .v{font-variant-numeric:tabular-nums;font-weight:600}
+.cmp .tail{margin-left:auto;font-size:12px;color:var(--muted)}
+.rcpt{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.rrow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:8px 12px;font-size:14px}
+.rrow+.rrow{border-top:1px solid var(--border)}
+.rrow.lost{background:var(--warning-subtle)}
+.rrow.total{background:var(--surface-2);font-weight:700}
+.rrow .nbr{width:24px;height:24px;border-radius:999px;background:var(--surface-2);color:var(--muted);font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.rrow.lost .nbr{background:var(--surface);color:var(--warning-strong)}
+.rrow .d{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.rrow .p{font-variant-numeric:tabular-nums;font-weight:600;min-width:52px;text-align:right;margin-left:auto}
+.rrow .lostwhy{flex:1 1 100%;padding-left:34px;font-size:13px;overflow-wrap:anywhere}
+.frame.m .rrow .d{flex-basis:calc(100% - 40px)}
+.frame.m .rrow .lostwhy{padding-left:0}
+/* Khung 390px: một cột, thứ tự như trang thật (order) */
+.frame.m .grid{display:flex;flex-direction:column;gap:12px;align-items:stretch}
+.frame.m .col{display:contents}
+.frame.m .card{order:var(--o)}
+.frame.m .col-r{position:static}
+.frame.m .head h2{font-size:20px}
+.frame.m .score .n{font-size:36px}
+.frame.m .tab{flex:1 1 100%}
+.frame.m .step-h .sd{flex:1 1 calc(100% - 44px);order:1}
+.frame.m .step-h .nbr{order:0}
+.frame.m .step-h .vb,.frame.m .step-h .pt,.frame.m .step-h .evc{order:2}
+.frame.m .step-h .chev{order:3;margin-left:auto}
+.frame.m .step-b{padding:10px}
+@media (max-width:1000px){ .intro{grid-template-columns:1fr} }
+</style>
+</head>
+<body class="show-tags">
+
+<div class="mockbar">
+  <h1>Mock-up hồ sơ bài rubric theo câu hỏi</h1>
+  <div class="seg" id="tabs" role="group" aria-label="Trạng thái"></div>
+  <div class="seg" role="group" aria-label="Khung">
+    <button type="button" id="vw-w" aria-pressed="true">Máy tính 1280 px</button>
+    <button type="button" id="vw-m" aria-pressed="false">Điện thoại 390 px</button>
+  </div>
+  <div class="seg" role="group" aria-label="Giao diện">
+    <button type="button" id="th-l" aria-pressed="true">Sáng</button>
+    <button type="button" id="th-d" aria-pressed="false">Tối</button>
+  </div>
+  <label class="toggle"><input type="checkbox" id="tagbox" checked> Hiện nhãn Có sẵn / Mới</label>
+</div>
+
+<div class="intro">
+  <section class="note">
+    <h2>Đọc trang này</h2>
+    <ul>
+      <li>Hệ thống không trừ điểm theo lỗi. Với mỗi bước của cách giải, nó đánh giá bằng <b>lượt kiểm tra thật</b> (đã chạy) hoặc <b>đọc mã</b> (chỉ đọc mã).</li>
+      <li><b>Điểm</b> = điểm đạt của cách giải được chấm, chia cho <b>tổng điểm cao nhất của rubric</b> (mẫu số), nhân với điểm của câu.</li>
+      <li>Bài theo rubric theo câu hỏi <b>luôn do bạn duyệt</b>. Hệ thống không tự chốt điểm.</li>
+      <li>Muốn biết hệ thống chấm đúng hay sai: mở từng bước trong khối <b>Cách giải và bằng chứng</b>, đối chiếu nhận định với đầu ra thật.</li>
+    </ul>
+  </section>
+  <section class="note">
+    <h2>Trang này giống trang bảng lỗi ở đâu</h2>
+    <ul>
+      <li><span class="key tag ok" style="margin-left:0">Có sẵn</span> Đầu trang, banner cờ, quyết định của bạn, phạm vi đã kiểm, kiểm tra toàn bài. Bằng chứng trình bày như thẻ lỗi: ca kiểm thử, đầu ra, kiểm tra lại.</li>
+      <li><span class="key tag chg" style="margin-left:0">Đổi nội dung</span> Thẻ điểm (giải thích điểm từng bước và vì sao chọn cách giải), mức chắc chắn chỉ để tham khảo, nút chấp nhận có khoá riêng cho bài này.</li>
+      <li><span class="key tag new" style="margin-left:0">Mới</span> <b>Cách giải và bằng chứng</b>: một khối gộp ba khối cũ (cách giải, các bước, các bước hệ thống đã làm), thay cho bảng lỗi.</li>
+    </ul>
+  </section>
+  <section class="note">
+    <h2>Ẩn ở trang này (spec 5.10)</h2>
+    <ul>
+      <li>Bảng lỗi và liên kết "Sửa quy tắc"</li>
+      <li>Độ khớp cầu dao và phân rã độ tin cậy</li>
+      <li>Ánh xạ nhóm test sang luật, nhắc giá, cột trần và bị trừ</li>
+    </ul>
+  </section>
+</div>
+
+<div class="stage">
+  <p class="stage-lead" id="lead"></p>
+  <div class="frame" id="frame">
+    <div id="page"></div>
+  </div>
+</div>
+
+<script>
+/* ---------- Dữ liệu: rubric thật dsa_vi_03/01_largest_product/rubric.txt, tên bước rút gọn ---------- */
+const M = 7; // tổng điểm cao nhất của rubric (Sliding Window)
+const AP = {
+  sw:{name:'Sliding Window', steps:[['Khởi tạo biên cửa sổ (i, j)',1],['Khởi tạo biến tích và tích lớn nhất',1],['Logic cửa sổ kích thước k: mở rộng và trượt',2],['Cập nhật tích lớn nhất khi cửa sổ đạt k',1],['Chia đúng phần tử bên trái khi trượt',1],['Trả về tích lớn nhất',1]]},
+  bf:{name:'Brute Force', steps:[['Vòng lặp lồng nhau xét mọi đoạn con độ dài k',1],['Tính tích từng đoạn con',1],['Giữ và cập nhật tích lớn nhất',1],['Xử lý mảng ngắn hơn k',1],['Nêu độ phức tạp O(n·k), O(1)',1]]},
+  pp:{name:'Prefix Products', steps:[['Tạo mảng tích tiền tố',1],['Tính tích tiền tố cho toàn mảng',1],['Tích đoạn con độ dài k trong O(1)',2],['Xử lý số 0 trong mảng',1],['Nêu độ phức tạp O(n), O(n)',1]]},
+  tp:{name:'Two-Pointer', steps:[['Con trỏ đầu và cuối rõ ràng',1],['Duy trì tích khi trượt cửa sổ',1],['Chỉ cập nhật tích lớn nhất khi đủ k',1],['Loại đóng góp của phần tử rời cửa sổ',1],['Nêu độ phức tạp O(n), O(1)',1]]},
+  log:{name:'Logarithm', steps:[['Đổi phép nhân thành cộng bằng logarithm',1],['Duy trì tổng logarithm của cửa sổ',1],['Thêm và bỏ phần tử khỏi cửa sổ',1],['Đổi ngược từ không gian logarithm',1],['Nêu giới hạn số thực dấu phẩy động',1]]}
+};
+const ORDER = ['sw','bf','pp','tp','log'];
+const maxOf = k => AP[k].steps.reduce((s,[,m])=>s+m,0);
+
+/* Mã bài làm (main.cpp) dùng làm bằng chứng. Số dòng trong ghi chú khớp các mảng này. */
+const SW_CODE = [
+ '#include <bits/stdc++.h>','using namespace std;','','int main() {',
+ '    int n, k; cin >> n >> k;','    vector<long long> a(n);','    for (auto &x : a) cin >> x;',
+ '    if (n < k) { cout << -1 << "\\n"; return 0; }','    long long prod = 1, best = LLONG_MIN;','    int i = 0;',
+ '    for (int j = 0; j < n; j++) {','        prod *= a[j];','        if (j - i + 1 > k) { prod /= a[i]; i++; }',
+ '        if (j - i + 1 == k) best = max(best, prod);','    }','    cout << best << "\\n";','}'];
+const HYB_CODE = [
+ '#include <bits/stdc++.h>','using namespace std;','','int main() {',
+ '    int n, k; cin >> n >> k;','    vector<long long> a(n);','    for (auto &x : a) cin >> x;',
+ '    if (n < k) { cout << -1 << "\\n"; return 0; }','    long long best = LLONG_MIN, prod = 1;',
+ '    for (int i = 0; i < k; i++) prod *= a[i];      // cửa sổ đầu tiên','    best = prod;',
+ '    for (int j = k; j < n; j++) {                  // trượt sang phải','        prod = 1;',
+ '        for (int t = j - k + 1; t <= j; t++) prod *= a[t];   // nhân lại cả cửa sổ','        best = max(best, prod);',
+ '    }','    cout << best << "\\n";','}','// Thời gian O(n*k), bộ nhớ O(1)'];
+const numbered = lines => lines.map((l,i)=>String(i+1).padStart(2,' ')+'  '+l).join('\n');
+
+/* Lượt kiểm tra (tool call). Nhãn việc lấy đúng từ grading-vocab.ts: toolActionLabel, toolCallStatusLabel. */
+const LBL = {read_file:'Đọc file', run_tests:'Chạy gói test', probe:'Dò biên', run_scaled:'Đo độ phức tạp', run:'Chạy chương trình'};
+const CASES12 = [['vd1','mau',4],['vd2','mau',3],['k_bang_1','bien',3],['k_bang_n','bien',4],['n_nho_hon_k','bien',2],['so_duong_ngan','thuong',3],['so_am_chan','thuong',3],['so_am_le','thuong',4],['so_duong_dai','thuong',9],['gia_tri_lon','lon',21],['n_lon_1','lon',64],['n_lon_2','lon',71]].map(([name,group,ms])=>({name,group,status:'pass',ms}));
+const call = (id,tool,arg,status,ms,out,cases) => ({id,tool,arg,status,ms,out,cases});
+const rf = (id,code,ms) => call(id,'read_file','main.cpp','ok',ms,numbered(code));
+const rt = id => call(id,'run_tests','gói test, 12 ca','ok',340,'12/12 ca đạt',CASES12);
+
+/* Bước: v = met | part | not | none ; e = exec | static | none ; calls = số hiệu lượt ; ch = kiểm tra lại của hệ thống */
+const st = (v,e,calls,note,extra) => Object.assign({v,e,calls,note},extra||{});
+
+const SW_A = [
+ st('met','static',['tc-1'],'Dòng 10 khai báo i = 0 và dòng 11 duyệt j từ 0 đến n − 1: hai ranh giới cửa sổ rõ ràng.'),
+ st('met','static',['tc-1'],'Dòng 9 khai báo prod = 1 và best = LLONG_MIN.'),
+ st('met','exec',['tc-1','tc-2'],'Dòng 12–14 mở rộng cửa sổ rồi trượt khi vượt k. 12/12 ca của gói test đạt, gồm cả ca k = 1 và k = n.'),
+ st('met','exec',['tc-2','tc-3'],'Dòng 14 chỉ cập nhật best khi cửa sổ đủ k. Dò biên n = 2, k = 3 in −1, không lấy nhầm cửa sổ chưa đủ.'),
+ st('met','static',['tc-1'],'Dòng 13 chia prod cho a[i] rồi tăng i khi cửa sổ vượt k.'),
+ st('met','static',['tc-1'],'Dòng 16 in best.')
+];
+const BF_A = [
+ st('not','static',['tc-1'],'Bài chỉ có một vòng lặp chính, không có vòng lặp lồng nhau xét mọi đoạn con.'),
+ st('not','static',['tc-1'],'Tích được cập nhật dần ở dòng 12–13, không nhân lại từng đoạn con.'),
+ st('met','static',['tc-1'],'Dòng 14 giữ và cập nhật tích lớn nhất.'),
+ st('met','exec',['tc-3'],'Dòng 8 in −1 khi n < k; dò biên n = 2, k = 3 in −1.'),
+ st('none','none',[],null)
+];
+const CALLS_A = [rf('tc-1',SW_CODE,12), rt('tc-2'), call('tc-3','probe','n = 2, k = 3; n = 3, k = 3','ok',45,'ca 1: n=2 k=3 a=[4 5] -> in -1\nca 2: n=3 k=3 a=[2 3 4] -> in 24')];
+
+const S = [
+ {id:'A', tab:'A · Đạt đủ', pill:['Cần bạn xem','warn'], mc:86, decision:'confirm',
+  lead:'Bài viết đúng kiểu Sliding Window, đạt đủ 7 trên 7. Hệ thống vẫn không tự chốt: bạn duyệt rồi mới ghi điểm. Không bước nào cần xem kỹ, nên mọi bước đang gập lại.',
+  sel:'sw', ap:{sw:SW_A, bf:BF_A}, calls:CALLS_A, flags:[{k:'qs_auto_disabled'}],
+  reason:'Sliding Window có lượt kiểm tra cho cửa sổ kích thước k và cho ca biên. Brute Force chỉ đạt hai bước, dùng để đối chiếu.',
+  cov:['Đã chạy 1 lượt gói test: 12/12 ca đạt.','Đã dò biên 1 lượt (2 ca).','Không lượt nào không chạy được.'],
+  chal:['Không có đoạn nào giống lời dặn gửi cho hệ thống chấm.']},
+
+ {id:'B', tab:'B · Hai cách sát điểm', pill:['Cần bạn xem','warn'], mc:61, decision:'confirm',
+  lead:'Bài trộn hai kiểu: vòng lặp lồng nhau như Brute Force và cửa sổ trượt. Brute Force đạt 5 trên 5, Sliding Window đạt 5,5 trên 7, cách nhau 0,5 điểm. Bạn xem bài khớp cách nào bằng hai thẻ cách giải bên dưới.',
+  sel:'sw', ap:{
+   sw:[
+    st('met','static',['tc-1'],'Dòng 10 và 12–14: ranh giới cửa sổ là j − k + 1 và j.'),
+    st('met','static',['tc-1'],'Dòng 9 khai báo best và prod.'),
+    st('part','exec',['tc-1','tc-2'],'Dòng 10–11 dựng cửa sổ đầu, dòng 12–15 trượt sang phải; 12/12 ca đạt. Giai đoạn trượt nhân lại cả cửa sổ (dòng 14) thay vì cập nhật dần, nên đạt một phần.',
+       {ch:{s:'confirmed',reason:'Kiểm lại: dòng 14 đúng là nhân lại cả cửa sổ ở mỗi lần trượt, chưa cập nhật dần. Giữ nguyên đạt một phần.',calls:['tc-1']}}),
+    st('met','exec',['tc-2'],'Dòng 15 cập nhật best sau mỗi cửa sổ đủ k; ca k = n đạt.'),
+    st('part','static',['tc-1'],'Không dùng phép chia: dòng 14 nhân lại cả cửa sổ. Tránh được lỗi chia cho 0 nhưng không dùng kỹ thuật chia phần tử ngoài cùng bên trái như rubric, nên đạt một phần.'),
+    st('met','static',['tc-1'],'Dòng 17 in best.')],
+   bf:[
+    st('met','static',['tc-1'],'Vòng ngoài (dòng 12) và vòng trong (dòng 14) xét mọi đoạn con độ dài k.'),
+    st('met','static',['tc-1'],'Dòng 14 nhân từng phần tử của đoạn con.'),
+    st('met','exec',['tc-2'],'Dòng 15 giữ best; 12/12 ca đạt.'),
+    st('met','exec',['tc-3'],'Dòng 8 in −1 khi n < k; dò biên n = 2, k = 3 in −1.'),
+    st('met','exec',['tc-1','tc-4'],'Dòng 19 nêu O(n·k), O(1). Đo độ phức tạp: thời gian gần như tỉ lệ với n·k.')]},
+  calls:[rf('tc-1',HYB_CODE,12), rt('tc-2'), call('tc-3','probe','n = 2, k = 3','ok',22,'ca 1: n=2 k=3 a=[4 5] -> in -1'),
+         call('tc-4','run_scaled','n = 2000, k = 500 và 1000','ok',1240,'n=2000 k=500 -> 410 ms\nn=2000 k=1000 -> 830 ms\nThời gian / (n·k) gần như không đổi -> O(n·k)')],
+  flags:[{k:'approach_ambiguous',hint:'Brute Force 5 trên 5 và Sliding Window 5,5 trên 7 cách nhau 0,5 điểm; ngưỡng là 0,7 điểm.'},{k:'qs_auto_disabled'}],
+  reason:'Bài tính lại tích của cả cửa sổ ở mỗi lần trượt, nên khớp Brute Force trọn vẹn và chỉ khớp Sliding Window một phần.',
+  cov:['Đã chạy 1 lượt gói test: 12/12 ca đạt.','Đã dò biên 1 lượt (1 ca) và đo độ phức tạp 1 lượt.','Không lượt nào không chạy được.'],
+  chal:['Không có đoạn nào giống lời dặn gửi cho hệ thống chấm.']},
+
+ {id:'C', tab:'C · Cách tốt nhất chưa đủ tin cậy', pill:['Cần bạn xem','warn'], mc:48, decision:'confirm',
+  lead:'Hệ thống chỉ xem Two-Pointer và Prefix Products, nên chấm 2 trên 5. Nhưng mở lượt "Đọc file" sẽ thấy bài thực ra viết kiểu Sliding Window, cách này chưa được xem. Điểm 2 có thể quá thấp.',
+  sel:'tp', ap:{
+   tp:[
+    st('met','static',['tc-1'],'Dòng 10 và 11 có hai biến i và j làm đầu và cuối cửa sổ.'),
+    st('met','exec',['tc-2'],'Tích được cập nhật khi cửa sổ trượt (dòng 12–13); 12/12 ca đạt.'),
+    st('none','none',[],null),st('none','none',[],null),st('none','none',[],null)],
+   pp:[
+    st('not','static',['tc-1'],'Không có mảng tích tiền tố.'),
+    st('not','static',['tc-1'],'Không tính tích tiền tố cho toàn mảng.'),
+    st('part','static',['tc-1'],'Lấy tích đoạn con trong O(1) bằng phép chia, không từ mảng tiền tố; đạt một phần.'),
+    st('none','none',[],null),st('none','none',[],null)]},
+  calls:[rf('tc-1',SW_CODE,12), rt('tc-2'), call('tc-3','run','n = 10^7','error',0,'Dừng: vượt giới hạn bộ nhớ 512 MB.')],
+  flags:[{k:'approach_unverified',hint:'Cách tốt nhất: Two-Pointer 2 trên 5. Chưa xem: Sliding Window, Brute Force, Logarithm.'},{k:'qs_auto_disabled'}],
+  reason:'Two-Pointer là cách duy nhất có lượt kiểm tra cho phần trượt cửa sổ. Các cách khác chưa được xem.',
+  cov:['Đã chạy 1 lượt gói test: 12/12 ca đạt.','1 lượt chạy chương trình không chạy được (vượt bộ nhớ), không tính là đã kiểm.'],
+  chal:['Không có đoạn nào giống lời dặn gửi cho hệ thống chấm.']},
+
+ {id:'D', tab:'D · Bước không được tính', pill:['Cần bạn xem','warn'], mc:72, decision:'confirm',
+  lead:'Ở bước 4, hệ thống ghi Đạt nhưng không có lượt kiểm tra hợp lệ nên không tính. Mở bước 4: hệ thống trích một lượt không có thật. Đối chiếu với đầu ra "Đọc file" ở bước 1: dòng 14 đúng là chỉ cập nhật best khi cửa sổ đủ k, nên bước này có thể đáng được 1 điểm.',
+  sel:'sw', ap:{
+   sw:[
+    st('met','static',['tc-1'],'Dòng 10 khai báo i = 0 và dòng 11 duyệt j từ 0 đến n − 1.'),
+    st('met','static',['tc-1'],'Dòng 9 khai báo prod = 1 và best = LLONG_MIN.'),
+    st('part','exec',['tc-2','tc-3'],'12/12 ca đạt, nhưng dò biên có số 0 làm chương trình dừng vì chia cho 0 (dòng 13). Logic trượt đúng với số dương, thiếu xử lý số 0, nên đạt một phần.',
+       {ch:{s:'confirmed',reason:'Kiểm lại: dòng 13 chia cho a[i]; với a[i] = 0 chương trình dừng. Giữ nguyên đạt một phần.',calls:['tc-3']}}),
+    st('not','none',['tc-9'],'Đạt: dòng 14 chỉ cập nhật best khi cửa sổ đủ k.',{rej:true,claimed:'met'}),
+    st('none','none',[],null),
+    st('met','static',['tc-1'],'Dòng 16 in best.')],
+   bf:BF_A},
+  calls:[rf('tc-1',SW_CODE,12), rt('tc-2'), call('tc-3','probe','n = 2, k = 3; n = 4, k = 2','ok',31,'ca 1: n=2 k=3 a=[4 5] -> in -1\nca 2: n=4 k=2 a=[3 0 2 5] -> chương trình dừng: chia cho 0 (SIGFPE) ở dòng 13')],
+  flags:[{k:'evidence_rejected',hint:'Bước 4 của Sliding Window: hệ thống ghi Đạt, nhưng không có lượt kiểm tra hợp lệ nên bước này không được tính.'},{k:'qs_auto_disabled'}],
+  reason:'Sliding Window đúng về ý tưởng. Hệ thống ghi bước cập nhật tích lớn nhất là đạt nhưng không kèm lượt kiểm tra.',
+  cov:['Đã chạy 1 lượt gói test: 12/12 ca đạt.','Đã dò biên 1 lượt (2 ca): 1 ca làm chương trình dừng vì chia cho 0.','Bước 5 không có lượt kiểm tra nào: không tính là đã kiểm.'],
+  chal:['Kiểm lại đã xem bước 3 và giữ nguyên đánh giá.']},
+
+ {id:'E', tab:'E · Không chấm được', pill:['Không chấm được','bad'], mc:null, decision:'ungradable',
+  lead:'Điều tra hết lượt trước khi bước nào đạt bằng chứng. Hệ thống không cho điểm: đây không phải bài 0 điểm. Mọi thứ đã chạy vẫn xem được.',
+  sel:null, ap:null, flags:[],
+  calls:[rf('tc-1',SW_CODE,12), call('tc-2','run_tests','gói test, 12 ca','error',9800,'Gói test dừng giữa chừng: hết lượt điều tra (đã dùng 25/25 lượt).')],
+  cov:['Đã chạy 2 lượt kiểm tra. Lượt gói test dừng giữa chừng vì hết lượt điều tra; không bước nào đạt bằng chứng.'],
+  chal:[]},
+
+ {id:'F', tab:'F · Đã chấm tay', pill:['Đã duyệt','ok'], mc:86, decision:'manual',
+  lead:'Bạn đã chấm tay 5 trên 7. Điểm hệ thống 7 không còn hiệu lực; cách giải, các bước và bằng chứng giữ lại để đối chiếu.',
+  sel:'sw', ap:{sw:SW_A, bf:BF_A}, calls:CALLS_A, flags:[], manual:5,
+  reason:'Sliding Window có lượt kiểm tra cho cửa sổ kích thước k và cho ca biên. Brute Force chỉ đạt hai bước, dùng để đối chiếu.',
+  cov:['Đã chạy 1 lượt gói test: 12/12 ca đạt.','Đã dò biên 1 lượt (2 ca).','Không lượt nào không chạy được.'],
+  chal:['Không có đoạn nào giống lời dặn gửi cho hệ thống chấm.']}
+];
+
+/* ---------- Tính toán (cùng công thức với apps/api decision/decide-qs.ts và qs/score-qs.ts) ---------- */
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function fmt(n){
+  if (n === null || n === undefined) return '-';
+  const r = Math.round(n*100)/100;
+  return Number.isInteger(r) ? String(r) : r.toFixed(2).replace(/0$/,'').replace('.',',');
+}
+const earnedOne = (max, r) => r.rej ? 0 : r.v==='met' ? max : r.v==='part' ? max/2 : 0;
+const earnedApp = (st_, k) => st_.ap && st_.ap[k] ? AP[k].steps.reduce((s,[,m],i)=>s+earnedOne(m, st_.ap[k][i]),0) : null;
+const earnedOf = st_ => st_.sel ? earnedApp(st_, st_.sel) : 0;
+const scoreOf = st_ => st_.sel ? earnedOf(st_)/M*M : null;
+
+/* ---------- Biểu tượng (SVG, không dùng emoji) ---------- */
+const ICON = {
+  chev:'<path d="M6 9l6 6 6-6"/>',
+  ok:'<circle cx="12" cy="12" r="10"/><path d="M9 12l2 2 4-4"/>',
+  bad:'<circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/>',
+  play:'<polygon points="6 4 20 12 6 20 6 4"/>',
+  file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
+  none:'<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/>',
+  alert:'<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>'
+};
+const ico = (n, cls) => `<svg class="${cls||''}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
+
+/* ---------- Thành phần ---------- */
+const badge = r => {
+  if (r.rej) return '<span class="bd rej">Không được tính</span>';
+  return ({met:'<span class="bd met">Đạt</span>',part:'<span class="bd part">Đạt một phần</span>',not:'<span class="bd not">Chưa đạt</span>',none:'<span class="bd none">Chưa được xét</span>'})[r.v];
+};
+const evChip = r => r.e==='exec' ? `<span class="chip exec">${ico('play')} Đã chạy</span>` : r.e==='static' ? `<span class="chip static">${ico('file')} Chỉ đọc mã</span>` : `<span class="chip none">${ico('none')} Không có bằng chứng</span>`;
+const attention = r => r.rej ? 'hệ thống loại bước này' : r.v==='none' ? 'hệ thống chưa xét bước này' : r.v==='part' ? 'chỉ đạt một phần' : (r.ch && r.ch.s!=='confirmed') ? 'kiểm tra lại chưa xác nhận' : null;
+const FLAG = {
+  approach_ambiguous:'Hai cách giải gần điểm nhau - cần bạn xem bài khớp cách nào',
+  approach_unverified:'Cách giải tốt nhất mới đạt dưới một nửa và còn cách chưa xem - có thể chọn nhầm',
+  evidence_rejected:'Bằng chứng không khớp lượt kiểm tra thật',
+  qs_auto_disabled:'Rubric theo câu hỏi chấm bằng điều tra chưa tự chốt - luôn do bạn duyệt'
+};
+const tag = (kind, text) => `<span class="tag ${kind}">${text}</span>`;
+const OK = 'Có sẵn', NEW = 'Mới', CHG = 'Đổi nội dung';
+const callMap = st_ => Object.fromEntries(st_.calls.map(c=>[c.id,c]));
+const num = id => id.replace('tc-','');
+
+/* Một lượt kiểm tra làm căn cứ: cùng cách trình bày với ErrorEvidence (CallEvidence): ca không đạt đứng trước, đầu ra xem thêm tại chỗ. */
+function callCard(c){
+  const stt = c.status==='ok' ? `<span class="ok">${ico('ok')} Xong</span>` : `<span class="bad">${ico('bad')} Lỗi</span>`;
+  let body = '';
+  if (c.cases) {
+    const bad = c.cases.filter(x=>x.status!=='pass').length, total = c.cases.length;
+    const sorted = [...c.cases].sort((a,b)=>Number(b.status!=='pass')-Number(a.status!=='pass'));
+    const li = x => `<li class="${x.status!=='pass'?'f':''}">${esc(x.name)} · nhóm ${esc(x.group)} · ${x.status==='pass'?'Đạt':'Không đạt'} · ${x.ms} ms</li>`;
+    const fails = sorted.filter(x=>x.status!=='pass'), passes = sorted.filter(x=>x.status==='pass');
+    body = `<p class="small" style="margin:0">${bad===0 ? `${total}/${total} ca đạt` : `${total-bad}/${total} ca đạt, ${bad} ca không đạt`}</p>
+      ${fails.length ? `<ul class="cases">${fails.map(li).join('')}</ul>` : ''}
+      ${passes.length ? `<details class="cs"><summary>${fails.length ? `Xem ${passes.length} ca đạt` : `Xem cả ${passes.length} ca`}</summary><ul class="cases">${passes.map(li).join('')}</ul></details>` : ''}`;
+  } else if (c.out) {
+    const long = c.out.length > 240 || c.out.split(String.fromCharCode(10)).length > 4;
+    body = `<pre class="out" tabindex="0">${esc(c.out)}</pre>${long ? '<button type="button" class="link-btn more" aria-expanded="false">Xem thêm đầu ra</button>' : ''}`;
+  }
+  return `<div class="ev" id="${c.id}">
+    <p class="evt"><a href="#${c.id}">#${num(c.id)}</a> <b>${LBL[c.tool]}</b> <span class="small">· ${stt}${c.ms ? ' · '+c.ms+' ms' : ''}</span></p>
+    ${c.arg ? `<p class="small mono" style="margin:0">${esc(c.arg)}</p>` : ''}
+    ${body}</div>`;
+}
+
+const LENS = {confirmed:['Giữ nguyên','Bước này có đạt thật không?'],refuted:['Bác bỏ','Bước này có đạt thật không?'],unverified:['Chưa kiểm được','Bước này có đạt thật không?']};
+
+function stepBody(st_, r, cmap){
+  let hd;
+  if (r.rej) hd = `<p style="margin:0">Hệ thống ghi: <b>Đạt</b>. Khi kiểm lại, không có lượt kiểm tra hợp lệ đi kèm nên bước này <b>không được tính</b> (0 điểm).</p>${r.note?`<p class="small" style="margin:4px 0 0">Lời hệ thống: “${esc(r.note)}”</p>`:''}`;
+  else if (r.note) hd = `<p style="margin:0">${esc(r.note)}</p>`;
+  else hd = '<p style="margin:0">Hệ thống không nhận định bước này nên không có điểm. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.</p>';
+  const kind = r.e==='exec' ? 'Bước này dựa trên kết quả chạy.' : r.e==='static' ? 'Bước này chỉ dựa trên đọc mã, chưa chạy thử. Nên đối chiếu với bài nộp.' : 'Chưa có bằng chứng kèm theo; đây mới là nhận định của hệ thống.';
+  const calls = r.calls.map(id => cmap[id] ? callCard(cmap[id]) : `<p class="warnp">Hệ thống trích lượt #${num(id)} làm căn cứ, nhưng hồ sơ chạy thật không có lượt này, nên không dùng làm bằng chứng.</p>`).join('');
+  const how = r.e==='exec' ? 'Bạn kiểm: đối chiếu số ca đạt và đầu ra ở trên với bài nộp.'
+    : r.e==='static' ? 'Bạn kiểm: mở bài nộp, đọc đúng các dòng mà nhận định nêu. Đầu ra lượt “Đọc file” ở trên là toàn bộ file hệ thống đã đọc.'
+    : 'Chưa có bằng chứng hợp lệ. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.';
+  const lens = r.ch ? `<div class="lens ${r.ch.s}"><p><b>Hệ thống tự kiểm tra lại: “${LENS[r.ch.s][1]}”</b> <span class="bd ${r.ch.s==='confirmed'?'met':r.ch.s==='refuted'?'not':'part'}">${LENS[r.ch.s][0]}</span></p><p class="why">${esc(r.ch.reason)}</p><p class="small" style="margin:0">Căn cứ: ${r.ch.calls.map(id=>`<a href="#${id}" style="color:var(--accent-strong);font-weight:600">#${num(id)}</a>`).join(' ')}</p></div>` : '';
+  return `<div><p class="evh">Hệ thống nhận định</p>${hd}</div>
+    <div><p class="evh">Bằng chứng</p><p class="small" style="margin:0 0 6px">${kind}</p>${calls}</div>
+    ${lens}
+    <div class="verify"><span>${how}</span><button type="button" class="btn sm">Mở bài nộp</button></div>`;
+}
+
+function header(st_){
+  return `
+  <nav class="crumb" aria-label="Vị trí"><span>← Chấm điểm</span><span>›</span><span>Kiểm tra giữa kỳ CTDL&amp;GT</span><span>›</span><span style="color:var(--foreground)">21000001</span></nav>
+  <div class="head">
+    <div>
+      <h2>21000001 · Nguyễn Văn Mẫu <span class="pill ${st_.pill[1]}">${st_.pill[0]}</span>${tag('ok',OK)}</h2>
+      <div class="sub">Kiểm tra giữa kỳ CTDL&amp;GT · Phòng A201</div>
+    </div>
+    <div class="acts">
+      <button class="btn" type="button">Mở bài nộp</button>
+      <button class="btn" type="button">Chấm tay bài này</button>
+    </div>
+  </div>`;
+}
+
+function banner(st_){
+  if (!st_.flags.length) return '';
+  const items = st_.flags.map(f => `<li>${FLAG[f.k]}${f.hint ? `<span class="hint">${f.hint}</span>` : ''}</li>`).join('');
+  return `<section class="banner" aria-label="Cần bạn xem"><h3>Cần bạn xem ${tag('ok',OK)}</h3><ul>${items}</ul></section>`;
+}
+
+/* Bảng điểm từng bước của cách giải được chấm: nguồn của con số điểm. Bước mất điểm nêu lý do và nhảy tới bằng chứng. */
+function receipt(st_){
+  const k = st_.sel, steps = st_.ap[k], mx = maxOf(k), e = earnedOf(st_);
+  const rows = steps.map((r,i) => {
+    const [desc,max] = AP[k].steps[i], got = earnedOne(max, r), lost = max - got;
+    let why = '';
+    if (lost > 0) {
+      const reason = r.rej ? 'hệ thống ghi Đạt nhưng không có lượt kiểm tra hợp lệ đi kèm, nên bước này không được tính.'
+        : r.v==='none' ? 'hệ thống chưa xét bước này.' : (r.note || '');
+      const hasEv = r.calls.length > 0 || r.rej;
+      why = `<div class="lostwhy">Mất <b>${fmt(lost)}</b> điểm: ${esc(reason)}${hasEv ? ` <button type="button" class="link-btn goto" data-i="${i}">Xem bằng chứng bước ${i+1}</button>` : ''}</div>`;
+    }
+    return `<li class="rrow ${lost>0?'lost':''}"><span class="nbr">${i+1}</span><span class="d">${desc}</span><span class="vb">${badge(r)}</span><span class="evc">${evChip(r)}</span><span class="p">${fmt(got)} / ${max}</span>${why}</li>`;
+  }).join('');
+  return `<ul class="rcpt" aria-label="Điểm từng bước">${rows}<li class="rrow total"><span class="nbr"></span><span class="d">Cộng các bước</span><span class="p">${fmt(e)} / ${mx}</span></li></ul>`;
+}
+
+function scoreCard(st_){
+  if (st_.decision==='manual') {
+    return `<section class="card" style="--o:1">
+      <h3 class="sl">Điểm - do bạn chấm tay ${tag('chg',CHG)}</h3>
+      <p class="lead">Điểm này do bạn chấm, không theo công thức của hệ thống.</p>
+      <div class="score"><span class="n">${fmt(st_.manual)}</span><span class="of">/ ${M} điểm câu</span></div>
+      <div class="formula">Hệ thống đã tính <b>${fmt(scoreOf(st_))}</b> điểm. Điểm đó <b>không còn hiệu lực</b> vì bạn đã chấm tay.</div>
+      <details class="cs" style="margin-top:8px"><summary>Xem hệ thống đã tính thế nào (chỉ để đối chiếu)</summary><div style="margin-top:6px">${receipt(st_)}</div></details>
+    </section>`;
+  }
+  const k = st_.sel, e = earnedOf(st_), s_ = scoreOf(st_), mx = maxOf(k), name = AP[k].name;
+  const steps = st_.ap[k];
+  const lostN = steps.filter((r,i)=>AP[k].steps[i][1] - earnedOne(AP[k].steps[i][1], r) > 0).length;
+  const head = mx - e === 0 ? `Đạt đủ cả <b>${steps.length}</b> bước, không mất điểm nào.` : `Mất <b>${fmt(mx - e)}</b> điểm ở <b>${lostN}</b> trong <b>${steps.length}</b> bước. Bảng dưới cho thấy từng bước.`;
+  const checked = ORDER.filter(x => st_.ap[x]).sort((a,b)=>earnedApp(st_,b)-earnedApp(st_,a) || ORDER.indexOf(a)-ORDER.indexOf(b));
+  const unchecked = ORDER.filter(x => !st_.ap[x]);
+  const cmp = checked.map(x => {
+    const ex = earnedApp(st_, x), isSel = x===k;
+    const tail = isSel ? 'Được chấm: điểm cao nhất' : ex===e ? 'Bằng điểm, xếp sau theo thứ tự rubric' : `Thấp hơn ${fmt(e-ex)} điểm`;
+    return `<li class="${isSel?'sel':''}"><b>${AP[x].name}</b><span class="v">${fmt(ex)} / ${maxOf(x)}</span><span class="tail">${tail}</span></li>`;
+  }).join('');
+  const second = checked.find(x=>x!==k);
+  const amb = st_.flags.some(f=>f.k==='approach_ambiguous') && second
+    ? `<p class="warnp" style="margin-top:8px">Hai cách chỉ cách nhau ${fmt(e - earnedApp(st_, second))} điểm, trong ngưỡng ${fmt(M*0.1)} điểm: cần bạn xem bài khớp cách nào ở khối “Cách giải và bằng chứng”.</p>` : '';
+  const unv = st_.flags.some(f=>f.k==='approach_unverified')
+    ? `<p class="warnp" style="margin-top:8px">Còn ${unchecked.length} cách chưa được kiểm tra (${unchecked.map(x=>AP[x].name).join(', ')}). Điểm này có thể thấp hơn thực tế.</p>` : '';
+  const why = checked.length > 1
+    ? `Hệ thống đã kiểm tra <b>${checked.length}</b> cách giải và chọn cách cho điểm cao nhất. Đó là phép so điểm, không dựa vào nhận xét của AI.`
+    : 'Hệ thống chỉ kiểm tra một cách giải.';
+  const scale = mx !== M
+    ? `Cách này tối đa ${mx} điểm, nhưng thang chung lấy theo cách có tổng điểm cao nhất trong rubric (${M}) để mọi cách giải được chấm trên cùng một thang.`
+    : `${M} là tổng điểm cao nhất trong rubric.`;
+  return `<section class="card" id="score" style="--o:1">
+    <h3 class="sl">Điểm tạm tính ${tag('chg',CHG)}</h3>
+    <div class="score"><span class="n">${fmt(s_)}</span><span class="of">/ ${M} điểm câu</span></div>
+    <p class="headline">Chấm theo cách <b>${name}</b>: đạt <b>${fmt(e)}</b> trên <b>${mx}</b> điểm của cách này. ${head}</p>
+    <div class="sec"><h4>1. Vì sao chấm theo cách ${name}</h4><p>${why}</p><ul class="cmp">${cmp}</ul>${amb}${unv}</div>
+    <div class="sec"><h4>2. Điểm từng bước của cách ${name}</h4>${receipt(st_)}</div>
+    <div class="sec"><h4>3. Quy về thang của câu</h4><div class="formula">Điểm câu = điểm đạt ÷ tổng điểm cao nhất của rubric × điểm của câu = <b>${fmt(e)}</b> ÷ <b>${M}</b> × <b>${M}</b> = <b>${fmt(s_)}</b>. ${scale}</div></div>
+  </section>`;
+}
+
+function ungradableCard(){
+  return `<section class="card ung" style="--o:1">
+    <h3 class="sl">Không chấm được ${tag('ok',OK)}</h3>
+    <p class="lead" style="margin-bottom:6px">Hệ thống không cho điểm cho bài này.</p>
+    <p style="margin:0 0 8px;font-size:14px"><strong>Vì sao không cho điểm tạm.</strong> Điều tra hết lượt trước khi bước nào đạt bằng chứng. Nếu vẫn tính, bài sẽ ra 0 điểm, nhưng 0 ở đây nghĩa là "chưa đủ bằng chứng", không phải "bài sai".</p>
+    <p style="margin:0;font-size:13px;color:var(--muted)">Lỗi ở phía hệ thống, không phải ở bài làm. Chấm lại bài này, hoặc chấm tay.</p>
+  </section>`;
+}
+
+/* Khối gộp: cách giải + các bước + các lượt kiểm tra. Chuyển cách giải bằng thẻ; mỗi bước mở ra thấy nhận định, bằng chứng thật, kiểm tra lại. */
+let tabSel = 'sw';
+function evidenceCard(st_){
+  const k = tabSel, steps = st_.ap[k], cmap = callMap(st_);
+  const checked = ORDER.filter(x => st_.ap[x]).sort((a,b)=>Number(b===st_.sel)-Number(a===st_.sel)), unchecked = ORDER.filter(x => !st_.ap[x]);
+  const tabs = checked.map(x => {
+    const e = earnedApp(st_, x), isSel = st_.sel===x;
+    return `<button type="button" role="tab" class="tab" data-k="${x}" aria-selected="${x===k}">${AP[x].name}<span class="t2">${fmt(e)} / ${maxOf(x)} · ${isSel ? 'Được chấm' : 'Đã kiểm tra'}</span></button>`;
+  }).join('');
+  const unchk = unchecked.length ? `<details class="unchk"><summary>${unchecked.length} cách giải chưa được kiểm tra</summary><p>${unchecked.map(x=>`${AP[x].name} (tối đa ${maxOf(x)})`).join(' · ')}. Hệ thống chưa xem các cách này nên không có điểm của chúng; tổng điểm tối đa của chúng vẫn nằm trong mẫu số.</p></details>` : '';
+  const attn = steps.filter(r=>attention(r)).length;
+  const cited = new Set(steps.flatMap(r=>r.calls));
+  const other = st_.calls.filter(c=>!cited.has(c.id));
+  const rows = steps.map((r,i) => {
+    const [desc,max] = AP[k].steps[i], why = attention(r), open = !!why && (r.calls.length>0 || !!r.rej);
+    const pts = earnedOne(max, r);
+    return `<li class="step ${why?'attn':''}">
+      <button type="button" class="step-h" aria-expanded="${open}" aria-controls="sb-${k}-${i}">
+        <span class="nbr">${i+1}</span>
+        <span class="sd">${desc}${why?`<span class="why"><span class="chip attn">${ico('alert')} Nên xem kỹ: ${why}</span></span>`:''}</span>
+        <span class="vb">${badge(r)}</span>
+        <span class="pt">${fmt(pts)} / ${max}</span>
+        <span class="evc">${evChip(r)}</span>
+        ${ico('chev','chev')}
+      </button>
+      <div class="step-b" id="sb-${k}-${i}" ${open?'':'hidden'}>${stepBody(st_, r, cmap)}</div>
+    </li>`;
+  }).join('');
+  return `<section class="card" id="evidence" style="--o:3">
+    <h3 class="sl">Cách giải và bằng chứng ${tag('new',NEW)}</h3>
+    <p class="lead">Mở từng bước để xem hệ thống dựa vào đâu. Bước có nhãn “Nên xem kỹ” là chỗ hệ thống kém chắc chắn hơn.</p>
+    <div class="tabs" role="tablist" aria-label="Cách giải đã kiểm tra">${tabs}</div>
+    ${unchk}
+    <p class="quote"><span class="k">Lý do hệ thống nêu (để tham khảo, điểm do hệ thống tính)</span>${esc(st_.reason)}</p>
+    <div class="bar">
+      <span class="cnt"><b>${steps.length}</b> bước · <b>${attn}</b> nên xem kỹ</span>
+      <span><button type="button" class="link-btn" data-xall="open">Mở hết</button> · <button type="button" class="link-btn" data-xall="close">Thu gọn hết</button></span>
+    </div>
+    <ol class="steps" role="tabpanel">${rows}</ol>
+    ${other.length ? `<details class="more-calls"><summary>Các lượt kiểm tra khác (${other.length}): không gắn với bước nào của cách giải này</summary>${other.map(callCard).join('')}</details>` : ''}
+  </section>`;
+}
+
+function callsCard(st_){
+  return `<section class="card" style="--o:3">
+    <h3 class="sl">Những gì đã chạy ${tag('ok',OK)}</h3>
+    <p class="lead">${st_.calls.length} lượt kiểm tra. Bài không chấm được nên chưa có bước nào để gắn bằng chứng.</p>
+    ${st_.calls.map(callCard).join('')}
+  </section>`;
+}
+
+function challengeCard(st_){
+  const body = st_.chal.length
+    ? `<ul class="plain">${st_.chal.map(x=>`<li>${x}</li>`).join('')}</ul>`
+    : '<p class="lead" style="margin:0">Không có kết luận toàn bài vì điều tra chưa xong.</p>';
+  return `<section class="card" style="--o:5"><h3 class="sl">Hệ thống kiểm tra toàn bài ${tag('ok',OK)}</h3>${body}</section>`;
+}
+
+function decisionCard(st_){
+  const mc = st_.mc===null ? '<b>Chưa đo được</b>' : `<b>${st_.mc}%</b>`;
+  let body = '';
+  if (st_.decision==='confirm') {
+    body = `<button class="btn p" type="button">Chấp nhận điểm ${fmt(scoreOf(st_))}</button>
+      <p class="dec-note">Bài theo rubric theo câu hỏi luôn do bạn duyệt. Chấp nhận sẽ ghi điểm này cho bài.</p>
+      <button class="btn" type="button">Chấm tay…</button>`;
+  } else if (st_.decision==='ungradable') {
+    body = `<button class="btn" type="button">Chấm lại bài này</button>
+      <button class="btn" type="button">Chấm tay…</button>
+      <p class="dec-note">Chấm lại chỉ hữu ích khi lỗi ở phía hệ thống. Nếu bài làm không đổi, chấm tay là lối duy nhất.</p>`;
+  } else {
+    body = `<p class="dec-note">Bạn đã chấm tay bài này. Điểm đã ghi, các bước vẫn xem được.</p>
+      <button class="btn" type="button">Chấm tay…</button>`;
+  }
+  return `<aside class="card" aria-label="Quyết định của bạn" style="--o:2">
+    <h3 class="sl">Quyết định của bạn ${tag('chg',CHG)}</h3>
+    <div class="ctrl"><p class="dec-mc" style="margin:0">Mức chắc chắn: ${mc} <span>(chỉ để tham khảo)</span></p>${body}</div>
+  </aside>`;
+}
+
+function coverageCard(st_){
+  return `<section class="card" style="--o:4">
+    <h3 class="sl">Hệ thống đã kiểm tra những gì ${tag('ok',OK)}</h3>
+    <p class="lead">Chỉ tính là đã kiểm các bước có lượt kiểm tra. Bước không có lượt kiểm tra thì không tính là đã kiểm.</p>
+    <ul class="plain">${st_.cov.map(x=>`<li>${x}</li>`).join('')}</ul>
+  </section>`;
+}
+
+/* ---------- Ráp trang ---------- */
+let cur = 'A', mobile = false, theme = 'light';
+const curState = () => S.find(s=>s.id===cur);
+function render(){
+  const s = curState();
+  tabSel = s.sel || 'sw';
+  const left = s.decision==='ungradable'
+    ? [ungradableCard(), callsCard(s)]
+    : [scoreCard(s), evidenceCard(s), challengeCard(s)];
+  document.getElementById('lead').textContent = s.lead;
+  document.getElementById('frame').className = 'frame' + (mobile ? ' m' : '');
+  document.getElementById('page').innerHTML = `
+    ${header(s)}
+    <div class="grid">
+      <div class="col">${banner(s)}${left.join('')}</div>
+      <div class="col col-r">${decisionCard(s)}${coverageCard(s)}</div>
+    </div>`;
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.id===cur)));
+  document.getElementById('vw-w').setAttribute('aria-pressed', String(!mobile));
+  document.getElementById('vw-m').setAttribute('aria-pressed', String(mobile));
+  document.getElementById('th-l').setAttribute('aria-pressed', String(theme==='light'));
+  document.getElementById('th-d').setAttribute('aria-pressed', String(theme==='dark'));
+  document.documentElement.setAttribute('data-theme', theme);
+}
+(function init(){
+  const tabs = document.getElementById('tabs');
+  S.forEach(s=>{
+    const b = document.createElement('button');
+    b.type='button'; b.textContent = s.tab; b.dataset.id = s.id;
+    b.addEventListener('click', ()=>{ cur = s.id; render(); });
+    tabs.appendChild(b);
+  });
+  document.getElementById('vw-w').addEventListener('click', ()=>{ mobile=false; render(); });
+  document.getElementById('vw-m').addEventListener('click', ()=>{ mobile=true; render(); });
+  document.getElementById('th-l').addEventListener('click', ()=>{ theme='light'; render(); });
+  document.getElementById('th-d').addEventListener('click', ()=>{ theme='dark'; render(); });
+  document.getElementById('tagbox').addEventListener('change', e=>{ document.body.classList.toggle('show-tags', e.target.checked); });
+  /* Ủy quyền sự kiện: mở/gập bước, xem thêm đầu ra, đổi cách giải, mở hết/thu gọn hết */
+  document.getElementById('page').addEventListener('click', e=>{
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.classList.contains('step-h')) {
+      const body = t.nextElementSibling, open = body.hidden;
+      body.hidden = !open; t.setAttribute('aria-expanded', String(open));
+    } else if (t.classList.contains('more')) {
+      const pre = t.previousElementSibling, full = pre.classList.toggle('full');
+      t.setAttribute('aria-expanded', String(full)); t.textContent = full ? 'Thu gọn đầu ra' : 'Xem thêm đầu ra';
+    } else if (t.classList.contains('tab')) {
+      tabSel = t.dataset.k;
+      const old = document.getElementById('evidence');
+      old.outerHTML = evidenceCard(curState());
+    } else if (t.classList.contains('goto')) {
+      tabSel = curState().sel;
+      document.getElementById('evidence').outerHTML = evidenceCard(curState());
+      const body = document.getElementById('sb-' + tabSel + '-' + t.dataset.i);
+      const hdr = body.previousElementSibling;
+      body.hidden = false; hdr.setAttribute('aria-expanded', 'true');
+      hdr.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+      hdr.focus({preventScroll: true});
+    } else if (t.dataset.xall) {
+      const open = t.dataset.xall==='open';
+      document.querySelectorAll('#evidence .step-h').forEach(h=>{ h.nextElementSibling.hidden = !open; h.setAttribute('aria-expanded', String(open)); });
+    }
+  });
+  /* Đường dẫn nhanh để chụp ảnh: #B hoặc #B,m (điện thoại) hoặc #B,m,d (tối) hoặc #B,w,d */
+  const hp = location.hash.replace('#','').split(',');
+  if (S.some(s=>s.id===hp[0])) cur = hp[0];
+  if (hp[1]==='m') mobile = true;
+  if (hp[2]==='d') theme = 'dark';
+  render();
+})();
+</script>
+</body>
+</html>

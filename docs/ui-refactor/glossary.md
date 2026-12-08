@@ -43,6 +43,16 @@ Trạng thái: các dòng đánh dấu **(đã áp dụng)** đã nằm trong m�
 | đã chạy | executed | Loại bằng chứng: bước dựa trên kết quả chạy mã hoặc chạy gói test | đề xuất |
 | chỉ đọc mã | static | Loại bằng chứng: bước chỉ dựa trên đọc file, không chạy | đề xuất |
 | Không dùng bảng lỗi | Không lỗi nào (cho bài rubric theo câu hỏi) | Cột "Lỗi" của bài chấm theo rubric theo câu hỏi: bài chấm theo bước, không tìm lỗi | đã áp dụng |
+| Không được tính | Bị loại, không tính điểm | Nhãn của bước hệ thống ghi đạt nhưng không có lượt kiểm tra hợp lệ đi kèm; bước được 0 điểm | đã áp dụng |
+| Chưa được xét | Bỏ sót, không kiểm tra | Nhãn của bước agent không nhắc tới; được 0 điểm, khác với "Chưa đạt" | đã áp dụng |
+| Được chấm | Đã chọn, cách chính | Nhãn của cách giải có điểm tính ra cho bài | đã áp dụng |
+| Đã kiểm tra | Đã xét, đã duyệt | Nhãn của cách giải hệ thống đã xem nhưng không được chọn để chấm | đã áp dụng |
+| Nên xem kỹ | Đáng ngờ, cần kiểm tra lại | Cờ của bước hệ thống kém chắc chắn; lý do ghi ngay sau nhãn | đã áp dụng |
+| Hệ thống nhận định | Nhận xét của AI, kết luận của AI | Phần nhận định của hệ thống trong thân bước | đã áp dụng |
+| Mất điểm | Trừ điểm | Số điểm bước hoặc cách giải không đạt, kèm lý do. Rubric theo câu hỏi không trừ theo lỗi | đã áp dụng |
+| Cộng các bước | Tổng cộng | Dòng tổng của biên lai điểm từng bước | đã áp dụng |
+| Quy về thang của câu | Chia tỷ lệ, quy đổi tự do | Đổi điểm cách giải về thang chung của rubric rồi nhân với điểm của câu | đã áp dụng |
+| Lượt kiểm tra khác | Lượt không gắn | Các lượt của hồ sơ không thuộc bước nào của cách giải đang xem | đã áp dụng |
 
 ## Thu bài và phiên thi
 
