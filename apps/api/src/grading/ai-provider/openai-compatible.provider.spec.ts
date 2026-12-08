@@ -180,6 +180,24 @@ describe('OpenAICompatibleProvider', () => {
     expect(String((error as Error).message)).toMatch(/chép nguyên chỗ giữ chỗ/);
   });
 
+  it('mẫu QS: thay chỗ giữ chỗ rồi parse được, và tên trường của mẫu đúng bằng tên trường của schema QS', async () => {
+    // So với CHÍNH schema, không so với hằng của mẫu: gõ sai một tên trường trong mẫu thì test này đỏ.
+    let filled = GRADER_OUTPUT_EXAMPLE_QS;
+    for (const p of GRADER_PLACEHOLDERS) filled = filled.split(p).join('c1');
+    filled = filled.split(APPROACH_KEY_PLACEHOLDER).join('bubble');
+    fetchMock.mockResolvedValue(ok({ choices: [{ finish_reason: 'stop', message: { content: filled } }], usage: {} }));
+    const outcome = await new OpenAICompatibleProvider(CONFIG).grade(QS_REQUEST);
+    expect(outcome.selectedApproachKey).toBe('bubble');
+    expect(outcome.criterionResults.map((r) => r.verdict)).toEqual(['met', 'not_met']);
+
+    const schema = JSON.parse(fetchMock.mock.calls[0][1].body).response_format.json_schema.schema;
+    const example = JSON.parse(filled);
+    expect(Object.keys(example).sort()).toEqual(Object.keys(schema.properties).sort());
+    expect(Object.keys(example.criterionResults[0]).sort()).toEqual(
+      Object.keys(schema.properties.criterionResults.items.properties).sort(),
+    );
+  });
+
   it('mẫu có khung hợp lệ, gồm cả một tiêu chí not_met với evidence rỗng — không nghiêng về "met"', async () => {
     let filled = GRADER_OUTPUT_EXAMPLE;
     for (const p of GRADER_PLACEHOLDERS) filled = filled.split(p).join('c1');

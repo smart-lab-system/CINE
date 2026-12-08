@@ -6,7 +6,7 @@ describe('bảng chuyển trạng thái §14.3', () => {
     expect(new Set(GRADING_TRANSITIONS.map(([f, t]) => `${f}>${t}`)).size).toBe(16);
   });
 
-  it('cặp thứ 16 là auto_approved → ai_grading (bb4e1a34, migration 1790700000000): bài đã có điểm AI được chấm lại', () => {
+  it('cặp chấm lại bằng AI là auto_approved → ai_grading (bb4e1a34, migration 1790700000000): bài đã có điểm AI được chấm lại', () => {
     expect(canTransition('auto_approved', 'ai_grading')).toBe(true);
     // Bài đã chốt thì không còn đường quay về chấm lại.
     expect(canTransition('finalized', 'ai_grading')).toBe(false);
