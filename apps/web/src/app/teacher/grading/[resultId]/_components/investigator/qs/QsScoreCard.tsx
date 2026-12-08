@@ -8,7 +8,7 @@ import type { QsApproachView, QsStepView, QsView } from './qs-view';
 /** Lý do một bước mất điểm, bằng lời. Bước bị loại và bước chưa xét có lời riêng. */
 function lossReason(step: QsStepView): string {
   if (step.result === 'rejected') {
-    // Lý do theo đúng cách bước bị loại: không dẫn lượt hợp lệ nào, hay dẫn tới một lượt không có thật.
+    // Lý do theo đúng cách bước bị loại: không dẫn lượt nào ở trạng thái "Xong", hay dẫn tới một lượt không có thật.
     const cause = step.rejected ? REJECT_CAUSE[step.rejected] : null;
     if (step.claimedVerdict) {
       return `hệ thống ghi ${CLAIMED_TEXT[step.claimedVerdict]}${cause ? `, nhưng ${cause}` : ''} nên bước này không được tính.`;
@@ -118,7 +118,7 @@ export function QsScoreCard({
             <h3 className="section-label">1. Vì sao chấm theo cách {selected.name}</h3>
             <p className="text-small">
               {view.approaches.length > 1
-                ? `Hệ thống đã kiểm tra ${view.approaches.length} cách giải và chọn cách có điểm đạt cao nhất. Điểm đó được tính từ nhận định của AI ở từng bước; bước không có lượt kiểm tra hợp lệ hoặc bị bác bỏ được coi là không đạt (0 điểm). Lời giải thích của AI về việc chọn cách không được dùng để chọn.`
+                ? `Hệ thống đã kiểm tra ${view.approaches.length} cách giải và chọn cách có điểm đạt cao nhất. Điểm đó được tính từ nhận định của AI ở từng bước; bước bị loại vì bằng chứng không hợp lệ (lý do ghi ở từng bước) hoặc bị kiểm tra lại bác bỏ được coi là không đạt (0 điểm). Lời giải thích của AI về việc chọn cách không được dùng để chọn.`
                 : 'Hệ thống chỉ kiểm tra một cách giải.'}
             </p>
             <ul className="flex flex-col gap-1.5">

@@ -78,7 +78,7 @@ describe('QsScoreCard', () => {
     );
     expect(card()).toHaveTextContent('chọn cách có điểm đạt cao nhất');
     expect(card()).toHaveTextContent(
-      'Điểm đó được tính từ nhận định của AI ở từng bước; bước không có lượt kiểm tra hợp lệ hoặc bị bác bỏ được coi là không đạt (0 điểm).',
+      'Điểm đó được tính từ nhận định của AI ở từng bước; bước bị loại vì bằng chứng không hợp lệ (lý do ghi ở từng bước) hoặc bị kiểm tra lại bác bỏ được coi là không đạt (0 điểm).',
     );
     expect(card()).toHaveTextContent('Lời giải thích của AI về việc chọn cách không được dùng để chọn.');
     // Câu cũ ngụ ý AI không ảnh hưởng gì đến việc chọn: sai, vì điểm từng cách đến từ nhận định từng bước của AI.

@@ -184,8 +184,12 @@ type SharedStepPatch = Partial<Pick<QsStepRecord, 'verdict' | 'claimedVerdict' |
 
 /**
  * Bản sao của `data` với một bước của cách được chấm đã sửa ở CẢ HAI nguồn (bản ghi `qs` và `breakdown.perStep`),
- * và `rejectedSteps` khớp theo. Máy chủ ghi hai nguồn từ cùng một kết quả nên chúng không bao giờ lệch nhau; test
- * chỉ sửa một nguồn sẽ chạy trên dữ liệu không thể có. Giao diện đọc điểm từ `perStep` và ghi chú từ bản ghi.
+ * và `rejectedSteps` khớp theo. Hai nguồn cùng một kết quả sàn bằng chứng, nên test chỉ sửa một nguồn dễ chạy trên dữ
+ * liệu không thể có. Giao diện đọc điểm từ `perStep` và ghi chú từ bản ghi.
+ *
+ * GIỚI HẠN (không phải mô hình đầy đủ của máy chủ): (1) phản biện bác bỏ chỉ đổi `perStep` (bản ghi giữ lời đạt),
+ * hàm này không diễn tả được; (2) không tự giữ các bất biến (bị loại thì not_met, 0 điểm, evidenceKind none) và
+ * không tính lại tổng `breakdown.earnedHundredths`; (3) không cho `claimedVerdict` null (máy chủ luôn ghi nó).
  */
 export function patchSelectedStep(
   data: { qs: ResultDetailQs; breakdown: QsBreakdown },

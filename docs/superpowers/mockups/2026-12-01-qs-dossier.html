@@ -535,7 +535,7 @@ function scoreCard(st_){
   const unv = st_.flags.some(f=>f.k==='approach_unverified')
     ? `<p class="warnp" style="margin-top:8px">Còn ${unchecked.length} cách chưa được kiểm tra (${unchecked.map(x=>AP[x].name).join(', ')}). Điểm này có thể thấp hơn thực tế.</p>` : '';
   const why = checked.length > 1
-    ? `Hệ thống đã kiểm tra <b>${checked.length}</b> cách giải và chọn cách có điểm đạt cao nhất. Điểm đó được tính từ nhận định của AI ở từng bước; bước không có lượt kiểm tra hợp lệ hoặc bị bác bỏ được coi là không đạt (0 điểm). Lời giải thích của AI về việc chọn cách không được dùng để chọn.`
+    ? `Hệ thống đã kiểm tra <b>${checked.length}</b> cách giải và chọn cách có điểm đạt cao nhất. Điểm đó được tính từ nhận định của AI ở từng bước; bước bị loại vì bằng chứng không hợp lệ (lý do ghi ở từng bước) hoặc bị kiểm tra lại bác bỏ được coi là không đạt (0 điểm). Lời giải thích của AI về việc chọn cách không được dùng để chọn.`
     : 'Hệ thống chỉ kiểm tra một cách giải.';
   const scale = mx !== M
     ? `Cách này tối đa ${mx} điểm, nhưng thang chung lấy theo cách có tổng điểm cao nhất trong rubric (${M}) để mọi cách giải được chấm trên cùng một thang.`

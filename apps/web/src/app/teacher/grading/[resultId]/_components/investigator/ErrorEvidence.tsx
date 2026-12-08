@@ -129,8 +129,8 @@ function CaseLine({ c, scrollX = false }: { c: CaseRow; scrollX?: boolean }) {
 
 /** Ca của `run_tests` trong hồ sơ QS: ca không đạt đứng trước, ca đạt gập sau một nút (spec B §5.10). */
 function QsCaseList({ cases, open, onToggle }: { cases: CaseRow[]; open: boolean; onToggle: () => void }) {
-  // `failing` = mọi trạng thái khác "đạt" (không đạt, hết giờ, chưa có đáp án để so sánh), nên tóm tắt dùng "chưa đạt"
-  // (đúng với cả ba), không dùng "không đạt" (chỉ là nhãn của ca fail).
+  // `failing` = mọi trạng thái khác "đạt" (không đạt, hết giờ, chưa có đáp án để so sánh, và các kết cục khác của sandbox), nên tóm tắt dùng "chưa đạt"
+  // (đúng với tất cả), không dùng "không đạt" (chỉ là nhãn của ca fail).
   const failed = cases.filter((c) => failing(c.status));
   const passed = cases.filter((c) => !failing(c.status));
   return (
