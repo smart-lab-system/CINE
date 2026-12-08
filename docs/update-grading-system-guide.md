@@ -182,7 +182,7 @@ tự chốt ⇔ bài code ∧ qua sàn ∧ mọi luật của mọi tiêu chí �
 | Nguồn | Khi nào | Trần |
 |---|---|---|
 | `deterministic` | Luật máy kiểm, code quyết từ `run_tests` đã lưu | 1,0 |
-| `llm_with_tools` | Model đề xuất, và trích ít nhất một lời gọi `run`/`run_tests` | 0,85 |
+| `llm_with_tools` | Model đề xuất, và trích ít nhất một lời gọi `run`/`run_tests` | 0,8 |
 | `llm_only` | Model đề xuất, chỉ trích `read_file`/`list_files` | `min(0,5, trần bậc model)` |
 
 Không lỗi nào có giá → `1` nếu độ phủ đầy đủ, `0` nếu không. Sau đó `min` với `confidenceCap` của cuộc điều tra (replay lệch → 0,5), với `nothing_passed` (0,5), và với `unverified` (0,5).
