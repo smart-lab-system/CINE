@@ -238,7 +238,18 @@ describe('InvestigatorRunService.run() — rubric theo câu hỏi (spec B, task 
     caseNotes: [{ lens: 'bo_sot', suspected: false, concluded: true, note: 'không còn bước nào để xét' }],
   };
 
-  beforeEach(() => jest.clearAllMocks());
+  // Task 14: khoá phía worker chặn job QS khi cờ tắt (mặc định). Các ca dưới kiểm chính đường điều tra QS, nên bật cờ
+  // trong ca này và trả lại giá trị cũ sau mỗi ca (khuôn `qs-flag-guard.e2e-spec.ts`). Cách chặn được kiểm riêng ở cuối tệp.
+  const QS_FLAG = 'QS_INVESTIGATION_ENABLED';
+  const savedQsFlag = process.env[QS_FLAG];
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env[QS_FLAG] = 'true';
+  });
+  afterEach(() => {
+    if (savedQsFlag === undefined) delete process.env[QS_FLAG];
+    else process.env[QS_FLAG] = savedQsFlag;
+  });
 
   function qsRunnable(opts: {
     ctx?: typeof CTX;
@@ -365,5 +376,60 @@ describe('InvestigatorRunService.run() — rubric theo câu hỏi (spec B, task 
     expect(runQsChallengePhase).not.toHaveBeenCalled();
     expect('qs' in storedOf(scores)).toBe(false);
     expect(metaOf(scores).promptVersion).toBe(promptVersionOf());
+  });
+
+  // Task 14 (K6, D8): khoá phía worker. Job rubric theo câu hỏi đã nằm sẵn trong hàng đợi khi cờ tắt phải kết thúc
+  // ungradable lớp system, không chạy điều tra và không ra điểm sai thang. Cờ chỉ được đọc ở đây (và ở chốt chặn start).
+  describe('cờ QS_INVESTIGATION_ENABLED khoá phía worker (Task 14)', () => {
+    const FLAG = 'QS_INVESTIGATION_ENABLED';
+    const savedFlag = process.env[FLAG];
+    const setFlag = (value: string | undefined) => {
+      if (value === undefined) delete process.env[FLAG];
+      else process.env[FLAG] = value;
+    };
+    afterEach(() => setFlag(savedFlag));
+
+    it.each([
+      ['không đặt', undefined],
+      ['"false"', 'false'],
+      ['"TRUE" (gõ nhầm, coi là tắt)', 'TRUE'],
+    ])('cờ %s + rubric theo câu hỏi → finishUngradable đúng lý do, KHÔNG điều tra, KHÔNG gọi model/sandbox', async (_label, value) => {
+      setFlag(value);
+      const { svc, scores, deps } = qsRunnable();
+      await svc.run('res-1');
+
+      expect(scores.finishUngradable).toHaveBeenCalledTimes(1);
+      expect(scores.finishUngradable).toHaveBeenCalledWith('res-1', 'att-new', {
+        class: 'system',
+        reason: 'rubric theo câu hỏi chưa bật chấm bằng đường điều tra - chấm lại khi tính năng được bật',
+      });
+      expect(scores.finishUngradable.mock.calls[0][2].reason).toMatch(/chưa bật/);
+      expect(investigateQs).not.toHaveBeenCalled();
+      expect(runQsChallengePhase).not.toHaveBeenCalled();
+      expect(scores.finishAttempt).not.toHaveBeenCalled();
+      expect(deps.models[0].call).not.toHaveBeenCalled();
+      expect(deps.sandbox!.exec).not.toHaveBeenCalled();
+    });
+
+    it('cờ "true" → đi tiếp như cũ: điều tra QS, finishAttempt; không bị khoá', async () => {
+      setFlag('true');
+      const { svc, scores } = qsRunnable();
+      await svc.run('res-1');
+
+      expect(scores.finishUngradable).not.toHaveBeenCalled();
+      expect(investigateQs).toHaveBeenCalledTimes(1);
+      expect(scores.finishAttempt).toHaveBeenCalledTimes(1);
+    });
+
+    it('rubric CHUNG + cờ tắt → không bị khoá: đường bảng lỗi chạy như cũ', async () => {
+      setFlag(undefined);
+      const { svc, scores } = qsRunnable({ ctx: CTX });
+      (investigate as jest.Mock).mockResolvedValue(resultWithErrors([MODEL_ERROR]));
+      await svc.run('res-1');
+
+      expect(scores.finishUngradable).not.toHaveBeenCalled();
+      expect(investigate).toHaveBeenCalledTimes(1);
+      expect(scores.finishAttempt).toHaveBeenCalledTimes(1);
+    });
   });
 });

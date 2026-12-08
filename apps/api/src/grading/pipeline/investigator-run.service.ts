@@ -12,6 +12,7 @@ import type { InvestigationContext, InvestigationResult, QsContext } from '../in
 import { lockTeacherScoring, teacherOfResult } from '../scoring/score-inputs';
 import { ScoreService } from '../scoring/score.service';
 import type { StoredInvestigation } from '../scoring/stored-investigation';
+import { readQsInvestigationEnabled } from '../qs-investigator-guard';
 import { InvestigationContextService } from './investigation-context.service';
 import { INVESTIGATOR_DEPS, InvestigatorDeps } from './investigator-deps';
 
@@ -59,6 +60,16 @@ export class InvestigatorRunService {
     const built = await this.contexts.build(resultId);
     if (built.kind === 'ungradable') {
       await this.scores.finishUngradable(resultId, attemptId, { class: built.class, reason: built.reason });
+      return;
+    }
+    // Rubric theo câu hỏi (spec B, D8/K6): cờ tắt thì job đã nằm sẵn trong hàng đợi KHÔNG được ra điểm sai thang — đường
+    // điều tra nạp mọi tiêu chí của mọi cách giải. Không gọi model, không gọi sandbox khi khoá chặn. Cờ chỉ được đọc ở đây
+    // (và ở `isQsOnInvestigator` lúc xếp job), không ở `ScoreService` hay `decideQs`.
+    if (hasQs(built.ctx) && !readQsInvestigationEnabled(process.env).enabled) {
+      await this.scores.finishUngradable(resultId, attemptId, {
+        class: 'system',
+        reason: 'rubric theo câu hỏi chưa bật chấm bằng đường điều tra - chấm lại khi tính năng được bật',
+      });
       return;
     }
     // Rubric theo câu hỏi (spec B): ngữ cảnh mang `qs` khi rubric ĐÃ GHIM là QS (`InvestigationContextService.build`).

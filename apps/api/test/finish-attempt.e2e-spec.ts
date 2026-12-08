@@ -313,11 +313,13 @@ describe('ScoreService.finishAttempt (e2e)', () => {
       await ds.transaction((m) => scores.recomputeOne(m, r.resultId, 'rule_revision', null));
 
       const rows = await ds.query(
-        `SELECT score, breakdown FROM examcollect.score_computation WHERE grading_result_id = $1 ORDER BY created_at, id`,
+        `SELECT score, breakdown, price_table_version_id FROM examcollect.score_computation WHERE grading_result_id = $1 ORDER BY created_at, id`,
         [r.resultId],
       );
       expect(rows).toHaveLength(2);
       expect(rows[1].score).toBeNull();
+      // Nhánh QS không tính theo bảng giá lỗi (task 14, ghi nợ Task 8): dòng dưới sàn không mang phiên bản giá nào.
+      expect(rows[1].price_table_version_id).toBeNull();
       expect(rows[1].breakdown.ungradable).toEqual({ class: 'system', reason: expect.stringMatching(/gói test rỗng/) });
       expect(rows[1].breakdown.qs).toBeUndefined();
       expect(rows[1].breakdown.errors).toEqual([]);

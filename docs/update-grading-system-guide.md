@@ -1,6 +1,6 @@
-# Hệ thống chấm điểm — hướng dẫn cho người tiếp nhận (rev 4)
+# Hệ thống chấm điểm — hướng dẫn cho người tiếp nhận (rev 5)
 
-**Cập nhật:** 2026-10-22 (rev 4 — thay rev 3 ngày 2026-09-29) · **Trạng thái code:** `main` = `a643cae` (merge PR #92, nhánh `feat/cham-diem-duyet-nhanh-p1`, ngày 2026-10-21) · **Baseline của rev 3:** `main` = `4cb6bca` (332 commit trước đó)
+**Cập nhật:** 2026-12-08 (rev 5 — thay rev 4 ngày 2026-10-22; thêm §2.3 đường điều tra rubric theo câu hỏi và một dòng cờ ở §7) · **Trạng thái code:** `main` = `a643cae` như rev 4; rev 5 đo trên nhánh `feat/qs-investigation` (HEAD trước task 14: `c26f51e3`, chưa merge) · **Baseline của rev 4:** `main` = `a643cae` (merge PR #92, nhánh `feat/cham-diem-duyet-nhanh-p1`, ngày 2026-10-21)
 
 Tài liệu này dành cho người **sẽ sửa code này sau tôi**. Nó mô tả hệ thống **như đang có** trên `main`, không phải thiết kế mong muốn. Chỗ nào chưa làm, nó nói thẳng là chưa làm. Chỗ nào chưa kiểm lại trong lượt này, nó ghi *(chưa xác minh)*.
 
@@ -216,6 +216,69 @@ Ba điều dễ sai:
 
 `tier3_rule` và `case_dropped` có trong enum nhưng không code nào ghi *(đã grep)*.
 
+### 2.3 Rubric theo câu hỏi — đường điều tra QS (spec B, rev 5)
+
+Rubric có `kind = 'qs'` chấm bài code C++/Python bằng đường điều tra. Rubric QS **không có bảng lỗi**: điểm lấy từ các bước của MỘT cách giải do agent chọn, không trừ lỗi. Đường này **chỉ chạy khi cờ `QS_INVESTIGATION_ENABLED` bật** (§7, mặc định tắt). Khi tắt, mọi lối vào bị chặn (mục "Bật và tắt" dưới đây).
+
+**Bản đồ hàm** — đường đi của một lượt, từ `InvestigatorRunService.run` (`pipeline/investigator-run.service.ts`):
+
+1. **Nhận diện rubric QS** — `rubricKindOfResult` (`scoring/rubric-kind.ts`) đọc `rubric.kind` của `grading_result.rubric_id_version`. Đây là nơi duy nhất quyết; không dùng `pipeline`. `loadQsApproaches` nạp các cách giải và bước theo `sort_order`.
+2. **Ngữ cảnh** — `InvestigationContextService.build` (`pipeline/investigation-context.service.ts`) đọc rubric QS đã **ghim** cho câu của kết quả thành `ctx.qs`. `ctx.rules` và `ruleTable` luôn rỗng, kể cả khi giảng viên có lỗi gán vào đúng tên rubric.
+3. **Khoá phía worker** — ngay sau `build`, `run()` kiểm cờ: cờ tắt mà có `ctx.qs` thì `finishUngradable` lớp `system`, không gọi model và không gọi sandbox.
+4. **Điều tra** — `investigateQs` (`investigator/qs/investigate-qs.ts`) chạy cùng vòng lặp, công cụ và ngân sách với đường bảng lỗi; giao thức ở `investigator/qs/protocol.ts`. Sàn bằng chứng theo bước, `floorQsVerdict` (`investigator/qs/evidence-floor.ts`): bước `executed` cần lời gọi `run`/`run_tests` ok; bước `static` cần `read_file`/`list_files` ok. Bằng chứng hỏng thì bước thành `not_met` và nằm trong danh sách bị từ chối.
+5. **Phản biện** — `runQsChallengePhase` (`investigator/qs/challenge-phase.ts`): Tính đúng xét từng bước đã khẳng định; Bỏ sót và Gian lận xét cả bài. Bước không xét kịp thành `unverified`, không bao giờ `refuted` vì lăng kính hỏng.
+6. **Chấm** — `ScoreService.finishAttempt` → `compute` → `computeQsScore` (`scoring/score-qs-core.ts`) → `decideQs` (`decision/decide-qs.ts`) → `scoreQsInvestigation` (`qs/score-qs-investigation.ts`) → `scoreQs` (`qs/score-qs.ts`). Mọi con số điểm do code tính; số của model không vào điểm.
+7. **Ghi** — `writeInitial` ghi `ai_total_score` và `selected_approach_key` trong MỘT UPDATE. Hai cột này đều nằm dưới guard bất biến (`database/migrations/support/ai-immutable-guard.ts`), nên phải ghi cùng lúc. `score_computation.breakdown.qs` giữ hồ sơ điểm; `grading_result.criterion_results` giữ `[]`.
+8. **Hồ sơ cho giảng viên** — `GET /grading-results/:id/investigation` (`grading.controller.ts`) → `loadResultDetail` (`scoring/result-detail.ts`) → khối `qs`: cách giải, bước, bằng chứng từng bước, bước bị từ chối, phản biện theo bước.
+
+**Chọn cách giải và tính điểm** (`qs/score-qs-investigation.ts`, `qs/score-qs.ts`):
+
+- Tối đa **hai** cách giải ứng viên (D6). Cách thứ ba trở đi bị từ chối (`extra_approach`).
+- Bước thành `not_met` nếu bị từ chối ở sàn bằng chứng, hoặc bị phản biện `refuted`. Điểm bước: `met` = đủ điểm bước; `partially_met` = `Math.round(max / 2)` hundredths (D7).
+- Cách được chọn là cách có điểm đạt cao nhất trong các cách đã xác minh; hoà thì theo thứ tự rubric.
+- **M** = tổng điểm lớn nhất trong MỌI cách giải của rubric, kể cả cách không được xác minh. Điểm bài = điểm đạt của cách được chọn, quy trên M. Phiên QS không truyền điểm câu (K1), nên điểm câu bằng M.
+
+**Thứ tự kiểm của `decideQs`** (`decision/decide-qs.ts`, đọc từ mã). Sàn đứng trước điểm:
+
+1. Cuộc điều tra `ungradable`: giữ lớp và lý do.
+2. Gói test rỗng → `system`.
+3. Còn ca chưa có kết quả (`uncoveredCases`) → `system`, nêu số ca và nhóm.
+4. Thiếu hồ sơ từng bước (`qs` null hoặc vắng) → `system`.
+5. Cạn ngân sách (`BUDGET_STOPS`) mà không bước nào đạt điểm → `system`. Không phải bài 0 điểm (T-FLOOR-1).
+6. Không có cách giải hợp lệ (`scoreQsInvestigation` trả `null`) → `system`.
+7. Có điểm: gắn cờ rồi trả `flagged`. Không bao giờ `auto` (D5).
+
+**Bảng cờ của đường QS** (`CaseFlagCode`, `decision/types.ts`):
+
+| Mã | Ý nghĩa | Gắn khi |
+|---|---|---|
+| `approach_ambiguous` | Hai cách đứng đầu sát điểm | Chênh không quá `round(M × 0,1)` (`QS_AMBIGUITY_RATIO`); không tính khi cả hai bằng 0 |
+| `approach_unverified` | Cách tốt nhất đạt dưới 50% max của chính nó, và còn cách chưa xác minh | `QS_APPROACH_UNVERIFIED_RATIO` = 0,5 |
+| `qs_auto_disabled` | Cờ chính sách D5 | Luôn có ở kết quả có điểm |
+
+Cờ dùng chung với đường bảng lỗi cũng xuất hiện ở đây: `investigation_flag` (kể cả `evidence_rejected`), `challenge_suspected`, `challenge_incomplete` (bước `unverified` hoặc lăng kính cấp bài chưa xét xong), `ruler_unverified`. Ngưỡng 10% và 50% là giá trị khởi đầu, **chưa đo** (Task 15).
+
+**Vì sao không tự chốt (D5)**: bản đầu của đường QS không bao giờ tự chốt. Kết quả có điểm luôn `flagged_for_review`; kết quả dưới sàn luôn `ungradable`. `qs_auto_disabled` gắn để giảng viên thấy đúng lý do. Plan chốt điều này cho bản đầu; chưa có số đo thật nào để xét nới (Task 15 chưa chạy).
+
+**Bật và tắt**:
+
+- Biến `QS_INVESTIGATION_ENABLED` (`qs-investigator-guard.ts`) chỉ nhận đúng `true` hoặc `false` sau khi bỏ khoảng trắng. Không đặt, hoặc `false`, là tắt. Giá trị khác (`TRUE`, `1`, rỗng) cũng là tắt, và lúc khởi động có cảnh báo (`pipeline/investigator-deps.ts`).
+- Đặt ở **dịch vụ API** (nơi có hàng đợi chấm và cổng bắt đầu chấm). Không cần đặt ở máy sandbox.
+- Cờ được đọc lại ở mỗi lần kiểm, không đệm. Có ba nơi chặn khi tắt:
+  1. `startGrading` (`grading-run.service.ts`): từ chối cả lượt, thông báo `QS_ON_INVESTIGATOR_MESSAGE` (bắt đầu bằng "Rubric theo câu hỏi chưa chấm được bằng đường điều tra bài code").
+  2. Chấm lại: `RegradeService` (`regrade.service.ts`, bốn chỗ gọi `isQsOnInvestigator`) và `regradeStuck` (`grading-run.service.ts`).
+  3. Worker: `InvestigatorRunService.run`, cho job đã xếp sẵn trước khi cờ tắt. Job kết thúc `ungradable` lớp `system`, lý do nhắc cờ.
+- Web đọc cùng cờ qua `qsInvestigationEnabled` trong tổng quan bài nộp (`submission-overview.service.ts`), đọc lại ở mỗi request.
+
+**Chưa làm** (có chủ đích):
+
+- **Java** (spec C): `QS_JAVA_UNSUPPORTED_REASON` (`investigator/qs/investigate-qs.ts`) đóng bài Java về giảng viên, không gọi model. Bộ chạy Java cho QS là spec C riêng.
+- **Nhóm duyệt nhanh cho bài QS**: chưa có. Bài QS chỉ xác nhận từng bài bằng khoá `qs:<resultId>` (`review-group/review-group-confirm.service.ts`).
+- **Điểm câu của phiên QS (K1)**: điểm câu bằng M, không đọc `exam_problem.points_hundredths`. Nhãn "/ M điểm câu" trên giao diện và mẫu số `pointsHundredths` của tổng điểm sinh viên cho phiên QS **chưa sửa**. Mục này lấy từ plan K1 và chưa đối chiếu lại trong lượt này.
+- **Diễn tập thật (Task 15)**: chưa chạy. Chưa có số đo chi phí, thời gian, tỉ lệ khớp cách giải hay tỉ lệ bằng chứng bị từ chối. Ngân sách agent QS (25 lời gọi, 12 vòng, 300 giây, 150 000 token) giữ nguyên, chưa có số đo để nới.
+
+**Kiểm chứng gần nhất**: `test/qs-investigation-end-to-end.e2e-spec.ts` (bảy ca: bật đầu đến cuối, bài hoàn hảo vẫn về giảng viên, thiếu gói test, cờ tắt với job đã xếp sẵn, phiên hai câu) và `pipeline/investigator-run.service.spec.ts` (khoá phía worker).
+
 ---
 
 ## 3. Tự chốt, kiểm mẫu, cầu dao, gom nhóm
@@ -423,6 +486,7 @@ Tất cả biến đọc từ `process.env` trong code chạy thật (không tí
 | `GRADING_AUDIT_SAMPLE_PERCENT` | `20` (sàn `5`) | Tỉ lệ rút mẫu kiểm. Dưới `NODE_ENV=test` tắt, trừ khi đặt tường minh |
 | `AUDIT_MIN_PER_SESSION` | `2` | Số sinh viên tối thiểu trong mẫu mỗi phiên. **Chờ chủ đồ án xác nhận** |
 | `GRADING_ANCHORS_ENABLED` | `false` | Anchor (one_shot). `=== 'true'` |
+| `QS_INVESTIGATION_ENABLED` | `false` (không đặt) | Bật đường điều tra cho rubric theo câu hỏi (D8). Chỉ `true`/`false` sau khi bỏ khoảng trắng; đặt ở dịch vụ API, không cần ở sandbox. Xem §2.3 |
 
 **Cuộc điều tra** (`investigator/budget.ts`)
 
