@@ -26,7 +26,7 @@ export const SOURCE_LABEL: Record<
   llm_with_tools: {
     label: 'Đọc code + chạy thử',
     variant: 'info',
-    certaintyPercent: 85,
+    certaintyPercent: 80,
     explain: 'Hệ thống đọc code và nhận định dựa trên kết quả chạy thử. Đủ để tự chốt khi mức chắc chắn đạt ngưỡng.',
   },
   llm_only: {

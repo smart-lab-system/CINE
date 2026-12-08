@@ -189,7 +189,7 @@ Không lỗi nào có giá → `1` nếu độ phủ đầy đủ, `0` nếu kh�
 
 > **Hệ quả của trung bình có trọng số:** một lỗi chắc chắn có thể che một lỗi do model. Ví dụ có thật trong diễn tập: sai ca biên (deterministic) + thiếu chú thích (`llm_only`) cho ra độ tin cậy 0,875 ≥ 0,85, nên bài được tự chốt. Đây là điểm để cân nhắc khi đổi chính sách (§12), không phải lỗi cài đặt.
 
-> **Trần `llm_with_tools` (0,8) thấp hơn θ mặc định (0,85) — cố ý** (`cf59dad1`, 2026-10-23). Một bài chỉ có lỗi do model được chống lưng bằng lời gọi công cụ, không kèm lỗi máy kiểm, luôn có độ tin cậy 0,8 và bị gắn `low_confidence`. Muốn tự chốt, bài cần đủ lỗi `deterministic`: với lỗi `deterministic` mức trừ a và lỗi `llm_with_tools` mức trừ b, trung bình `(a + 0,8·b) / (a + b)` đạt 0,85 khi a ≥ b/3.
+> **Trần `llm_with_tools` (0,8) thấp hơn θ mặc định (0,85) — cố ý** (`cf59dad1`, 2026-10-23). Với θ mặc định, một bài chỉ có lỗi do model được chống lưng bằng lời gọi công cụ, không kèm lỗi máy kiểm, có độ tin cậy tối đa 0,8 (thấp hơn nữa nếu dính trần 0,5 của replay lệch, `nothing_passed` hay lăng kính chưa xác minh), nên không qua θ và bị gắn `low_confidence` (hoặc bị gắn cờ khác nếu đã có cờ khác). Với lỗi `deterministic` mức trừ a và lỗi `llm_with_tools` mức trừ b, trung bình `(a + 0,8·b) / (a + b)` đạt 0,85 khi a ≥ b/3; đó mới chỉ là điều kiện `confidence ≥ θ`, bài còn phải không có cờ nào. Đặt `GRADING_AUTO_THRESHOLD` ≤ 0,8 thì một lỗi `llm_with_tools` đứng một mình qua được θ.
 
 ### 2.2 Điểm là **hàm** của chẩn đoán, bảng giá và rubric
 

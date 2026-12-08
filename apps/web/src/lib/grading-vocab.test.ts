@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { caseFlagLabel, lensLabel, mergedVerdict, toolActionLabel, toolCallStatusLabel, SOURCE_LABEL, VERDICT_LABEL } from './grading-vocab';
 
 describe('SOURCE_LABEL (spec §5.8a)', () => {
-  it('dùng nhãn giảng viên và mức chắc chắn 100 / 85 / 50 %', () => {
+  it('dùng nhãn giảng viên và mức chắc chắn 100 / 80 / 50 %', () => {
     expect(SOURCE_LABEL.deterministic).toMatchObject({ label: 'Chạy bài kiểm tra', certaintyPercent: 100 });
-    expect(SOURCE_LABEL.llm_with_tools).toMatchObject({ label: 'Đọc code + chạy thử', certaintyPercent: 85 });
+    expect(SOURCE_LABEL.llm_with_tools).toMatchObject({ label: 'Đọc code + chạy thử', certaintyPercent: 80 });
     expect(SOURCE_LABEL.llm_only).toMatchObject({ label: 'Đọc code, nhận định', certaintyPercent: 50 });
   });
 
