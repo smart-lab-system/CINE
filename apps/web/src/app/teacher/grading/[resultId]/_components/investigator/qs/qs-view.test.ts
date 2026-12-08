@@ -96,7 +96,7 @@ describe('buildQsView - điểm từng bước', () => {
     expect(s.attention).toBe('kiểm tra lại chưa xác nhận');
   });
 
-  it('phản biện confirmed trên bước đạt đủ không bị gắn cờ', () => {
+  it('phản biện confirmed trên bước đạt một phần: giữ trạng thái xác nhận kèm lý do', () => {
     const view = buildQsView({ ...QS_D, rubric: RUBRIC });
     const s = step(view, 'sliding_window', 'sw_window');
     expect(s.challenge?.status).toBe('confirmed');

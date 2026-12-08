@@ -136,7 +136,7 @@ function QsCaseList({ cases, open, onToggle }: { cases: CaseRow[]; open: boolean
       <p className="text-caption text-muted-foreground">
         {failed.length === 0
           ? `${passed.length}/${cases.length} ca đạt`
-          : `${passed.length}/${cases.length} ca đạt, ${failed.length} ca chưa đạt`}
+          : `${passed.length}/${cases.length} ca đạt, ${failed.length} ca không đạt`}
       </p>
       {failed.length > 0 && (
         <ul className="flex flex-col gap-1">

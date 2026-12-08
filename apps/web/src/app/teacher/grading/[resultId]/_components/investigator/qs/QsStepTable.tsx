@@ -5,19 +5,30 @@ import { ChevronDown, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { StructuredRunTests, ToolCallView } from '@/lib/api/grading';
 import { CallEvidence } from '../ErrorEvidence';
-import { CHALLENGE_LABEL, CLAIMED_TEXT, EVIDENCE_LABEL, RESULT_LABEL, pointsText } from './qs-labels';
+import {
+  CHALLENGE_LABEL,
+  CLAIMED_TEXT,
+  EVIDENCE_LABEL,
+  REJECT_CAUSE,
+  RESULT_LABEL,
+  evidenceCaseOf,
+  pointsText,
+  type QsEvidenceCase,
+} from './qs-labels';
 import type { QsApproachView, QsStepView } from './qs-view';
 
-const EVIDENCE_HOW: Record<QsStepView['evidenceKind'], string> = {
+const EVIDENCE_HOW: Record<QsEvidenceCase, string> = {
   executed: 'Bạn kiểm: đối chiếu số ca đạt và đầu ra ở trên với bài nộp.',
   static:
     'Bạn kiểm: mở bài nộp, đọc đúng các dòng mà nhận định nêu. Đầu ra các lượt “Đọc file” ở trên là phần file hệ thống đã đọc; nếu có dòng “còn tiếp” hoặc “đã cắt” thì phần đó chưa được xem, và nếu bước chỉ dựa trên danh sách file thì cần mở bài nộp để đối chiếu.',
+  cited_unscored: 'Bạn kiểm: đối chiếu các lượt ở trên với bài nộp. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.',
   none: 'Chưa có bằng chứng hợp lệ. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.',
 };
 
-const EVIDENCE_NOTE: Record<QsStepView['evidenceKind'], string> = {
+const EVIDENCE_NOTE: Record<QsEvidenceCase, string> = {
   executed: 'Bước này dựa trên kết quả chạy.',
-  static: 'Bước này chỉ dựa trên đọc mã, chưa chạy thử. Nên đối chiếu với bài nộp.',
+  static: 'Bước này chỉ dựa trên đọc file (nội dung hoặc danh sách file), chưa chạy thử. Nên đối chiếu với bài nộp.',
+  cited_unscored: 'Các lượt bên dưới là lượt hệ thống dẫn. Bước này không có điểm nên chúng không được dùng để tính điểm.',
   none: 'Chưa có bằng chứng kèm theo; đây mới là nhận định của hệ thống.',
 };
 
@@ -97,7 +108,7 @@ export function QsStepTable({
           const isOpen = open.has(i);
           const bodyId = `${uid}-body-${i}`;
           const result = RESULT_LABEL[step.result];
-          const evidence = EVIDENCE_LABEL[step.evidenceKind];
+          const evidence = EVIDENCE_LABEL[evidenceCaseOf(step)];
           return (
             <li
               key={step.stepKey}
@@ -191,16 +202,18 @@ function StepBody({
   return (
     <>
       <div className="flex flex-col gap-1">
-        <h4 className="section-label">Hệ thống nhận định</h4>
+        <h3 className="section-label">Hệ thống nhận định</h3>
         {step.rejected !== null ? (
           <p>
             {step.claimedVerdict ? (
               <>
-                Hệ thống ghi: <b>{CLAIMED_TEXT[step.claimedVerdict]}</b>. Khi kiểm lại, không có lượt kiểm tra hợp lệ đi kèm nên bước
-                này <b>không được tính</b> (0 điểm).
+                Hệ thống ghi: <b>{CLAIMED_TEXT[step.claimedVerdict]}</b>, nhưng {REJECT_CAUSE[step.rejected]} nên bước này{' '}
+                <b>không được tính</b> (0 điểm).
               </>
             ) : (
-              <>Bước này không được tính (0 điểm).</>
+              <>
+                Bước này <b>không được tính</b> (0 điểm) vì {REJECT_CAUSE[step.rejected]}.
+              </>
             )}
             {step.note && <span className="mt-1 block text-muted-foreground">Lời hệ thống: “{step.note}”</span>}
           </p>
@@ -215,8 +228,8 @@ function StepBody({
 
       <div className="flex flex-col gap-2">
         <div className="flex flex-col gap-1">
-          <h4 className="section-label">Bằng chứng</h4>
-          <p className="text-caption text-muted-foreground">{EVIDENCE_NOTE[step.evidenceKind]}</p>
+          <h3 className="section-label">Bằng chứng</h3>
+          <p className="text-caption text-muted-foreground">{EVIDENCE_NOTE[evidenceCaseOf(step)]}</p>
         </div>
         {step.toolCallIds.map((id) => evidenceCard(id))}
       </div>
@@ -238,7 +251,7 @@ function StepBody({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-2 p-2.5">
-        <span className="min-w-0 flex-1 break-words text-caption">{EVIDENCE_HOW[step.evidenceKind]}</span>
+        <span className="min-w-0 flex-1 break-words text-caption">{EVIDENCE_HOW[evidenceCaseOf(step)]}</span>
         <Button type="button" variant="outline" size="sm" onClick={onOpenSubmission}>
           Mở bài nộp
         </Button>

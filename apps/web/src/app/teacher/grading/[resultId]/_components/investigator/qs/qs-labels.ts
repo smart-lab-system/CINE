@@ -1,5 +1,5 @@
 import { formatVnPoints } from '@/lib/format';
-import type { QsEvidenceKind, QsStepVerdict } from '@/lib/api/grading';
+import type { QsEvidenceKind, QsStepRejectReason, QsStepVerdict } from '@/lib/api/grading';
 import type { QsChallengeStatus, QsStepResult } from './qs-view';
 
 /** Nhãn kết quả một bước bằng CHỮ (không chỉ màu), kèm màu bằng token. */
@@ -11,11 +11,29 @@ export const RESULT_LABEL: Record<QsStepResult, { text: string; className: strin
   unmentioned: { text: 'Chưa được xét', className: 'bg-surface-2 text-muted-foreground' },
 };
 
-/** Chip loại bằng chứng: đã chạy, chỉ đọc mã, hoặc không có. */
-export const EVIDENCE_LABEL: Record<QsEvidenceKind, { text: string; className: string }> = {
+/**
+ * Loại bằng chứng của một bước để hiện. Máy chủ ghi `evidenceKind = 'none'` cho MỌI bước không có điểm (không đạt,
+ * bị loại), kể cả khi bước vẫn dẫn lượt kiểm tra hợp lệ (evidence-floor.ts), nên "không có bằng chứng" chỉ đúng khi
+ * bước không dẫn lượt nào. Bước không có điểm mà có lượt dẫn là `cited_unscored`.
+ */
+export type QsEvidenceCase = QsEvidenceKind | 'cited_unscored';
+
+export const evidenceCaseOf = (step: { evidenceKind: QsEvidenceKind; toolCallIds: readonly string[] }): QsEvidenceCase =>
+  step.evidenceKind === 'none' && step.toolCallIds.length > 0 ? 'cited_unscored' : step.evidenceKind;
+
+/** Chip loại bằng chứng: đã chạy, chỉ đọc mã, có lượt dẫn nhưng không tính điểm, hoặc không có. */
+export const EVIDENCE_LABEL: Record<QsEvidenceCase, { text: string; className: string }> = {
   executed: { text: 'Đã chạy', className: 'bg-success-subtle text-success-strong' },
   static: { text: 'Chỉ đọc mã', className: 'bg-info-subtle text-info-strong' },
+  cited_unscored: { text: 'Có lượt dẫn', className: 'bg-surface-2 text-muted-foreground' },
   none: { text: 'Không có bằng chứng', className: 'bg-surface-2 text-muted-foreground' },
+};
+
+/** Vì sao một bước bị loại (khớp `QsStepRejectReason` của máy chủ), nối sau "nhưng" trong câu. */
+export const REJECT_CAUSE: Record<QsStepRejectReason, string> = {
+  no_valid_tool_call: 'không dẫn lượt kiểm tra hợp lệ nào',
+  fabricated_tool_call: 'dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật',
+  unknown_step: 'khoá bước không có trong cách giải này',
 };
 
 /** Kết luận của khối "Hệ thống tự kiểm tra lại" của một bước. */

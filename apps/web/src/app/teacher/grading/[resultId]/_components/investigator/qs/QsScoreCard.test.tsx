@@ -36,7 +36,9 @@ describe('QsScoreCard', () => {
     render(
       <QsScoreCard currentScore={4} currentScoreSource="computation" view={viewOf(QS_D)} caseFlagCodes={[]} onShowEvidence={onShowEvidence} />,
     );
-    expect(card()).toHaveTextContent('Mất 1,0 điểm: hệ thống ghi Đạt nhưng không có lượt kiểm tra hợp lệ đi kèm');
+    expect(card()).toHaveTextContent(
+      'Mất 1,0 điểm: hệ thống ghi Đạt, nhưng dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật nên bước này không được tính.',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Xem bằng chứng bước 4' }));
     expect(onShowEvidence).toHaveBeenCalledWith(3);
     fireEvent.click(screen.getByRole('button', { name: 'Xem bằng chứng bước 3' }));
@@ -54,8 +56,21 @@ describe('QsScoreCard', () => {
     render(
       <QsScoreCard currentScore={4} currentScoreSource="computation" view={viewOf(partial)} caseFlagCodes={[]} onShowEvidence={vi.fn()} />,
     );
-    expect(card()).toHaveTextContent('hệ thống ghi Đạt một phần nhưng không có lượt kiểm tra hợp lệ đi kèm');
-    expect(card()).not.toHaveTextContent('hệ thống ghi Đạt nhưng');
+    expect(card()).toHaveTextContent('hệ thống ghi Đạt một phần, nhưng dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật');
+    expect(card()).not.toHaveTextContent('hệ thống ghi Đạt,');
+  });
+
+  it('lý do bị loại đi theo mã của máy chủ: "không dẫn lượt hợp lệ nào" khác "dẫn lượt không có thật", và không nói "khi kiểm lại"', () => {
+    const none = structuredClone(QS_D);
+    none.breakdown.perStep = none.breakdown.perStep.map((p) =>
+      p.stepKey === 'sw_best' ? { ...p, rejected: 'no_valid_tool_call' as const } : p,
+    );
+    render(
+      <QsScoreCard currentScore={4} currentScoreSource="computation" view={viewOf(none)} caseFlagCodes={[]} onShowEvidence={vi.fn()} />,
+    );
+    expect(card()).toHaveTextContent('hệ thống ghi Đạt, nhưng không dẫn lượt kiểm tra hợp lệ nào nên bước này không được tính.');
+    expect(card()).not.toHaveTextContent('không có trong hồ sơ chạy thật');
+    expect(card()).not.toHaveTextContent('Khi kiểm lại');
   });
 
   it('bước bị loại không có nhận định nào được ghi: nói bước không được tính, không bịa điều hệ thống ghi', () => {
@@ -66,15 +81,20 @@ describe('QsScoreCard', () => {
     render(
       <QsScoreCard currentScore={4} currentScoreSource="computation" view={viewOf(noClaim)} caseFlagCodes={[]} onShowEvidence={vi.fn()} />,
     );
-    expect(card()).toHaveTextContent('bước này không được tính vì không có lượt kiểm tra hợp lệ đi kèm.');
+    expect(card()).toHaveTextContent('bước này không được tính vì dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật.');
+    expect(card()).not.toHaveTextContent('hệ thống ghi');
   });
 
-  it('phần "cách chọn" nói điểm do phép so điểm, lời AI về cách nào đúng không được dùng để chọn', () => {
+  it('phần "cách chọn" nói thật: điểm tính từ nhận định của AI ở từng bước; chỉ lời giải thích chọn cách không được dùng', () => {
     render(
       <QsScoreCard currentScore={7} currentScoreSource="computation" view={viewOf(QS_A)} caseFlagCodes={[]} onShowEvidence={vi.fn()} />,
     );
-    expect(card()).toHaveTextContent('lời AI nêu về cách nào đúng không được dùng để chọn');
+    expect(card()).toHaveTextContent('chọn cách có điểm đạt cao nhất');
+    expect(card()).toHaveTextContent('Điểm đó được tính từ nhận định của AI ở từng bước, sau khi bỏ bước không có bằng chứng hợp lệ và bước bị bác bỏ.');
+    expect(card()).toHaveTextContent('Lời giải thích của AI về việc chọn cách không được dùng để chọn.');
+    // Câu cũ ngụ ý AI không ảnh hưởng gì đến việc chọn: sai, vì điểm từng cách đến từ nhận định từng bước của AI.
     expect(card()).not.toHaveTextContent('không dựa vào nhận xét của AI');
+    expect(card()).not.toHaveTextContent('lời AI nêu về cách nào đúng không được dùng');
   });
 
   it('bước chưa được xét và không có lượt nào thì KHÔNG có nút xem bằng chứng', () => {

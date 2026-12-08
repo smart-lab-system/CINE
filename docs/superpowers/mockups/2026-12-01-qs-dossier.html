@@ -354,7 +354,7 @@ const S = [
   chal:['Không có đoạn nào giống lời dặn gửi cho hệ thống chấm.']},
 
  {id:'D', tab:'D · Bước không được tính', pill:['Cần bạn xem','warn'], mc:72, decision:'confirm',
-  lead:'Ở bước 4, hệ thống ghi Đạt nhưng không có lượt kiểm tra hợp lệ nên không tính. Mở bước 4: hệ thống trích một lượt không có thật. Đối chiếu với đầu ra "Đọc file" ở bước 1: dòng 14 đúng là chỉ cập nhật best khi cửa sổ đủ k, nên bước này có thể đáng được 1 điểm.',
+  lead:'Ở bước 4, hệ thống ghi Đạt nhưng dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật nên bước không được tính. Mở bước 4 để xem. Đối chiếu với đầu ra "Đọc file" ở bước 1: dòng 14 đúng là chỉ cập nhật best khi cửa sổ đủ k, nên bước này có thể đáng được 1 điểm.',
   sel:'sw', ap:{
    sw:[
     st('met','static',['tc-1'],'Dòng 10 khai báo i = 0 và dòng 11 duyệt j từ 0 đến n − 1.'),
@@ -437,7 +437,7 @@ function callCard(c){
     const sorted = [...c.cases].sort((a,b)=>Number(b.status!=='pass')-Number(a.status!=='pass'));
     const li = x => `<li class="${x.status!=='pass'?'f':''}">${esc(x.name)} · nhóm ${esc(x.group)} · ${x.status==='pass'?'Đạt':'Không đạt'} · ${x.ms} ms</li>`;
     const fails = sorted.filter(x=>x.status!=='pass'), passes = sorted.filter(x=>x.status==='pass');
-    body = `<p class="small" style="margin:0">${bad===0 ? `${total}/${total} ca đạt` : `${total-bad}/${total} ca đạt, ${bad} ca chưa đạt`}</p>
+    body = `<p class="small" style="margin:0">${bad===0 ? `${total}/${total} ca đạt` : `${total-bad}/${total} ca đạt, ${bad} ca không đạt`}</p>
       ${fails.length ? `<ul class="cases">${fails.map(li).join('')}</ul>` : ''}
       ${passes.length ? `<details class="cs"><summary>${fails.length ? `Xem ${passes.length} ca đạt` : `Xem cả ${passes.length} ca`}</summary><ul class="cases">${passes.map(li).join('')}</ul></details>` : ''}`;
   } else if (c.out) {
@@ -454,7 +454,7 @@ const LENS = {confirmed:['Giữ nguyên','Bước này có đạt thật không?
 
 function stepBody(st_, r, cmap){
   let hd;
-  if (r.rej) hd = `<p style="margin:0">Hệ thống ghi: <b>Đạt</b>. Khi kiểm lại, không có lượt kiểm tra hợp lệ đi kèm nên bước này <b>không được tính</b> (0 điểm).</p>${r.note?`<p class="small" style="margin:4px 0 0">Lời hệ thống: “${esc(r.note)}”</p>`:''}`;
+  if (r.rej) hd = `<p style="margin:0">Hệ thống ghi: <b>Đạt</b>, nhưng dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật nên bước này <b>không được tính</b> (0 điểm).</p>${r.note?`<p class="small" style="margin:4px 0 0">Lời hệ thống: “${esc(r.note)}”</p>`:''}`;
   else if (r.note) hd = `<p style="margin:0">${esc(r.note)}</p>`;
   else if (r.v==='none') hd = '<p style="margin:0">Hệ thống không nhận định bước này nên không có điểm. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.</p>';
   else hd = '<p style="margin:0">Hệ thống không ghi lý do bằng lời cho bước này. Xem bằng chứng bên dưới để tự đối chiếu.</p>';
@@ -498,7 +498,7 @@ function receipt(st_){
     const [desc,max] = AP[k].steps[i], got = earnedOne(max, r), lost = max - got;
     let why = '';
     if (lost > 0) {
-      const reason = r.rej ? 'hệ thống ghi Đạt nhưng không có lượt kiểm tra hợp lệ đi kèm, nên bước này không được tính.'
+      const reason = r.rej ? 'hệ thống ghi Đạt, nhưng dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật nên bước này không được tính.'
         : r.v==='none' ? 'hệ thống chưa xét bước này.' : (r.note || '');
       const hasEv = r.calls.length > 0 || r.rej;
       why = `<div class="lostwhy">Mất <b>${fmt(lost)}</b> điểm: ${esc(reason)}${hasEv ? ` <button type="button" class="link-btn goto" data-i="${i}">Xem bằng chứng bước ${i+1}</button>` : ''}</div>`;
@@ -535,7 +535,7 @@ function scoreCard(st_){
   const unv = st_.flags.some(f=>f.k==='approach_unverified')
     ? `<p class="warnp" style="margin-top:8px">Còn ${unchecked.length} cách chưa được kiểm tra (${unchecked.map(x=>AP[x].name).join(', ')}). Điểm này có thể thấp hơn thực tế.</p>` : '';
   const why = checked.length > 1
-    ? `Hệ thống đã kiểm tra <b>${checked.length}</b> cách giải và chọn cách cho điểm cao nhất. Việc chọn là phép so điểm của hệ thống; lời AI nêu về cách nào đúng không được dùng để chọn.`
+    ? `Hệ thống đã kiểm tra <b>${checked.length}</b> cách giải và chọn cách có điểm đạt cao nhất. Điểm đó được tính từ nhận định của AI ở từng bước, sau khi bỏ bước không có bằng chứng hợp lệ và bước bị bác bỏ. Lời giải thích của AI về việc chọn cách không được dùng để chọn.`
     : 'Hệ thống chỉ kiểm tra một cách giải.';
   const scale = mx !== M
     ? `Cách này tối đa ${mx} điểm, nhưng thang chung lấy theo cách có tổng điểm cao nhất trong rubric (${M}) để mọi cách giải được chấm trên cùng một thang.`

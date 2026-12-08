@@ -87,7 +87,8 @@ export function QsDossier({
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_404px]">
+    // `grid-cols-1` (= minmax(0,1fr)) cả ở màn hẹp: cột mặc định là `auto` nên một dòng diff dài làm cả trang tràn ngang.
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_404px]">
       <div className="order-1 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-1">
         <QsScoreCard
           currentScore={detail.currentScore}

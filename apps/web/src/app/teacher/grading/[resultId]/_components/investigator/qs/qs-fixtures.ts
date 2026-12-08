@@ -119,7 +119,7 @@ export const QS_A: { qs: ResultDetailQs; breakdown: QsBreakdown } = {
 };
 
 /**
- * Kịch bản D: Sliding Window bị loại một bước (ghi Đạt, không có lượt hợp lệ), một bước đạt một phần có phản
+ * Kịch bản D: Sliding Window bị loại một bước (ghi Đạt, dẫn một lượt không có thật), một bước đạt một phần có phản
  * biện xác nhận, một bước không được xét. Chỉ có một cách được kiểm tra; Brute Force là cách chưa kiểm tra.
  * Điểm đạt 4/7.
  */
@@ -135,9 +135,10 @@ export const QS_D: { qs: ResultDetailQs; breakdown: QsBreakdown } = {
           rec('sw_window', 'partially_met', 'executed', ['tc-1', 'tc-2'], {
             note: 'Dòng 14 nhân lại cả cửa sổ ở mỗi lần trượt.',
           }),
-          rec('sw_best', 'not_met', 'none', ['tc-9'], {
+          // Máy chủ chỉ giữ lượt `ok` trong `toolCallIds`: lượt tc-9 không có thật nên bước bị loại không còn lượt nào.
+          rec('sw_best', 'not_met', 'none', [], {
             claimedVerdict: 'met',
-            rejected: 'no_valid_tool_call',
+            rejected: 'fabricated_tool_call',
             note: 'Đạt: dòng 14 chỉ cập nhật best khi cửa sổ đủ k.',
           }),
           rec('sw_return', 'met', 'static', ['tc-1']),
@@ -145,7 +146,7 @@ export const QS_D: { qs: ResultDetailQs; breakdown: QsBreakdown } = {
       },
     ],
     rejectedApproaches: [],
-    rejectedSteps: [{ approachKey: 'sliding_window', stepKey: 'sw_best', reason: 'no_valid_tool_call' }],
+    rejectedSteps: [{ approachKey: 'sliding_window', stepKey: 'sw_best', reason: 'fabricated_tool_call' }],
     challenge: {
       perStep: [
         {
@@ -171,7 +172,7 @@ export const QS_D: { qs: ResultDetailQs; breakdown: QsBreakdown } = {
       ps('sw_init', 100, 100, 'met', 'static', ['tc-1']),
       ps('sw_prod', 100, 100, 'met', 'static', ['tc-1']),
       ps('sw_window', 200, 100, 'partially_met', 'executed', ['tc-1', 'tc-2'], { challenge: 'confirmed' }),
-      ps('sw_best', 100, 0, 'not_met', 'none', ['tc-9'], { claimedVerdict: 'met', rejected: 'no_valid_tool_call' }),
+      ps('sw_best', 100, 0, 'not_met', 'none', [], { claimedVerdict: 'met', rejected: 'fabricated_tool_call' }),
       ps('sw_slide', 100, 0, 'not_met', 'none', [], { mentioned: false }),
       ps('sw_return', 100, 100, 'met', 'static', ['tc-1']),
     ],
