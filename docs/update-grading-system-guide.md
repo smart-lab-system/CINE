@@ -189,6 +189,8 @@ Không lỗi nào có giá → `1` nếu độ phủ đầy đủ, `0` nếu kh�
 
 > **Hệ quả của trung bình có trọng số:** một lỗi chắc chắn có thể che một lỗi do model. Ví dụ có thật trong diễn tập: sai ca biên (deterministic) + thiếu chú thích (`llm_only`) cho ra độ tin cậy 0,875 ≥ 0,85, nên bài được tự chốt. Đây là điểm để cân nhắc khi đổi chính sách (§12), không phải lỗi cài đặt.
 
+> **Trần `llm_with_tools` (0,8) thấp hơn θ mặc định (0,85) — cố ý** (`cf59dad1`, 2026-10-23). Một bài chỉ có lỗi do model được chống lưng bằng lời gọi công cụ, không kèm lỗi máy kiểm, luôn có độ tin cậy 0,8 và bị gắn `low_confidence`. Muốn tự chốt, bài cần đủ lỗi `deterministic`: với lỗi `deterministic` mức trừ a và lỗi `llm_with_tools` mức trừ b, trung bình `(a + 0,8·b) / (a + b)` đạt 0,85 khi a ≥ b/3.
+
 ### 2.2 Điểm là **hàm** của chẩn đoán, bảng giá và rubric
 
 `scoring/score-core.ts::computeScore()` thuần. `scoring/score.service.ts::ScoreService` là **chỗ duy nhất ghi `score_computation`**. Mọi thao tác của giảng viên gọi vào đây, trong transaction của chính nó.
@@ -458,7 +460,7 @@ Việc model nào chấm được quyết ở **hai** chỗ:
 
 Hệ quả đáng biết:
 
-- **Không có Claude vẫn có tự chốt** — nếu có luật máy kiểm (`deterministic`, trần 1,0) hoặc lỗi có lời gọi công cụ chống lưng (`llm_with_tools`, 0,85).
+- **Không có Claude vẫn có tự chốt** — nhờ luật máy kiểm (`deterministic`, trần 1,0). Lỗi chỉ có lời gọi công cụ chống lưng (`llm_with_tools`, trần 0,8) đứng một mình luôn dưới θ 0,85 nên bị gắn `low_confidence`; nó chỉ tự chốt khi đi cùng đủ lỗi `deterministic` (§2.1).
 - **Bốn lăng kính dùng lại các bậc của đường chấm,** nghĩa là cùng họ model chấm và phản biện. `model-family.ts::warnIfSameFamily` cảnh báo lúc khởi động. Đây là đánh đổi có ý thức cho một demo, không phải sự cố.
 - **Cảnh báo "không có bài nào được tự duyệt" lúc khởi động** (`select-grading-provider.ts`, khi trần cao nhất của các bậc < 0,85) nằm trong logic của đường một-phát. Trong diễn tập 22/10 cảnh báo này xuất hiện nhưng đường điều tra vẫn tự chốt 7–8 bài mỗi lượt. Đọc từ code: đường điều tra không dùng trần đó. *(chưa xác minh đầy đủ)*
 - `GRADING_TIERn_*` khai thiếu một trong ba biến → bậc đó bị bỏ qua và ghi log.
@@ -706,7 +708,7 @@ Mỗi dòng đã tốn ít nhất một buổi.
 11. **Đề bài PDF làm cả phiên code ra `ungradable(system)`.** Đường một-phát gửi PDF nguyên bản cho Claude; đường điều tra cần chữ (`extractText`), mà PDF/DOC/ảnh cho chuỗi rỗng có chủ đích. Kết quả: "đề bài chưa đọc được thành chữ" cho mọi bài của phiên. `grading-readiness` báo theo cấu hình, không đọc file.
 12. **Tên file có dấu → `ungradable(system)`, dù lỗi là của sinh viên.** Sandbox chỉ nhận tên Latin không dấu, số, `_ . -` và `/` (`safePath` trong `sandbox/contract.ts`). File đơn không nén được đặt tên `main.cpp`/`main.py`. Trần giải nén: 500 file · 8 MiB tổng · 1 MiB mỗi file. Cùng nhóm: RAR không đọc được; Python nhiều file bắt buộc có `main.py`; mọi ca chạy qua stdin/stdout — `ctx.driver` luôn `null`, nên bài dạng "hàm + driver của đề" chưa nối.
 13. **Luật với mẫu chưa đo được làm mọi bài dính tiêu chí đó bị gắn cờ.** `complexity_exceeds_required`, `calls_function`, `no_recursion` luôn ra `unmeasured` → `criterion_untouched` cho mọi bài → không bài nào tự chốt. Trang Bảng lỗi phân biệt ba loại (`matchKindOf`) nhưng không cảnh báo hậu quả này. Muốn tự chốt thì luật phải là `test_group_failed` hoặc luật lời (không predicate).
-14. **θ và phép so số thực — ĐÃ SỬA** (`e5d22ca`, 2026-10-21): `AUTO_THETA_EPSILON = 1e-9` trong `decision/threshold.ts`. Trước đó, một lỗi `llm_with_tools` mức trừ 13 cho 0,8499999999999999 < 0,85 và bị gắn `low_confidence` oan. Công thức `confidence` không đổi, chỉ phép so sánh.
+14. **θ và phép so số thực — ĐÃ SỬA** (`e5d22ca`, 2026-10-21): `AUTO_THETA_EPSILON = 1e-9` trong `decision/threshold.ts`. Trước đó, một lỗi `llm_with_tools` mức trừ 13 cho 0,8499999999999999 < 0,85 và bị gắn `low_confidence` oan. Công thức `confidence` không đổi, chỉ phép so sánh. Lúc đó trần `llm_with_tools` là 0,85; `cf59dad1` (2026-10-23) hạ xuống 0,8 có chủ ý, nên ví dụ hiện hành là mức trừ 43 với θ 0,8 (`decide.spec.ts`).
 15. **Sửa một giá / một luật là thao tác tác động rộng.** Nó tính lại mọi bài chưa chốt của giảng viên, trong một transaction giữ khoá giảng viên, và có thể thăng cả loạt `flagged_for_review → auto_approved`. Bài đó rồi chốt thẳng, không ai xem (nếu không rơi vào mẫu kiểm). Web có khối "Lưu thì áp vào đâu" (`POST rules/preview`, `…/price/preview`) — dùng nó, và đừng gọi `PriceService.setPrice` trong vòng lặp.
 16. **Thứ tự khoá.** `lockTeacherScoring` (advisory lock theo giảng viên) phải xin trước mọi `FOR UPDATE` một dòng `grading_result`. Ngược lại thì ôm chết. `finalizeGrades`, `markUngradable`, `startAttempt`, cầu dao và xác nhận nhóm đều tuân thủ.
 17. **GitNexus: hai repo cùng tên `CINE`.** Luôn truyền đường dẫn tuyệt đối. `gitnexus clean --force` xoá cả `.gitnexus/`. Lỗi `file_fts inconsistent` tái diễn sau `analyze` tăng dần — `clean --force` rồi analyze lại.

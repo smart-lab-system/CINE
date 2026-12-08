@@ -53,14 +53,29 @@ describe('decide() — MỘT công thức tự quyết (§4.2)', () => {
     expect(d.caseFlags.map((f) => f.code)).toEqual(['low_confidence']);
   });
 
-  it('một lỗi llm_with_tools mức trừ 13 hundredths: confidence 0,85 không bị gắn low_confidence (dung sai θ, 0,85×13/13 = 0,8499999999999999)', () => {
-    // allPass là một run_tests thật (tc-1): lỗi của model dẫn nó làm bằng chứng → llm_with_tools (trần 0,85).
+  it('một lỗi llm_with_tools đứng một mình có confidence 0,8 (trần của nó) dưới θ mặc định 0,85 → gắn cờ low_confidence', () => {
+    // allPass là một run_tests thật (tc-1): lỗi của model dẫn nó làm bằng chứng → llm_with_tools (trần 0,8, hạ có chủ ý ở cf59dad1).
     const rules: ErrorRule[] = [...RULES.slice(0, 2), { ...RULES[2], deductionHundredths: 13 }];
     const r = resultWith({ calls: [allPass, read], errors: [{ ruleKey: 'chu_thich_sai', toolCallIds: ['tc-1'] }] });
     const d = decide(input({ rules, result: r, theta: 0.85 }));
     expect(d.errors.map((e) => [e.ruleKey, e.source, e.deductionHundredths])).toEqual([['chu_thich_sai', 'llm_with_tools', 13]]);
+    expect(d.confidence).toBeCloseTo(0.8);
+    expect(d.caseFlags.map((f) => f.code)).toEqual(['low_confidence']);
+    expect(d.outcome).toBe('flagged');
+  });
+
+  it('một lỗi llm_with_tools mức trừ 43 hundredths: confidence bằng θ 0,8 về mặt toán nhưng thấp hơn một ULP, không bị gắn low_confidence (dung sai θ, 0,8×43/43 = 0,7999999999999999)', () => {
+    // θ = 0,8 (đặt bằng GRADING_AUTO_THRESHOLD): với trần llm_with_tools 0,8, đây là cách duy nhất một lỗi đứng một mình chạm θ.
+    const rules: ErrorRule[] = [...RULES.slice(0, 2), { ...RULES[2], deductionHundredths: 43 }];
+    const r = resultWith({ calls: [allPass, read], errors: [{ ruleKey: 'chu_thich_sai', toolCallIds: ['tc-1'] }] });
+    const d = decide(input({ rules, result: r, theta: 0.8 }));
+    expect(d.errors.map((e) => [e.ruleKey, e.source, e.deductionHundredths])).toEqual([['chu_thich_sai', 'llm_with_tools', 43]]);
+    expect(d.confidence).toBeLessThan(0.8); // thấp hơn đúng một ULP: không có dung sai thì bài bị gắn cờ oan
     expect(d.caseFlags.map((f) => f.code)).not.toContain('low_confidence');
     expect(d.outcome).toBe('auto');
+    // Dung sai chỉ nuốt sai số làm tròn: θ cao hơn một chút là gắn cờ thật.
+    const above = decide(input({ rules, result: r, theta: 0.8001 }));
+    expect(above.caseFlags.map((f) => f.code)).toEqual(['low_confidence']);
   });
 
   it('T-POL-2 — luật chưa có giá: bài dính nó KHÔNG tự quyết; cờ gắn ĐÚNG lỗi đó, không gắn cả bài', () => {
