@@ -205,8 +205,9 @@ function StepBody({
   // Lượt do CHÍNH lần kiểm tra lại chạy (mã có tiền tố) không nằm trong hồ sơ chạy của lần chấm chính, nên không tra được thẻ;
   // máy chủ chỉ giữ mã của chúng. Chỉ mã `tc-N` mới tra được và mới được coi là "thiếu" khi không thấy.
   const challengeIds = step.challenge?.toolCallIds ?? [];
-  const runIds = challengeIds.filter(isRunId);
-  const ownLensCalls = challengeIds.length - runIds.length;
+  const runIds = [...new Set(challengeIds.filter(isRunId))];
+  // Máy chủ không lưu SỐ lượt lăng kính đã chạy, chỉ các mã nó dẫn: không đếm, chỉ nói có hay không.
+  const hasOwnLensCalls = challengeIds.some((id) => !isRunId(id));
   const challengeOnly = runIds.filter((id) => !step.toolCallIds.includes(id));
 
   return (
@@ -258,9 +259,9 @@ function StepBody({
           {runIds.length > 0 && (
             <p className="text-caption">Căn cứ {runIds.map((id) => `#${callNumber(id)}`).join(', ')}</p>
           )}
-          {ownLensCalls > 0 && (
+          {hasOwnLensCalls && (
             <p className="text-caption text-muted-foreground">
-              Lần kiểm tra lại tự chạy {ownLensCalls} lượt riêng để đối chiếu. Hệ thống không lưu nội dung các lượt này nên không xem lại được ở đây.
+              Căn cứ riêng của lần kiểm tra lại là các lượt do chính nó chạy. Hệ thống không lưu nội dung các lượt này nên không xem lại được ở đây.
             </p>
           )}
           {challengeOnly.map((id) => evidenceCard(id))}

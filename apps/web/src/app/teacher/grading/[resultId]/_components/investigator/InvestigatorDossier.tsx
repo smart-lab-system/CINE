@@ -260,7 +260,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
               />
             )}
             {d.testBundle && <TestBundleMap bundle={d.testBundle} rulesHref={rulesHref(rubric?.name)} />}
-            <ChallengeNotes notes={d.challengeNotes} />
+            <ChallengeNotes notes={d.challengeNotes} qs={d.qs != null} />
             {d.investigation && <InvestigationTrail investigation={d.investigation} citedBy={citedByOf(errors)} />}
           </div>
         </div>

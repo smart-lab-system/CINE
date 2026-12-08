@@ -44,7 +44,7 @@ export function UngradableView({
         <div className="max-w-[680px] rounded-md bg-surface-2 p-3.5 text-small">
           <strong>Vì sao không cho điểm, thay vì cho một điểm tạm.</strong> Một cuộc điều tra không chạy được gì thì
           không có căn cứ để chấm. Chấm theo kiểu trừ lỗi, không tìm ra lỗi nào nên bài ra <strong>điểm tối đa</strong>;
-          chấm theo bước của cách giải, không xác minh được bước nào nên bài ra <strong>0 điểm</strong>. Cả hai đều là
+          chấm theo bước của cách giải, nếu cứ tính thì không xác minh được bước nào nên bài ra <strong>0 điểm</strong>. Cả hai đều là
           điểm không có căn cứ: "không tìm thấy lỗi" không có nghĩa là "không có lỗi", và "chưa xác minh được" không có
           nghĩa là "làm sai".
         </div>

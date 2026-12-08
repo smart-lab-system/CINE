@@ -411,7 +411,7 @@ interface QsDetailResponse {
   currentScore: number | null;
   breakdown: {
     caseFlags: { code: string; detail?: string }[];
-    qs?: { selectedApproachKey: string; perStep: { earnedHundredths: number; evidenceKind: string; mentioned: boolean; rejected?: string }[] };
+    qs?: { selectedApproachKey: string; perStep: { earnedHundredths: number; evidenceKind: string }[] };
   } | null;
   /** Hồ sơ từng bước của `ResultDetail.qs`: chỉ phần phép đếm bước bị từ chối cần. */
   qs: QsStatedSteps | null;

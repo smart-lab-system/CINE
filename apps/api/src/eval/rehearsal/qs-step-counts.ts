@@ -1,10 +1,13 @@
 /**
- * Đếm bước agent đã nêu và bước bị từ chối bằng chứng, trên MỌI cách giải agent nêu (không chỉ cách được chọn).
+ * Đếm bước agent đã nêu và bước bị từ chối bằng chứng, trên các cách giải ĐƯỢC GHI NHẬN (tối đa hai, không chỉ cách được chọn).
  *
- * Tiêu chí 9 của spec B hỏi "tỉ lệ bước bị từ chối trên số bước được nêu" để quyết định có bật cờ. Đếm chỉ trên cách
- * được chọn (`breakdown.qs.perStep`) bỏ sót bước bị từ chối ở cách giải thứ hai, và bản trùng hoặc khoá lạ chỉ nằm ở
- * `rejectedSteps`, nên con số trông tốt hơn thực tế. Cách giải bị từ chối nguyên khối (`rejectedApproaches`) không có
- * bước nào được ghi nên không tính ở đây.
+ * Tiêu chí 9 của spec B đo "tỉ lệ bằng chứng bị từ chối" để quyết định có bật cờ; plan (task 13) cụ thể hoá thành "tỉ lệ
+ * bước bị từ chối trên số bước được nêu". Đếm chỉ trên cách được chọn (`breakdown.qs.perStep`) bỏ sót bước bị từ chối ở
+ * cách giải thứ hai, và bản trùng hoặc khoá lạ chỉ nằm ở `rejectedSteps`, nên con số trông tốt hơn thực tế.
+ *
+ * GIỚI HẠN: kết quả là CẬN DƯỚI. Cách giải bị từ chối nguyên khối (`rejectedApproaches`: lạ, trùng, hay thứ ba trở đi)
+ * bị bỏ qua trước khi xét bước (`evidence-floor.ts`), nên bước của chúng không có bản ghi và không có mục `rejectedSteps`:
+ * không vào tử số, cũng không vào mẫu số.
  */
 
 /** Hình tối thiểu của khối `qs` trong `GET /grading-results/:id/investigation` mà phép đếm cần. */
