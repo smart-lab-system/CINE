@@ -34,7 +34,7 @@ export const REJECT_CAUSE: Record<QsStepRejectReason, string> = {
   // "Hợp lệ" = lượt có trạng thái "Xong" (status ok): lượt lỗi hay bị chặn không tính.
   no_valid_tool_call: 'không dẫn lượt kiểm tra nào ở trạng thái “Xong”',
   fabricated_tool_call: 'dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật',
-  // Không bao giờ tới giao diện từ một bản ghi bước (máy chủ chỉ ghi `unknown_step` ở `rejectedSteps`); giữ cho đủ kiểu.
+  // Không bao giờ nằm ở một bản ghi bước (máy chủ chỉ ghi `unknown_step` ở `rejectedSteps`); hiện ở danh sách "bỏ qua" (QsRejectedList).
   unknown_step: 'khoá bước không có trong cách giải này',
 };
 

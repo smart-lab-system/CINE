@@ -10,9 +10,11 @@ import type { RubricApproachLite } from './qs-view';
 
 /** Vì sao một cách giải bị từ chối nguyên khối (khớp `QsApproachRejectReason` của máy chủ). */
 export const APPROACH_REJECT_CAUSE: Record<QsApproachRejectReason, string> = {
-  unknown_approach: 'khoá cách giải không có trong rubric',
-  duplicate_approach: 'nêu lần thứ hai, chỉ lần nêu đầu được xét',
-  extra_approach: 'là cách thứ ba trở đi, hệ thống chỉ xét tối đa hai cách',
+  // Khoá lạ cũng chiếm một trong hai chỗ được xét (evidence-floor.ts): nó là một lựa chọn của agent, chỉ là lựa chọn hỏng.
+  unknown_approach: 'khoá cách giải không có trong rubric, và vẫn chiếm một trong hai chỗ hệ thống xét',
+  // Đúng cả khi lần nêu đầu cũng bị loại (vì thừa): lần nêu thêm không bao giờ được xét.
+  duplicate_approach: 'nêu lại, hệ thống không xét lần nêu thêm',
+  extra_approach: 'vượt quá hai cách hệ thống xét (khoá cách giải lạ cũng chiếm một chỗ)',
 };
 
 export interface RejectedApproachItem {
@@ -41,26 +43,31 @@ export interface QsRejectedItems {
 const EFFECT = {
   zero: 'Bước này không được tính, được 0 điểm.',
   kept: 'Lần nêu đầu vẫn được tính, lần nêu thêm bị bỏ.',
-  unknown: 'Không có điểm nào được tính cho khoá này.',
+  keptNotMet: 'Lần nêu đầu chưa đạt nên không có điểm, lần nêu thêm bị bỏ.',
+  unknown: 'Không có điểm nào được tính.',
 } as const;
 
 /**
  * Gộp hai danh sách báo cáo của máy chủ thành mục hiển thị. Mỗi cặp (cách giải, bước) chỉ hiện một lần: một bước có
  * thể vừa có bản ghi bị từ chối vừa có mục báo cáo. Ảnh hưởng đến điểm lấy từ BẢN GHI bước, không từ danh sách báo cáo:
  * bản ghi bị từ chối → 0 điểm; có bản ghi sạch (lần nêu đầu hợp lệ, lần nêu thêm dẫn mã hỏng) → vẫn tính; không có bản
- * ghi (khoá lạ) → không có điểm.
+ * ghi (khoá lạ) → không có điểm. Hai mục cùng cặp nhưng khác lý do chỉ hiện lý do của mục đầu (điểm không đổi).
  */
 export function rejectedItemsOf(qs: ResultDetailQs, rubric: RubricApproachLite[] | undefined): QsRejectedItems {
   const nameOf = (key: string): string => rubric?.find((a) => a.key === key)?.name ?? key;
-  const approaches = qs.rejectedApproaches.map((r) => ({
-    key: r.approachKey,
-    name: nameOf(r.approachKey),
-    cause: APPROACH_REJECT_CAUSE[r.reason],
-  }));
+  // Một khoá nêu nhiều lần sinh nhiều mục cùng khoá và cùng lý do: chỉ hiện một.
+  const approachSeen = new Set<string>();
+  const approaches: RejectedApproachItem[] = [];
+  for (const r of qs.rejectedApproaches ?? []) {
+    const id = `${r.approachKey}\u0000${r.reason}`;
+    if (approachSeen.has(id)) continue;
+    approachSeen.add(id);
+    approaches.push({ key: r.approachKey, name: nameOf(r.approachKey), cause: APPROACH_REJECT_CAUSE[r.reason] });
+  }
 
   const seen = new Set<string>();
   const steps: RejectedStepItem[] = [];
-  for (const r of qs.rejectedSteps) {
+  for (const r of qs.rejectedSteps ?? []) {
     const id = `${r.approachKey}\u0000${r.stepKey}`;
     if (seen.has(id)) continue;
     seen.add(id);
@@ -71,7 +78,13 @@ export function rejectedItemsOf(qs: ResultDetailQs, rubric: RubricApproachLite[]
       stepKey: r.stepKey,
       label: rubric?.find((a) => a.key === r.approachKey)?.steps.find((s) => s.key === r.stepKey)?.description ?? r.stepKey,
       cause: REJECT_CAUSE[r.reason],
-      effect: !record ? EFFECT.unknown : record.rejected !== undefined ? EFFECT.zero : EFFECT.kept,
+      effect: !record
+        ? EFFECT.unknown
+        : record.rejected !== undefined
+          ? EFFECT.zero
+          : record.verdict === 'not_met'
+            ? EFFECT.keptNotMet
+            : EFFECT.kept,
     });
   }
   return { approaches, steps };
