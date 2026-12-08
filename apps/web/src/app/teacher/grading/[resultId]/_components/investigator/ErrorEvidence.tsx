@@ -115,12 +115,14 @@ export function ErrorEvidence({
 }
 
 /** Một ca kiểm thử: ca không đạt in đậm đỏ; có diff thì hiện một đoạn ngắn. */
-function CaseLine({ c }: { c: CaseRow }) {
+function CaseLine({ c, scrollX = false }: { c: CaseRow; scrollX?: boolean }) {
+  // `scrollX` (hồ sơ QS): dòng diff dài cuộn ngang trong khung thay vì làm rộng cột; thẻ lỗi giữ nguyên hành vi cũ.
+  const diffOverflow = scrollX ? 'max-w-full overflow-x-auto overflow-y-hidden' : 'overflow-hidden';
   return (
     <li className={failing(c.status) ? 'font-medium text-danger-strong' : 'text-muted-foreground'}>
       {c.name}
       {c.group ? ` · nhóm ${c.group}` : ''} · {CASE_STATUS_TEXT[c.status] ?? c.status}
-      {c.diff && <pre className="mt-1 max-h-24 overflow-hidden rounded bg-muted p-1.5 font-mono text-caption">{c.diff.slice(0, 200)}</pre>}
+      {c.diff && <pre className={`mt-1 max-h-24 ${diffOverflow} rounded bg-muted p-1.5 font-mono text-caption`}>{c.diff.slice(0, 200)}</pre>}
     </li>
   );
 }
@@ -134,24 +136,24 @@ function QsCaseList({ cases, open, onToggle }: { cases: CaseRow[]; open: boolean
       <p className="text-caption text-muted-foreground">
         {failed.length === 0
           ? `${passed.length}/${cases.length} ca đạt`
-          : `${passed.length}/${cases.length} ca đạt, ${failed.length} ca không đạt`}
+          : `${passed.length}/${cases.length} ca đạt, ${failed.length} ca chưa đạt`}
       </p>
       {failed.length > 0 && (
         <ul className="flex flex-col gap-1">
           {failed.map((c) => (
-            <CaseLine key={c.name} c={c} />
+            <CaseLine key={c.name} c={c} scrollX />
           ))}
         </ul>
       )}
       {passed.length > 0 && (
         <>
-          <Button type="button" variant="link" aria-expanded={open} className="h-auto justify-start p-0" onClick={onToggle}>
+          <Button type="button" variant="link" aria-expanded={open} className="h-auto min-h-8 justify-start p-0" onClick={onToggle}>
             {open ? 'Thu gọn ca đạt' : failed.length > 0 ? `Xem ${passed.length} ca đạt` : `Xem cả ${passed.length} ca`}
           </Button>
           {open && (
             <ul className="flex flex-col gap-1">
               {passed.map((c) => (
-                <CaseLine key={c.name} c={c} />
+                <CaseLine key={c.name} c={c} scrollX />
               ))}
             </ul>
           )}

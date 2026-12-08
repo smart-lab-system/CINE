@@ -43,6 +43,40 @@ describe('QsScoreCard', () => {
     expect(onShowEvidence).toHaveBeenLastCalledWith(2);
   });
 
+  it('bước bị loại nêu đúng điều hệ thống đã ghi, kể cả "Đạt một phần" (không mặc định là "Đạt")', () => {
+    const partial = structuredClone(QS_D);
+    partial.breakdown.perStep = partial.breakdown.perStep.map((p) =>
+      p.stepKey === 'sw_best' ? { ...p, claimedVerdict: 'partially_met' as const } : p,
+    );
+    partial.qs.approaches[0].steps = partial.qs.approaches[0].steps.map((s) =>
+      s.stepKey === 'sw_best' ? { ...s, claimedVerdict: 'partially_met' as const } : s,
+    );
+    render(
+      <QsScoreCard currentScore={4} currentScoreSource="computation" view={viewOf(partial)} caseFlagCodes={[]} onShowEvidence={vi.fn()} />,
+    );
+    expect(card()).toHaveTextContent('hệ thống ghi Đạt một phần nhưng không có lượt kiểm tra hợp lệ đi kèm');
+    expect(card()).not.toHaveTextContent('hệ thống ghi Đạt nhưng');
+  });
+
+  it('bước bị loại không có nhận định nào được ghi: nói bước không được tính, không bịa điều hệ thống ghi', () => {
+    const noClaim = structuredClone(QS_D);
+    noClaim.breakdown.perStep = noClaim.breakdown.perStep.map((p) =>
+      p.stepKey === 'sw_best' ? { ...p, claimedVerdict: null } : p,
+    );
+    render(
+      <QsScoreCard currentScore={4} currentScoreSource="computation" view={viewOf(noClaim)} caseFlagCodes={[]} onShowEvidence={vi.fn()} />,
+    );
+    expect(card()).toHaveTextContent('bước này không được tính vì không có lượt kiểm tra hợp lệ đi kèm.');
+  });
+
+  it('phần "cách chọn" nói điểm do phép so điểm, lời AI về cách nào đúng không được dùng để chọn', () => {
+    render(
+      <QsScoreCard currentScore={7} currentScoreSource="computation" view={viewOf(QS_A)} caseFlagCodes={[]} onShowEvidence={vi.fn()} />,
+    );
+    expect(card()).toHaveTextContent('lời AI nêu về cách nào đúng không được dùng để chọn');
+    expect(card()).not.toHaveTextContent('không dựa vào nhận xét của AI');
+  });
+
   it('bước chưa được xét và không có lượt nào thì KHÔNG có nút xem bằng chứng', () => {
     render(
       <QsScoreCard currentScore={4} currentScoreSource="computation" view={viewOf(QS_D)} caseFlagCodes={[]} onShowEvidence={vi.fn()} />,

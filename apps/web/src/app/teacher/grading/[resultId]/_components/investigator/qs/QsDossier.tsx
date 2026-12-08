@@ -11,7 +11,7 @@ import { CallEvidence } from '../ErrorEvidence';
 import { ChallengeNotes } from '../ChallengeNotes';
 import { CoverageSection } from '../CoverageSection';
 import { DecisionBlock } from '../DecisionBlock';
-import { QsApproachPanel } from './QsApproachPanel';
+import { QsApproachPanel, qsPanelId, qsTabId } from './QsApproachPanel';
 import { QsScoreCard } from './QsScoreCard';
 import { QsStepTable } from './QsStepTable';
 import { buildQsView, type RubricApproachLite } from './qs-view';
@@ -87,7 +87,7 @@ export function QsDossier({
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_404px]">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_404px]">
       <div className="order-1 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-1">
         <QsScoreCard
           currentScore={detail.currentScore}
@@ -122,17 +122,19 @@ export function QsDossier({
             Cách giải và bằng chứng
           </h2>
           <p className="text-small text-muted-foreground">
-            Mở từng bước để xem hệ thống dựa vào đâu. Bước có nhãn “Nên xem kỹ” là chỗ hệ thống kém chắc chắn hơn.
+            Mở từng bước để xem hệ thống dựa vào đâu. Bước có nhãn “Nên xem kỹ” là chỗ nên đối chiếu với bài nộp trước.
           </p>
-          <QsApproachPanel view={view} activeKey={activeApproach.key} onSelect={selectApproach} />
-          <QsStepTable
-            key={activeApproach.key}
-            approach={activeApproach}
-            calls={calls}
-            structuredResults={structured}
-            focus={focus && focus.key === activeApproach.key ? focus : null}
-            onOpenSubmission={() => setPreviewOpen(true)}
-          />
+          <QsApproachPanel view={view} activeKey={activeApproach.key} onSelect={selectApproach} idPrefix={uid} />
+          <div role="tabpanel" id={qsPanelId(uid)} aria-labelledby={qsTabId(uid, activeApproach.key)}>
+            <QsStepTable
+              key={activeApproach.key}
+              approach={activeApproach}
+              calls={calls}
+              structuredResults={structured}
+              focus={focus && focus.key === activeApproach.key ? focus : null}
+              onOpenSubmission={() => setPreviewOpen(true)}
+            />
+          </div>
           {otherCalls.length > 0 && (
             <details className="border-t border-border pt-2">
               <summary className="min-h-[32px] cursor-pointer py-1.5 text-small font-semibold">

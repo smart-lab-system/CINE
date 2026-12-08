@@ -2,12 +2,16 @@
 
 import { Button } from '@/components/ui/button';
 import { formatVnPoints } from '@/lib/format';
-import { RESULT_LABEL, pointsText } from './qs-labels';
+import { CLAIMED_TEXT, RESULT_LABEL, pointsText } from './qs-labels';
 import type { QsApproachView, QsStepView, QsView } from './qs-view';
 
 /** Lý do một bước mất điểm, bằng lời. Bước bị loại và bước chưa xét có lời riêng. */
 function lossReason(step: QsStepView): string {
-  if (step.result === 'rejected') return 'hệ thống ghi Đạt nhưng không có lượt kiểm tra hợp lệ đi kèm, nên bước này không được tính.';
+  if (step.result === 'rejected') {
+    return step.claimedVerdict
+      ? `hệ thống ghi ${CLAIMED_TEXT[step.claimedVerdict]} nhưng không có lượt kiểm tra hợp lệ đi kèm, nên bước này không được tính.`
+      : 'bước này không được tính vì không có lượt kiểm tra hợp lệ đi kèm.';
+  }
   if (step.result === 'unmentioned') return 'hệ thống chưa xét bước này.';
   if (step.challenge?.status === 'refuted') return step.challenge.reason ?? 'phản biện bác bước này.';
   if (step.note) return step.note;
@@ -111,7 +115,7 @@ export function QsScoreCard({
             <h3 className="section-label">1. Vì sao chấm theo cách {selected.name}</h3>
             <p className="text-small">
               {view.approaches.length > 1
-                ? `Hệ thống đã kiểm tra ${view.approaches.length} cách giải và chọn cách cho điểm cao nhất. Đó là phép so điểm, không dựa vào nhận xét của AI.`
+                ? `Hệ thống đã kiểm tra ${view.approaches.length} cách giải và chọn cách cho điểm cao nhất. Việc chọn là phép so điểm của hệ thống; lời AI nêu về cách nào đúng không được dùng để chọn.`
                 : 'Hệ thống chỉ kiểm tra một cách giải.'}
             </p>
             <ul className="flex flex-col gap-1.5">
@@ -194,7 +198,7 @@ function Receipt({ selected, onShowEvidence }: { selected: QsApproachView; onSho
             <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-surface-2 text-caption font-semibold text-muted-foreground tabular-nums">
               {i + 1}
             </span>
-            <span className="min-w-0 flex-1 break-words">{step.description}</span>
+            <span className="min-w-0 flex-1 basis-[calc(100%-2.5rem)] break-words sm:basis-[200px]">{step.description}</span>
             <span className={`rounded-md px-2 py-0.5 text-caption font-semibold ${label.className}`}>{label.text}</span>
             <span className="min-w-[52px] text-right font-semibold tabular-nums">
               {pointsText(step.earnedHundredths)} / {pointsText(step.maxHundredths)}
@@ -206,7 +210,7 @@ function Receipt({ selected, onShowEvidence }: { selected: QsApproachView; onSho
                   <Button
                     type="button"
                     variant="link"
-                    className="ml-2 h-auto p-0"
+                    className="ml-2 h-auto min-h-8 p-0"
                     onClick={() => onShowEvidence(i)}
                   >
                     Xem bằng chứng bước {i + 1}

@@ -4,6 +4,9 @@ import { useRef, type KeyboardEvent } from 'react';
 import { pointsText } from './qs-labels';
 import type { QsView } from './qs-view';
 
+export const qsTabId = (prefix: string, approachKey: string): string => `${prefix}-tab-${approachKey}`;
+export const qsPanelId = (prefix: string): string => `${prefix}-panel`;
+
 /**
  * Thẻ chuyển cách giải (role="tablist"): mỗi cách đã kiểm tra một thẻ, cách được chấm ghi "Được chấm", các cách còn
  * lại ghi "Đã kiểm tra". Chọn bằng chuột, bằng mũi tên trái/phải, Home và End. Mục gập liệt kê cách của rubric chưa
@@ -13,10 +16,13 @@ export function QsApproachPanel({
   view,
   activeKey,
   onSelect,
+  idPrefix,
 }: {
   view: QsView;
   activeKey: string;
   onSelect: (key: string) => void;
+  /** Tiền tố id: thẻ có id `${idPrefix}-tab-${key}` và điều khiển vùng `${idPrefix}-panel` (xem `qsTabId`, `qsPanelId`). */
+  idPrefix: string;
 }) {
   // Cách được chấm đứng đầu, các cách còn lại giữ thứ tự điểm.
   const tabs = [...view.approaches].sort((a, b) => Number(b.selected) - Number(a.selected));
@@ -48,9 +54,11 @@ export function QsApproachPanel({
               ref={(el) => {
                 buttons.current[approach.key] = el;
               }}
+              id={qsTabId(idPrefix, approach.key)}
               type="button"
               role="tab"
               aria-selected={active}
+              aria-controls={qsPanelId(idPrefix)}
               tabIndex={active ? 0 : -1}
               onClick={() => onSelect(approach.key)}
               onKeyDown={(event) => onKeyDown(event, index)}
@@ -72,7 +80,8 @@ export function QsApproachPanel({
           <summary className="min-h-[32px] cursor-pointer py-1.5">{view.unchecked.length} cách giải chưa được kiểm tra</summary>
           <p className="mb-1.5 break-words">
             {view.unchecked.map((u) => `${u.name} (tối đa ${pointsText(u.maxHundredths)})`).join(' · ')}. Hệ thống chưa xem các cách này nên
-            không có điểm của chúng; tổng điểm tối đa của chúng vẫn nằm trong mẫu số.
+            không có điểm của chúng. Mẫu số của điểm câu là tổng điểm cao nhất trong cả rubric, nên cách chưa kiểm chỉ ảnh hưởng
+            điểm khi tổng của nó là cao nhất.
           </p>
         </details>
       )}

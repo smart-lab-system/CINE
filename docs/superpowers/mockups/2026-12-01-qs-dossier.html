@@ -416,7 +416,7 @@ const badge = r => {
   return ({met:'<span class="bd met">Đạt</span>',part:'<span class="bd part">Đạt một phần</span>',not:'<span class="bd not">Chưa đạt</span>',none:'<span class="bd none">Chưa được xét</span>'})[r.v];
 };
 const evChip = r => r.e==='exec' ? `<span class="chip exec">${ico('play')} Đã chạy</span>` : r.e==='static' ? `<span class="chip static">${ico('file')} Chỉ đọc mã</span>` : `<span class="chip none">${ico('none')} Không có bằng chứng</span>`;
-const attention = r => r.rej ? 'hệ thống loại bước này' : r.v==='none' ? 'hệ thống chưa xét bước này' : r.v==='part' ? 'chỉ đạt một phần' : (r.ch && r.ch.s!=='confirmed') ? 'kiểm tra lại chưa xác nhận' : null;
+const attention = r => r.rej ? 'hệ thống loại bước này' : r.v==='none' ? 'hệ thống chưa xét bước này' : r.v==='part' ? 'chỉ đạt một phần' : (r.ch && r.ch.s==='refuted') ? 'kiểm tra lại đã bác bước này' : (r.ch && r.ch.s==='unverified') ? 'kiểm tra lại chưa xác nhận' : null;
 const FLAG = {
   approach_ambiguous:'Hai cách giải gần điểm nhau - cần bạn xem bài khớp cách nào',
   approach_unverified:'Cách giải tốt nhất mới đạt dưới một nửa và còn cách chưa xem - có thể chọn nhầm',
@@ -437,7 +437,7 @@ function callCard(c){
     const sorted = [...c.cases].sort((a,b)=>Number(b.status!=='pass')-Number(a.status!=='pass'));
     const li = x => `<li class="${x.status!=='pass'?'f':''}">${esc(x.name)} · nhóm ${esc(x.group)} · ${x.status==='pass'?'Đạt':'Không đạt'} · ${x.ms} ms</li>`;
     const fails = sorted.filter(x=>x.status!=='pass'), passes = sorted.filter(x=>x.status==='pass');
-    body = `<p class="small" style="margin:0">${bad===0 ? `${total}/${total} ca đạt` : `${total-bad}/${total} ca đạt, ${bad} ca không đạt`}</p>
+    body = `<p class="small" style="margin:0">${bad===0 ? `${total}/${total} ca đạt` : `${total-bad}/${total} ca đạt, ${bad} ca chưa đạt`}</p>
       ${fails.length ? `<ul class="cases">${fails.map(li).join('')}</ul>` : ''}
       ${passes.length ? `<details class="cs"><summary>${fails.length ? `Xem ${passes.length} ca đạt` : `Xem cả ${passes.length} ca`}</summary><ul class="cases">${passes.map(li).join('')}</ul></details>` : ''}`;
   } else if (c.out) {
@@ -456,11 +456,12 @@ function stepBody(st_, r, cmap){
   let hd;
   if (r.rej) hd = `<p style="margin:0">Hệ thống ghi: <b>Đạt</b>. Khi kiểm lại, không có lượt kiểm tra hợp lệ đi kèm nên bước này <b>không được tính</b> (0 điểm).</p>${r.note?`<p class="small" style="margin:4px 0 0">Lời hệ thống: “${esc(r.note)}”</p>`:''}`;
   else if (r.note) hd = `<p style="margin:0">${esc(r.note)}</p>`;
-  else hd = '<p style="margin:0">Hệ thống không nhận định bước này nên không có điểm. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.</p>';
+  else if (r.v==='none') hd = '<p style="margin:0">Hệ thống không nhận định bước này nên không có điểm. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.</p>';
+  else hd = '<p style="margin:0">Hệ thống không ghi lý do bằng lời cho bước này. Xem bằng chứng bên dưới để tự đối chiếu.</p>';
   const kind = r.e==='exec' ? 'Bước này dựa trên kết quả chạy.' : r.e==='static' ? 'Bước này chỉ dựa trên đọc mã, chưa chạy thử. Nên đối chiếu với bài nộp.' : 'Chưa có bằng chứng kèm theo; đây mới là nhận định của hệ thống.';
   const calls = r.calls.map(id => cmap[id] ? callCard(cmap[id]) : `<p class="warnp">Hệ thống trích lượt #${num(id)} làm căn cứ, nhưng hồ sơ chạy thật không có lượt này, nên không dùng làm bằng chứng.</p>`).join('');
   const how = r.e==='exec' ? 'Bạn kiểm: đối chiếu số ca đạt và đầu ra ở trên với bài nộp.'
-    : r.e==='static' ? 'Bạn kiểm: mở bài nộp, đọc đúng các dòng mà nhận định nêu. Đầu ra lượt “Đọc file” ở trên là toàn bộ file hệ thống đã đọc.'
+    : r.e==='static' ? 'Bạn kiểm: mở bài nộp, đọc đúng các dòng mà nhận định nêu. Đầu ra các lượt “Đọc file” ở trên là phần file hệ thống đã đọc; nếu có dòng “còn tiếp” hoặc “đã cắt” thì phần đó chưa được xem, và nếu bước chỉ dựa trên danh sách file thì cần mở bài nộp để đối chiếu.'
     : 'Chưa có bằng chứng hợp lệ. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.';
   const lens = r.ch ? `<div class="lens ${r.ch.s}"><p><b>Hệ thống tự kiểm tra lại: “${LENS[r.ch.s][1]}”</b> <span class="bd ${r.ch.s==='confirmed'?'met':r.ch.s==='refuted'?'not':'part'}">${LENS[r.ch.s][0]}</span></p><p class="why">${esc(r.ch.reason)}</p><p class="small" style="margin:0">Căn cứ: ${r.ch.calls.map(id=>`<a href="#${id}" style="color:var(--accent-strong);font-weight:600">#${num(id)}</a>`).join(' ')}</p></div>` : '';
   return `<div><p class="evh">Hệ thống nhận định</p>${hd}</div>
@@ -534,7 +535,7 @@ function scoreCard(st_){
   const unv = st_.flags.some(f=>f.k==='approach_unverified')
     ? `<p class="warnp" style="margin-top:8px">Còn ${unchecked.length} cách chưa được kiểm tra (${unchecked.map(x=>AP[x].name).join(', ')}). Điểm này có thể thấp hơn thực tế.</p>` : '';
   const why = checked.length > 1
-    ? `Hệ thống đã kiểm tra <b>${checked.length}</b> cách giải và chọn cách cho điểm cao nhất. Đó là phép so điểm, không dựa vào nhận xét của AI.`
+    ? `Hệ thống đã kiểm tra <b>${checked.length}</b> cách giải và chọn cách cho điểm cao nhất. Việc chọn là phép so điểm của hệ thống; lời AI nêu về cách nào đúng không được dùng để chọn.`
     : 'Hệ thống chỉ kiểm tra một cách giải.';
   const scale = mx !== M
     ? `Cách này tối đa ${mx} điểm, nhưng thang chung lấy theo cách có tổng điểm cao nhất trong rubric (${M}) để mọi cách giải được chấm trên cùng một thang.`
@@ -567,7 +568,7 @@ function evidenceCard(st_){
     const e = earnedApp(st_, x), isSel = st_.sel===x;
     return `<button type="button" role="tab" class="tab" data-k="${x}" aria-selected="${x===k}">${AP[x].name}<span class="t2">${fmt(e)} / ${maxOf(x)} · ${isSel ? 'Được chấm' : 'Đã kiểm tra'}</span></button>`;
   }).join('');
-  const unchk = unchecked.length ? `<details class="unchk"><summary>${unchecked.length} cách giải chưa được kiểm tra</summary><p>${unchecked.map(x=>`${AP[x].name} (tối đa ${maxOf(x)})`).join(' · ')}. Hệ thống chưa xem các cách này nên không có điểm của chúng; tổng điểm tối đa của chúng vẫn nằm trong mẫu số.</p></details>` : '';
+  const unchk = unchecked.length ? `<details class="unchk"><summary>${unchecked.length} cách giải chưa được kiểm tra</summary><p>${unchecked.map(x=>`${AP[x].name} (tối đa ${maxOf(x)})`).join(' · ')}. Hệ thống chưa xem các cách này nên không có điểm của chúng. Mẫu số của điểm câu là tổng điểm cao nhất trong cả rubric, nên cách chưa kiểm chỉ ảnh hưởng điểm khi tổng của nó là cao nhất.</p></details>` : '';
   const attn = steps.filter(r=>attention(r)).length;
   const cited = new Set(steps.flatMap(r=>r.calls));
   const other = st_.calls.filter(c=>!cited.has(c.id));
@@ -588,7 +589,7 @@ function evidenceCard(st_){
   }).join('');
   return `<section class="card" id="evidence" style="--o:3">
     <h3 class="sl">Cách giải và bằng chứng ${tag('new',NEW)}</h3>
-    <p class="lead">Mở từng bước để xem hệ thống dựa vào đâu. Bước có nhãn “Nên xem kỹ” là chỗ hệ thống kém chắc chắn hơn.</p>
+    <p class="lead">Mở từng bước để xem hệ thống dựa vào đâu. Bước có nhãn “Nên xem kỹ” là chỗ nên đối chiếu với bài nộp trước.</p>
     <div class="tabs" role="tablist" aria-label="Cách giải đã kiểm tra">${tabs}</div>
     ${unchk}
     <p class="quote"><span class="k">Lý do hệ thống nêu (để tham khảo, điểm do hệ thống tính)</span>${esc(st_.reason)}</p>

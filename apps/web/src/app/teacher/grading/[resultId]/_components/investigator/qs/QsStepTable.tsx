@@ -11,7 +11,7 @@ import type { QsApproachView, QsStepView } from './qs-view';
 const EVIDENCE_HOW: Record<QsStepView['evidenceKind'], string> = {
   executed: 'Bạn kiểm: đối chiếu số ca đạt và đầu ra ở trên với bài nộp.',
   static:
-    'Bạn kiểm: mở bài nộp, đọc đúng các dòng mà nhận định nêu. Đầu ra lượt “Đọc file” ở trên là toàn bộ file hệ thống đã đọc.',
+    'Bạn kiểm: mở bài nộp, đọc đúng các dòng mà nhận định nêu. Đầu ra các lượt “Đọc file” ở trên là phần file hệ thống đã đọc; nếu có dòng “còn tiếp” hoặc “đã cắt” thì phần đó chưa được xem, và nếu bước chỉ dựa trên danh sách file thì cần mở bài nộp để đối chiếu.',
   none: 'Chưa có bằng chứng hợp lệ. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.',
 };
 
@@ -81,10 +81,10 @@ export function QsStepTable({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-caption text-muted-foreground tabular-nums">{`${steps.length} bước · ${attentionCount} nên xem kỹ`}</span>
         <span className="flex gap-3">
-          <Button type="button" variant="link" className="h-auto p-0" onClick={() => setOpen(new Set(steps.map((_, i) => i)))}>
+          <Button type="button" variant="link" className="h-auto min-h-8 p-0" onClick={() => setOpen(new Set(steps.map((_, i) => i)))}>
             Mở hết
           </Button>
-          <Button type="button" variant="link" className="h-auto p-0" onClick={() => setOpen(new Set())}>
+          <Button type="button" variant="link" className="h-auto min-h-8 p-0" onClick={() => setOpen(new Set())}>
             Thu gọn hết
           </Button>
         </span>
@@ -138,7 +138,13 @@ export function QsStepTable({
                 />
               </button>
 
-              <div id={bodyId} hidden={!isOpen} className="flex flex-col gap-3 border-t border-border p-3 text-small">
+              {/* Lớp `flex` đè lên thuộc tính `hidden` của trình duyệt, nên bước gập phải dùng lớp `hidden` của Tailwind
+                  (jsdom không áp CSS, test chỉ khoá được tên lớp; lỗi này chỉ lộ ra khi chụp ảnh thật). */}
+              <div
+                id={bodyId}
+                hidden={!isOpen}
+                className={`${isOpen ? 'flex' : 'hidden'} flex-col gap-3 border-t border-border p-3 text-small`}
+              >
                 <StepBody step={step} calls={calls} structuredResults={structuredResults} onOpenSubmission={onOpenSubmission} />
               </div>
             </li>
@@ -200,8 +206,10 @@ function StepBody({
           </p>
         ) : step.note ? (
           <p>{step.note}</p>
-        ) : (
+        ) : step.result === 'unmentioned' ? (
           <p>Hệ thống không nhận định bước này nên không có điểm. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.</p>
+        ) : (
+          <p>Hệ thống không ghi lý do bằng lời cho bước này. Xem bằng chứng bên dưới để tự đối chiếu.</p>
         )}
       </div>
 

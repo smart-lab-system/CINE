@@ -89,6 +89,26 @@ describe('QsStepTable - mở và gập', () => {
     expect(btn).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('thân bước gập mang lớp `hidden`, không mang `flex` (flex đè thuộc tính hidden trong trình duyệt thật)', () => {
+    renderTable(swOf(QS_D));
+    const classesOf = (el: HTMLElement) => el.className.split(/\s+/);
+    const closed = classesOf(bodyOf(stepButton('Khởi tạo biên cửa sổ')));
+    expect(closed).toContain('hidden');
+    expect(closed).not.toContain('flex');
+    const open = classesOf(bodyOf(stepButton('Logic cửa sổ kích thước k')));
+    expect(open).toContain('flex');
+    expect(open).not.toContain('hidden');
+  });
+
+  it('bước đã chấm nhưng không có lời nhận định không bị nói là "không nhận định"; bước chưa xét thì có', () => {
+    renderTable(swOf(QS_D));
+    const met = bodyOf(stepButton('Khởi tạo biên cửa sổ'));
+    expect(met).toHaveTextContent('Hệ thống không ghi lý do bằng lời cho bước này.');
+    expect(met).not.toHaveTextContent('Hệ thống không nhận định bước này');
+    const unmentioned = bodyOf(stepButton('Chia đúng phần tử'));
+    expect(unmentioned).toHaveTextContent('Hệ thống không nhận định bước này nên không có điểm.');
+  });
+
   it('Mở hết và Thu gọn hết', () => {
     renderTable(swOf(QS_D));
     const stepToggles = () => Array.from(document.querySelectorAll<HTMLElement>('button[aria-controls]'));
@@ -168,6 +188,45 @@ describe('QsStepTable - thân bước', () => {
     renderTable(swOf(QS_D), { onOpenSubmission });
     fireEvent.click(within(bodyOf(stepButton('Logic cửa sổ kích thước k'))).getByRole('button', { name: 'Mở bài nộp' }));
     expect(onOpenSubmission).toHaveBeenCalledTimes(1);
+  });
+
+  it('tóm tắt ca của run_tests dùng chữ "chưa đạt", ca không đạt có khối diff cuộn ngang trong khung', () => {
+    renderTable(swOf(QS_D));
+    const body = bodyOf(stepButton('Logic cửa sổ kích thước k'));
+    expect(body).toHaveTextContent('3/4 ca đạt, 1 ca chưa đạt');
+    const diff = within(body).getByText(/\+ 4/);
+    expect(diff.tagName).toBe('PRE');
+    expect(diff.className.split(/\s+/)).toEqual(expect.arrayContaining(['max-w-full', 'overflow-x-auto']));
+  });
+
+  it('dòng "Bạn kiểm" đổi theo loại bằng chứng: đã chạy, chỉ đọc mã (nêu rõ phần bị cắt), không có bằng chứng', () => {
+    renderTable(swOf(QS_D));
+    expect(bodyOf(stepButton('Logic cửa sổ kích thước k'))).toHaveTextContent(
+      'Bạn kiểm: đối chiếu số ca đạt và đầu ra ở trên với bài nộp.',
+    );
+    const staticBody = bodyOf(stepButton('Khởi tạo biên cửa sổ'));
+    expect(staticBody).toHaveTextContent('Bạn kiểm: mở bài nộp, đọc đúng các dòng mà nhận định nêu.');
+    expect(staticBody).toHaveTextContent('nếu có dòng “còn tiếp” hoặc “đã cắt” thì phần đó chưa được xem');
+    expect(staticBody).not.toHaveTextContent('là toàn bộ file hệ thống đã đọc');
+    expect(bodyOf(stepButton('Chia đúng phần tử'))).toHaveTextContent(
+      'Chưa có bằng chứng hợp lệ. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.',
+    );
+  });
+
+  it('lượt mà phản biện dẫn nhưng bước không dẫn: hiện thẻ lượt đó ngay trong khối phản biện', () => {
+    const data = structuredClone(QS_A);
+    data.qs.challenge = {
+      caseNotes: [],
+      perStep: [{ approachKey: 'sliding_window', stepKey: 'sw_prod', status: 'confirmed', toolCallIds: ['tc-3'], reason: 'Chạy thử xác nhận.' }],
+    };
+    data.breakdown.perStep = data.breakdown.perStep.map((p) => (p.stepKey === 'sw_prod' ? { ...p, challenge: 'confirmed' as const } : p));
+    renderTable(swOf(data));
+    const body = bodyOf(stepButton('Khởi tạo biến tích'));
+    // Bước chỉ dẫn tc-1; tc-3 (probe) chỉ do phản biện dẫn tới.
+    expect(within(body).getByText('#1')).toBeInTheDocument();
+    expect(within(body).getByText('#3')).toBeInTheDocument();
+    expect(body).toHaveTextContent('Căn cứ #3');
+    expect(body).toHaveTextContent('Chạy thử xác nhận.');
   });
 
   it('cách không được chấm mà rubric không có mô tả bước: báo "Không tải được mô tả bước của cách này"', () => {

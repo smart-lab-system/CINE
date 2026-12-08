@@ -107,9 +107,45 @@ describe('QsDossier', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('Xem bài nộp');
   });
 
-  it('không có khối lỗi, bảng lỗi hay liên kết sửa quy tắc', () => {
+  it('bảng bước nằm trong vùng tabpanel được gán nhãn bởi thẻ cách giải đang chọn, và đổi theo khi chuyển thẻ', () => {
     renderDossier(QS_A);
-    expect(screen.queryByText('Bảng lỗi')).toBeNull();
-    expect(screen.queryByRole('link', { name: /Sửa quy tắc/ })).toBeNull();
+    const sw = screen.getByRole('tab', { name: /Sliding Window/ });
+    const bf = screen.getByRole('tab', { name: /Brute Force/ });
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveAttribute('aria-labelledby', sw.id);
+    expect(sw).toHaveAttribute('aria-controls', panel.id);
+    expect(within(panel).getByRole('button', { name: /Khởi tạo biên cửa sổ/ })).toBeInTheDocument();
+
+    fireEvent.click(bf);
+    const panelAfter = screen.getByRole('tabpanel');
+    expect(panelAfter).toHaveAttribute('aria-labelledby', bf.id);
+    expect(within(panelAfter).getByRole('button', { name: /Vòng lặp lồng nhau/ })).toBeInTheDocument();
+    expect(within(panelAfter).queryByRole('button', { name: /Khởi tạo biên cửa sổ/ })).toBeNull();
+  });
+
+  it('"Chấm tay…" ở khối quyết định gọi onOpenManualScore', () => {
+    const onOpenManualScore = vi.fn();
+    renderDossier(QS_A, 7, { onOpenManualScore });
+    fireEvent.click(screen.getByRole('button', { name: /Chấm tay/ }));
+    expect(onOpenManualScore).toHaveBeenCalledTimes(1);
+  });
+
+  it('bấm "Xem bằng chứng bước N" khi đang xem cách khác thì quay về cách được chấm và mở bước đó', () => {
+    // QS_D chỉ kiểm một cách; thêm Brute Force đã kiểm để có thẻ thứ hai.
+    const data = structuredClone(QS_D);
+    data.qs.approaches.push({
+      approachKey: 'brute_force',
+      steps: [{ stepKey: 'bf_best', verdict: 'met', claimedVerdict: 'met', toolCallIds: ['tc-1'], evidenceKind: 'static', note: null }],
+    });
+    data.breakdown.candidates.push({ approachKey: 'brute_force', earnedHundredths: 100, approachMaxHundredths: 500 });
+    renderDossier(data, 4);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Brute Force/ }));
+    expect(screen.getByRole('tab', { name: /Brute Force/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: /Logic cửa sổ kích thước k/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem bằng chứng bước 3' }));
+    expect(screen.getByRole('tab', { name: /Sliding Window/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: /Logic cửa sổ kích thước k/ })).toHaveAttribute('aria-expanded', 'true');
   });
 });

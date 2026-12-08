@@ -119,7 +119,8 @@ function attentionOf(result: QsStepResult, challenge: QsChallengeStatus | null):
   if (result === 'rejected') return 'hệ thống loại bước này';
   if (result === 'unmentioned') return 'hệ thống chưa xét bước này';
   if (result === 'partially_met') return 'chỉ đạt một phần';
-  if (challenge !== null && challenge !== 'confirmed') return 'kiểm tra lại chưa xác nhận';
+  if (challenge === 'refuted') return 'kiểm tra lại đã bác bước này';
+  if (challenge === 'unverified') return 'kiểm tra lại chưa xác nhận';
   return null;
 }
 
@@ -160,8 +161,21 @@ export function buildQsView({ qs, breakdown, rubric }: QsViewInput): QsView {
     return records;
   };
   const challengeOf = (approachKey: string, stepKey: string): QsStepView['challenge'] => {
-    const c = qs.challenge?.perStep.find((p) => p.approachKey === approachKey && p.stepKey === stepKey);
-    return c ? { status: c.status, reason: c.reason ?? null, toolCallIds: [...c.toolCallIds] } : null;
+    const entries = (qs.challenge?.perStep ?? []).filter((p) => p.approachKey === approachKey && p.stepKey === stepKey);
+    if (entries.length === 0) return null;
+    // Cùng luật gộp với máy chủ (decide-qs.ts, stepChallengesOf): một bác bỏ là đủ; không bác bỏ mà có xác nhận là
+    // xác nhận; không lăng kính nào kết luận được mới là chưa kiểm được.
+    const status: NonNullable<QsStepView['challenge']>['status'] = entries.some((e) => e.status === 'refuted')
+      ? 'refuted'
+      : entries.some((e) => e.status === 'confirmed')
+        ? 'confirmed'
+        : 'unverified';
+    const same = entries.filter((e) => e.status === status);
+    return {
+      status,
+      reason: same.find((e) => e.reason)?.reason ?? null,
+      toolCallIds: [...new Set(same.flatMap((e) => e.toolCallIds))],
+    };
   };
 
   const selectedKey = breakdown.selectedApproachKey;
