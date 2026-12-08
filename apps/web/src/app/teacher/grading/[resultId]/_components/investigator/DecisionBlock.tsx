@@ -21,6 +21,10 @@ const SKIP_TEXT: Record<ConfirmSkipReason, string> = {
 /**
  * Khối "Quyết định của bạn" (§5.8, mục 7), dính khi cuộn cột phải. "Chấp nhận" đi qua cùng endpoint xác nhận của
  * nhóm (§5.4) với đúng một bài; bài không nằm trong nhóm duyệt nhanh nào thì không có nút đó.
+ *
+ * Bài rubric theo câu hỏi (`qs`, spec B §5.9) không bao giờ thuộc nhóm lỗi nào: máy chủ coi nó là nhóm một bài của khoá
+ * `qs:<resultId>`. Nút "Chấp nhận" của nó vì vậy không đợi và không hỏi danh sách nhóm; nó chỉ cần bài đang chờ duyệt
+ * và có điểm.
  */
 export function DecisionBlock({
   sessionId,
@@ -29,6 +33,7 @@ export function DecisionBlock({
   currentScore,
   confidence,
   paused = false,
+  qs = false,
   className = '',
   onOpenManualScore,
 }: {
@@ -38,12 +43,16 @@ export function DecisionBlock({
   currentScore: number | null;
   confidence?: number | null;
   paused?: boolean;
+  /** Bài chấm theo rubric theo câu hỏi (`ResultDetail.qs != null`). Vắng = rubric chung, hành vi cũ. */
+  qs?: boolean;
   className?: string;
   onOpenManualScore: () => void;
 }) {
-  const groups = useReviewGroups(sessionId);
+  // `undefined` tắt query (useReviewGroups: `enabled: Boolean(id)`): bài QS không cần danh sách nhóm.
+  const groups = useReviewGroups(qs ? undefined : sessionId);
   const confirm = useConfirmReviewGroup(sessionId);
-  const group = groups.data?.find((g) => g.resultIds.includes(resultId));
+  const group = qs ? undefined : groups.data?.find((g) => g.resultIds.includes(resultId));
+  const confirmKey = qs ? (status === 'flagged_for_review' ? `qs:${resultId}` : null) : (group?.key ?? null);
   const recorded = RECORDED.has(status);
   const outcome = confirm.data;
   const skipped = outcome?.skipped[0]?.reason;
@@ -66,13 +75,13 @@ export function DecisionBlock({
 
       {recorded && <p className="text-small">Bạn đã ghi nhận bài này.</p>}
 
-      {!recorded && currentScore !== null && group && (
-        <Button disabled={confirm.isPending} onClick={() => confirm.mutate({ key: group.key, resultIds: [resultId] })}>
+      {!recorded && currentScore !== null && confirmKey !== null && (
+        <Button disabled={confirm.isPending} onClick={() => confirm.mutate({ key: confirmKey, resultIds: [resultId] })}>
           Chấp nhận điểm {formatVnPoints(currentScore)}
         </Button>
       )}
 
-      {!recorded && !group && groups.isSuccess && (
+      {!qs && !recorded && !group && groups.isSuccess && (
         <p className="text-caption text-muted-foreground">
           Bài này không nằm trong nhóm duyệt nhanh nào. Muốn đổi điểm thì chấm tay.
         </p>

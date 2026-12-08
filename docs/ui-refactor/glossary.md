@@ -37,6 +37,12 @@ Trạng thái: các dòng đánh dấu **(đã áp dụng)** đã nằm trong m�
 | Có đề bài / Chỉ có thang chấm | Mức 2 / Mức 1 | Hai mức dữ liệu đầu vào của lượt chấm | đã áp dụng |
 | chấm bằng cách đọc mã, không chạy thử | chấm bằng đọc mã, không chạy | | đã áp dụng |
 | Về phiên chấm | Về màn Điều phối | Liên kết quay lại phiên chấm từ trang chi tiết bài | đã áp dụng |
+| cách giải | approach, phương án | Một lời giải được chấp nhận của rubric theo câu hỏi, có các bước và điểm riêng; điểm bài lấy theo cách giải đã chọn | đã áp dụng |
+| bước | step, tiêu chí (khi nói rubric theo câu hỏi) | Một mục chấm trong một cách giải, có điểm tối đa | đã áp dụng |
+| bằng chứng | evidence | Lượt kiểm tra (chạy chương trình, chạy gói test, đọc file) mà kết luận về một bước dựa vào | đề xuất |
+| đã chạy | executed | Loại bằng chứng: bước dựa trên kết quả chạy mã hoặc chạy gói test | đề xuất |
+| chỉ đọc mã | static | Loại bằng chứng: bước chỉ dựa trên đọc file, không chạy | đề xuất |
+| Không dùng bảng lỗi | Không lỗi nào (cho bài rubric theo câu hỏi) | Cột "Lỗi" của bài chấm theo rubric theo câu hỏi: bài chấm theo bước, không tìm lỗi | đã áp dụng |
 
 ## Thu bài và phiên thi
 

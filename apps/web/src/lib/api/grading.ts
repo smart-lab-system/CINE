@@ -135,6 +135,12 @@ export interface ResultTriage {
   caseFlags: { code: string; detail: string }[];
   errorFlags: { ruleKey: string; code: string }[];
   counts: { counted: number; unpriced: number; refuted: number; excluded: number };
+  /**
+   * Mirrors `ResultTriage.qs` (apps/api/src/grading/scoring/result-triage.ts): có (và chỉ là `true`) khi bài chấm theo
+   * rubric theo câu hỏi (spec B §5.9). Khi đó `counts` toàn 0 vì không có lỗi để tìm, không phải "không lỗi nào". Vắng
+   * mặt ở bài rubric chung.
+   */
+  qs?: true;
 }
 
 export interface GradingResult {
@@ -747,6 +753,59 @@ export interface ResultDetail {
   noErrorAgreement: Agreement;
   /** Gói test và quy tắc trừ điểm (§5.8c). `null` khi bài không ghim gói test. */
   testBundle: TestBundleView | null;
+  /**
+   * Bài rubric theo câu hỏi: hồ sơ từng bước (spec B §5.10). `null` với rubric chung và khi điều tra không chấm được.
+   * Tuỳ chọn vì hồ sơ mù (bài đang kiểm mẫu, `blindResultDetail` ở máy chủ) không mang trường này: kiểm bằng `!= null`,
+   * không bằng `!== null`.
+   */
+  qs?: ResultDetailQs | null;
+}
+
+/** Mirrors `StepVerdict` (apps/api/src/grading/qs/qs.types.ts). */
+export type QsStepVerdict = 'met' | 'partially_met' | 'not_met';
+/** Loại bằng chứng của một bước, do máy chủ suy ra: `executed` = đã chạy, `static` = chỉ đọc mã, `none` = không có. */
+export type QsEvidenceKind = 'executed' | 'static' | 'none';
+export type QsStepRejectReason = 'unknown_step' | 'fabricated_tool_call' | 'no_valid_tool_call';
+export type QsApproachRejectReason = 'unknown_approach' | 'duplicate_approach' | 'extra_approach';
+
+/** Mirrors `QsStepRecord` (apps/api/src/grading/qs/investigation-types.ts). */
+export interface QsStepRecord {
+  stepKey: string;
+  /** Sau sàn bằng chứng: bước bị từ chối là `not_met`. */
+  verdict: QsStepVerdict;
+  /** Điều hệ thống điều tra khẳng định, trước sàn bằng chứng. */
+  claimedVerdict: QsStepVerdict;
+  toolCallIds: string[];
+  evidenceKind: QsEvidenceKind;
+  note: string | null;
+  /** Có = bước bị từ chối. Nhãn "bị từ chối" lấy từ đây, không từ `rejectedSteps` (một danh sách báo cáo). */
+  rejected?: QsStepRejectReason;
+}
+
+/** Mirrors `QsApproachRecord` (apps/api/src/grading/qs/investigation-types.ts). */
+export interface QsApproachRecord {
+  approachKey: string;
+  steps: QsStepRecord[];
+}
+
+/** Mirrors `QsStepChallenge` (apps/api/src/grading/qs/investigation-types.ts) - phản biện theo bước. */
+export interface QsStepChallenge {
+  approachKey: string;
+  stepKey: string;
+  status: 'confirmed' | 'refuted' | 'unverified';
+  toolCallIds: string[];
+  reason?: string;
+}
+
+/** Mirrors `ResultDetailQs` (apps/api/src/grading/scoring/result-detail.ts). */
+export interface ResultDetailQs {
+  selectionReason: string | null;
+  /** Tối đa hai cách giải đã xác minh, theo thứ tự được nêu. */
+  approaches: QsApproachRecord[];
+  rejectedApproaches: { approachKey: string; reason: QsApproachRejectReason }[];
+  /** Danh sách báo cáo: một bước có thể xuất hiện hai lần - đếm theo cặp khoá riêng, không đếm mục. */
+  rejectedSteps: { approachKey: string; stepKey: string; reason: QsStepRejectReason }[];
+  challenge: { perStep: QsStepChallenge[]; caseNotes: (ChallengeNote & { concluded?: boolean })[] } | null;
 }
 
 /** Chi tiết một lượt tính điểm + đường điều tra - Hồ sơ một bài (§5). */

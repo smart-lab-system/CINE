@@ -243,6 +243,22 @@ describe('reasonOf', () => {
   it('a result in any other state is unaffected by the audit sentence', () => {
     expect(reasonOf(result({ status: 'teacher_reviewed', triage: triage() }))).toBeNull();
   });
+  // Spec B: bài rubric theo câu hỏi (`triage.qs`) luôn mang `qs_auto_disabled`, có thể thêm hai cờ cách giải.
+  it('a question-specific rubric result joins the labels of its three new flags', () => {
+    const t = triage({
+      qs: true,
+      caseFlags: [
+        { code: 'approach_ambiguous', detail: 'a1 6,00 · a2 5,50' },
+        { code: 'approach_unverified', detail: 'a1 2,00/6,00; còn a3' },
+        { code: 'qs_auto_disabled', detail: 'chính sách' },
+      ],
+    });
+    expect(reasonOf(flagged({ triage: t }))).toBe(
+      'Hai cách giải gần điểm nhau - cần bạn xem bài khớp cách nào · ' +
+        'Cách giải tốt nhất mới đạt dưới một nửa và còn cách chưa xem - có thể chọn nhầm · ' +
+        'Rubric theo câu hỏi chấm bằng điều tra chưa tự chốt - luôn do bạn duyệt',
+    );
+  });
 });
 
 describe('leverageOf (Review Focus 4: no claim from partial data)', () => {
@@ -276,6 +292,15 @@ describe('leverageOf (Review Focus 4: no claim from partial data)', () => {
   it('is null when nothing is waiting on a price', () => {
     expect(leverageOf([flagged('a', { triage: triage() })])).toBeNull();
     expect(leverageOf([])).toBeNull();
+  });
+
+  // Spec B: bài rubric theo câu hỏi không dùng bảng lỗi nên không bao giờ "chờ giá", dù triage mang cờ gì; như bài tự
+  // luận, nó vẫn nằm trong tổng số bài cần xem.
+  it('a question-specific rubric result is never "waiting for prices" but still counts in the total', () => {
+    const qsTriage = triage({ qs: true, errorFlags: [{ ruleKey: 'x', code: 'unpriced' }] });
+    const needs = [flagged('a', { triage: waitingOnPrice('y') }), flagged('q', { triage: qsTriage })];
+    expect(leverageOf(needs)).toEqual({ waiting: 1, total: 2, ruleKeys: ['y'] });
+    expect(leverageOf([flagged('q', { triage: qsTriage })])).toBeNull();
   });
 });
 

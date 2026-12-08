@@ -24,13 +24,18 @@ export interface ResultRowView {
   score: { text: string; tag: ScoreTag };
   /** Kiểm mẫu chưa nhận xét: điểm hệ thống bị ẩn. */
   auditHidden: boolean;
-  /** Cột "Lỗi": "-" khi chưa có `triage`, "Không lỗi nào" khi `triage` rỗng. */
+  /**
+   * Cột "Lỗi": "-" khi chưa có `triage`, "Không dùng bảng lỗi" cho bài rubric theo câu hỏi (`triage.qs`), "Không lỗi
+   * nào" khi `triage` rỗng.
+   */
   errors: string;
   /** Cột "Vì sao cần bạn". */
   reason: string;
 }
 
 function errorsText(triage: GradingResult['triage']): string {
+  // Bài rubric theo câu hỏi chấm theo bước, không tìm lỗi: `counts` toàn 0 ở đây KHÔNG có nghĩa là "không lỗi nào".
+  if (triage?.qs === true) return 'Không dùng bảng lỗi';
   const counts = errorCounts(triage);
   if (counts === null) return '-';
   const parts: string[] = [];

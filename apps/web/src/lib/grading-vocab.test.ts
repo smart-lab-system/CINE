@@ -55,9 +55,26 @@ describe('caseFlagLabel', () => {
       'ruler_unverified',
       'type_auto_disabled',
       'no_error_auto_disabled',
+      'approach_ambiguous',
+      'approach_unverified',
+      'qs_auto_disabled',
     ];
     for (const code of BACKEND_CODES) {
       expect(caseFlagLabel(code, 'chi tiết')).not.toContain('chưa có tên hiển thị');
+    }
+  });
+  // Spec B (rubric theo câu hỏi chấm bằng đường điều tra): ba mã mới của `decideQs` (apps/api decision/decide-qs.ts).
+  it('ba cờ của rubric theo câu hỏi có nhãn tiếng Việt, không lộ chữ viết tắt QS/QA', () => {
+    const expected: Record<string, string> = {
+      approach_ambiguous: 'Hai cách giải gần điểm nhau - cần bạn xem bài khớp cách nào',
+      approach_unverified: 'Cách giải tốt nhất mới đạt dưới một nửa và còn cách chưa xem - có thể chọn nhầm',
+      qs_auto_disabled: 'Rubric theo câu hỏi chấm bằng điều tra chưa tự chốt - luôn do bạn duyệt',
+    };
+    for (const [code, label] of Object.entries(expected)) {
+      const shown = caseFlagLabel(code, 'a1 6,00 · a2 5,50');
+      expect(shown).toBe(label);
+      expect(shown).not.toContain('Điều kiện chưa có tên hiển thị');
+      expect(shown).not.toMatch(/\bQ[SA]\b/);
     }
   });
   it('challenge_suspected gọi tên chung, vì nguồn của nó là hai lăng kính cấp bài (gian lận và bỏ sót)', () => {

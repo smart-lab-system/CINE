@@ -109,6 +109,10 @@ const CASE_FLAG_LABEL: Record<string, string> = {
   ruler_unverified: 'Đáp án mẫu chưa được kiểm chứng - bài chưa được tự chốt',
   type_auto_disabled: 'Tự chốt đang tắt cho loại lỗi này',
   no_error_auto_disabled: 'Tự chốt bài không có lỗi đang tắt - bài cần giảng viên duyệt',
+  // Rubric theo câu hỏi chấm bằng đường điều tra (spec B, `decideQs` ở apps/api decision/decide-qs.ts).
+  approach_ambiguous: 'Hai cách giải gần điểm nhau - cần bạn xem bài khớp cách nào',
+  approach_unverified: 'Cách giải tốt nhất mới đạt dưới một nửa và còn cách chưa xem - có thể chọn nhầm',
+  qs_auto_disabled: 'Rubric theo câu hỏi chấm bằng điều tra chưa tự chốt - luôn do bạn duyệt',
 };
 
 const INVESTIGATION_FLAG_LABEL: Record<string, string> = {

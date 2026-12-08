@@ -80,6 +80,7 @@ export function PreparePanel({
     blueprintConfirmed: needsBlueprint ? blueprintConfirmed : null,
     mode: review ? 'review' : 'prepare',
     usesAiGrading: usesAi,
+    qsInvestigationEnabled: session.qsInvestigationEnabled === true,
   });
 
   return (
