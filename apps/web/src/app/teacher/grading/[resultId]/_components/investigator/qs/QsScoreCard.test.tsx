@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { describe, expect, it, vi } from 'vitest';
 import { QsScoreCard } from './QsScoreCard';
 import { buildQsView } from './qs-view';
-import { BF_STEPS, QS_A, QS_D, RUBRIC } from './qs-fixtures';
+import { BF_STEPS, QS_A, QS_D, RUBRIC, patchSelectedStep } from './qs-fixtures';
 
 const card = () => screen.getByRole('region', { name: 'Điểm của câu' });
 
@@ -45,42 +45,29 @@ describe('QsScoreCard', () => {
     expect(onShowEvidence).toHaveBeenLastCalledWith(2);
   });
 
-  it('bước bị loại nêu đúng điều hệ thống đã ghi, kể cả "Đạt một phần" (không mặc định là "Đạt")', () => {
-    const partial = structuredClone(QS_D);
-    partial.breakdown.perStep = partial.breakdown.perStep.map((p) =>
-      p.stepKey === 'sw_best' ? { ...p, claimedVerdict: 'partially_met' as const } : p,
-    );
-    partial.qs.approaches[0].steps = partial.qs.approaches[0].steps.map((s) =>
-      s.stepKey === 'sw_best' ? { ...s, claimedVerdict: 'partially_met' as const } : s,
-    );
+  const scoreCardOf = (data: typeof QS_D) =>
     render(
-      <QsScoreCard currentScore={4} currentScoreSource="computation" view={viewOf(partial)} caseFlagCodes={[]} onShowEvidence={vi.fn()} />,
+      <QsScoreCard currentScore={4} currentScoreSource="computation" view={viewOf(data)} caseFlagCodes={[]} onShowEvidence={vi.fn()} />,
     );
+
+  it('bước bị loại nêu đúng điều hệ thống đã ghi, kể cả "Đạt một phần" (không mặc định là "Đạt")', () => {
+    scoreCardOf(patchSelectedStep(QS_D, 'sw_best', { claimedVerdict: 'partially_met' }));
     expect(card()).toHaveTextContent('hệ thống ghi Đạt một phần, nhưng dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật');
     expect(card()).not.toHaveTextContent('hệ thống ghi Đạt,');
   });
 
-  it('lý do bị loại đi theo mã của máy chủ: "không dẫn lượt hợp lệ nào" khác "dẫn lượt không có thật", và không nói "khi kiểm lại"', () => {
-    const none = structuredClone(QS_D);
-    none.breakdown.perStep = none.breakdown.perStep.map((p) =>
-      p.stepKey === 'sw_best' ? { ...p, rejected: 'no_valid_tool_call' as const } : p,
-    );
-    render(
-      <QsScoreCard currentScore={4} currentScoreSource="computation" view={viewOf(none)} caseFlagCodes={[]} onShowEvidence={vi.fn()} />,
-    );
-    expect(card()).toHaveTextContent('hệ thống ghi Đạt, nhưng không dẫn lượt kiểm tra hợp lệ nào nên bước này không được tính.');
+  it('lý do bị loại đi theo mã của máy chủ: "không dẫn lượt nào ở trạng thái Xong" khác "dẫn lượt không có thật", và không nói "khi kiểm lại"', () => {
+    scoreCardOf(patchSelectedStep(QS_D, 'sw_best', { rejected: 'no_valid_tool_call' }));
+    expect(card()).toHaveTextContent('hệ thống ghi Đạt, nhưng không dẫn lượt kiểm tra nào ở trạng thái “Xong” nên bước này không được tính.');
     expect(card()).not.toHaveTextContent('không có trong hồ sơ chạy thật');
     expect(card()).not.toHaveTextContent('Khi kiểm lại');
   });
 
-  it('bước bị loại không có nhận định nào được ghi: nói bước không được tính, không bịa điều hệ thống ghi', () => {
+  it('kiểu dữ liệu cho phép bước bị loại không có nhận định (hàng rào): nói bước không được tính, không bịa điều hệ thống ghi', () => {
+    // Máy chủ luôn ghi claimedVerdict cho bước bị loại; trạng thái này chỉ để mã không bịa chữ khi kiểu cho phép null.
     const noClaim = structuredClone(QS_D);
-    noClaim.breakdown.perStep = noClaim.breakdown.perStep.map((p) =>
-      p.stepKey === 'sw_best' ? { ...p, claimedVerdict: null } : p,
-    );
-    render(
-      <QsScoreCard currentScore={4} currentScoreSource="computation" view={viewOf(noClaim)} caseFlagCodes={[]} onShowEvidence={vi.fn()} />,
-    );
+    noClaim.breakdown.perStep = noClaim.breakdown.perStep.map((p) => (p.stepKey === 'sw_best' ? { ...p, claimedVerdict: null } : p));
+    scoreCardOf(noClaim);
     expect(card()).toHaveTextContent('bước này không được tính vì dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật.');
     expect(card()).not.toHaveTextContent('hệ thống ghi');
   });
@@ -90,11 +77,15 @@ describe('QsScoreCard', () => {
       <QsScoreCard currentScore={7} currentScoreSource="computation" view={viewOf(QS_A)} caseFlagCodes={[]} onShowEvidence={vi.fn()} />,
     );
     expect(card()).toHaveTextContent('chọn cách có điểm đạt cao nhất');
-    expect(card()).toHaveTextContent('Điểm đó được tính từ nhận định của AI ở từng bước, sau khi bỏ bước không có bằng chứng hợp lệ và bước bị bác bỏ.');
+    expect(card()).toHaveTextContent(
+      'Điểm đó được tính từ nhận định của AI ở từng bước; bước không có lượt kiểm tra hợp lệ hoặc bị bác bỏ được coi là không đạt (0 điểm).',
+    );
     expect(card()).toHaveTextContent('Lời giải thích của AI về việc chọn cách không được dùng để chọn.');
     // Câu cũ ngụ ý AI không ảnh hưởng gì đến việc chọn: sai, vì điểm từng cách đến từ nhận định từng bước của AI.
     expect(card()).not.toHaveTextContent('không dựa vào nhận xét của AI');
     expect(card()).not.toHaveTextContent('lời AI nêu về cách nào đúng không được dùng');
+    // "Bỏ bước" đọc như bước bị loại khỏi phép tính; máy chủ vẫn giữ bước đó trong tổng với 0 điểm.
+    expect(card()).not.toHaveTextContent('sau khi bỏ bước');
   });
 
   it('bước chưa được xét và không có lượt nào thì KHÔNG có nút xem bằng chứng', () => {

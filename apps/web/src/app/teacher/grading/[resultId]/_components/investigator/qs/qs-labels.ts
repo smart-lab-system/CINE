@@ -31,8 +31,10 @@ export const EVIDENCE_LABEL: Record<QsEvidenceCase, { text: string; className: s
 
 /** Vì sao một bước bị loại (khớp `QsStepRejectReason` của máy chủ), nối sau "nhưng" trong câu. */
 export const REJECT_CAUSE: Record<QsStepRejectReason, string> = {
-  no_valid_tool_call: 'không dẫn lượt kiểm tra hợp lệ nào',
+  // "Hợp lệ" = lượt có trạng thái "Xong" (status ok): lượt lỗi hay bị chặn không tính.
+  no_valid_tool_call: 'không dẫn lượt kiểm tra nào ở trạng thái “Xong”',
   fabricated_tool_call: 'dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật',
+  // Không bao giờ tới giao diện từ một bản ghi bước (máy chủ chỉ ghi `unknown_step` ở `rejectedSteps`); giữ cho đủ kiểu.
   unknown_step: 'khoá bước không có trong cách giải này',
 };
 

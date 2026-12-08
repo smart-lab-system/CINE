@@ -18,7 +18,7 @@ import {
 import type { QsApproachView, QsStepView } from './qs-view';
 
 const EVIDENCE_HOW: Record<QsEvidenceCase, string> = {
-  executed: 'Bạn kiểm: đối chiếu số ca đạt và đầu ra ở trên với bài nộp.',
+  executed: 'Bạn kiểm: đối chiếu kết quả chạy và đầu ra ở trên với bài nộp.',
   static:
     'Bạn kiểm: mở bài nộp, đọc đúng các dòng mà nhận định nêu. Đầu ra các lượt “Đọc file” ở trên là phần file hệ thống đã đọc; nếu có dòng “còn tiếp” hoặc “đã cắt” thì phần đó chưa được xem, và nếu bước chỉ dựa trên danh sách file thì cần mở bài nộp để đối chiếu.',
   cited_unscored: 'Bạn kiểm: đối chiếu các lượt ở trên với bài nộp. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.',
@@ -31,6 +31,9 @@ const EVIDENCE_NOTE: Record<QsEvidenceCase, string> = {
   cited_unscored: 'Các lượt bên dưới là lượt hệ thống dẫn. Bước này không có điểm nên chúng không được dùng để tính điểm.',
   none: 'Chưa có bằng chứng kèm theo; đây mới là nhận định của hệ thống.',
 };
+
+/** Bước chưa được xét không có nhận định nào, nên không nói "đây mới là nhận định của hệ thống". */
+const UNMENTIONED_NOTE = 'Hệ thống không xét bước này nên không có bằng chứng.';
 
 const CHALLENGE_TINT: Record<'confirmed' | 'refuted' | 'unverified', string> = {
   confirmed: 'bg-success-subtle',
@@ -229,7 +232,9 @@ function StepBody({
       <div className="flex flex-col gap-2">
         <div className="flex flex-col gap-1">
           <h3 className="section-label">Bằng chứng</h3>
-          <p className="text-caption text-muted-foreground">{EVIDENCE_NOTE[evidenceCaseOf(step)]}</p>
+          <p className="text-caption text-muted-foreground">
+            {step.result === 'unmentioned' ? UNMENTIONED_NOTE : EVIDENCE_NOTE[evidenceCaseOf(step)]}
+          </p>
         </div>
         {step.toolCallIds.map((id) => evidenceCard(id))}
       </div>

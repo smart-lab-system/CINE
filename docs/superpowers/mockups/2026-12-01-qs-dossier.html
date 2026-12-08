@@ -437,7 +437,7 @@ function callCard(c){
     const sorted = [...c.cases].sort((a,b)=>Number(b.status!=='pass')-Number(a.status!=='pass'));
     const li = x => `<li class="${x.status!=='pass'?'f':''}">${esc(x.name)} · nhóm ${esc(x.group)} · ${x.status==='pass'?'Đạt':'Không đạt'} · ${x.ms} ms</li>`;
     const fails = sorted.filter(x=>x.status!=='pass'), passes = sorted.filter(x=>x.status==='pass');
-    body = `<p class="small" style="margin:0">${bad===0 ? `${total}/${total} ca đạt` : `${total-bad}/${total} ca đạt, ${bad} ca không đạt`}</p>
+    body = `<p class="small" style="margin:0">${bad===0 ? `${total}/${total} ca đạt` : `${total-bad}/${total} ca đạt, ${bad} ca chưa đạt`}</p>
       ${fails.length ? `<ul class="cases">${fails.map(li).join('')}</ul>` : ''}
       ${passes.length ? `<details class="cs"><summary>${fails.length ? `Xem ${passes.length} ca đạt` : `Xem cả ${passes.length} ca`}</summary><ul class="cases">${passes.map(li).join('')}</ul></details>` : ''}`;
   } else if (c.out) {
@@ -458,9 +458,9 @@ function stepBody(st_, r, cmap){
   else if (r.note) hd = `<p style="margin:0">${esc(r.note)}</p>`;
   else if (r.v==='none') hd = '<p style="margin:0">Hệ thống không nhận định bước này nên không có điểm. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.</p>';
   else hd = '<p style="margin:0">Hệ thống không ghi lý do bằng lời cho bước này. Xem bằng chứng bên dưới để tự đối chiếu.</p>';
-  const kind = r.e==='exec' ? 'Bước này dựa trên kết quả chạy.' : r.e==='static' ? 'Bước này chỉ dựa trên đọc mã, chưa chạy thử. Nên đối chiếu với bài nộp.' : 'Chưa có bằng chứng kèm theo; đây mới là nhận định của hệ thống.';
+  const kind = r.e==='exec' ? 'Bước này dựa trên kết quả chạy.' : r.e==='static' ? 'Bước này chỉ dựa trên đọc mã, chưa chạy thử. Nên đối chiếu với bài nộp.' : (r.v==='none' ? 'Hệ thống không xét bước này nên không có bằng chứng.' : 'Chưa có bằng chứng kèm theo; đây mới là nhận định của hệ thống.');
   const calls = r.calls.map(id => cmap[id] ? callCard(cmap[id]) : `<p class="warnp">Hệ thống trích lượt #${num(id)} làm căn cứ, nhưng hồ sơ chạy thật không có lượt này, nên không dùng làm bằng chứng.</p>`).join('');
-  const how = r.e==='exec' ? 'Bạn kiểm: đối chiếu số ca đạt và đầu ra ở trên với bài nộp.'
+  const how = r.e==='exec' ? 'Bạn kiểm: đối chiếu kết quả chạy và đầu ra ở trên với bài nộp.'
     : r.e==='static' ? 'Bạn kiểm: mở bài nộp, đọc đúng các dòng mà nhận định nêu. Đầu ra các lượt “Đọc file” ở trên là phần file hệ thống đã đọc; nếu có dòng “còn tiếp” hoặc “đã cắt” thì phần đó chưa được xem, và nếu bước chỉ dựa trên danh sách file thì cần mở bài nộp để đối chiếu.'
     : 'Chưa có bằng chứng hợp lệ. Nếu bạn thấy bước này đạt, mở bài nộp để kiểm rồi chấm tay.';
   const lens = r.ch ? `<div class="lens ${r.ch.s}"><p><b>Hệ thống tự kiểm tra lại: “${LENS[r.ch.s][1]}”</b> <span class="bd ${r.ch.s==='confirmed'?'met':r.ch.s==='refuted'?'not':'part'}">${LENS[r.ch.s][0]}</span></p><p class="why">${esc(r.ch.reason)}</p><p class="small" style="margin:0">Căn cứ: ${r.ch.calls.map(id=>`<a href="#${id}" style="color:var(--accent-strong);font-weight:600">#${num(id)}</a>`).join(' ')}</p></div>` : '';
@@ -535,7 +535,7 @@ function scoreCard(st_){
   const unv = st_.flags.some(f=>f.k==='approach_unverified')
     ? `<p class="warnp" style="margin-top:8px">Còn ${unchecked.length} cách chưa được kiểm tra (${unchecked.map(x=>AP[x].name).join(', ')}). Điểm này có thể thấp hơn thực tế.</p>` : '';
   const why = checked.length > 1
-    ? `Hệ thống đã kiểm tra <b>${checked.length}</b> cách giải và chọn cách có điểm đạt cao nhất. Điểm đó được tính từ nhận định của AI ở từng bước, sau khi bỏ bước không có bằng chứng hợp lệ và bước bị bác bỏ. Lời giải thích của AI về việc chọn cách không được dùng để chọn.`
+    ? `Hệ thống đã kiểm tra <b>${checked.length}</b> cách giải và chọn cách có điểm đạt cao nhất. Điểm đó được tính từ nhận định của AI ở từng bước; bước không có lượt kiểm tra hợp lệ hoặc bị bác bỏ được coi là không đạt (0 điểm). Lời giải thích của AI về việc chọn cách không được dùng để chọn.`
     : 'Hệ thống chỉ kiểm tra một cách giải.';
   const scale = mx !== M
     ? `Cách này tối đa ${mx} điểm, nhưng thang chung lấy theo cách có tổng điểm cao nhất trong rubric (${M}) để mọi cách giải được chấm trên cùng một thang.`

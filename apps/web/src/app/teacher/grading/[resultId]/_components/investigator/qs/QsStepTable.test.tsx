@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { QsStepTable } from './QsStepTable';
 import { buildQsView, type QsApproachView } from './qs-view';
-import { QS_A, QS_D, RUBRIC, STRUCTURED, TOOL_CALLS } from './qs-fixtures';
+import { QS_A, QS_D, RUBRIC, STRUCTURED, TOOL_CALLS, patchSelectedStep } from './qs-fixtures';
 
 const scrollIntoView = vi.fn();
 beforeAll(() => {
@@ -136,30 +136,24 @@ describe('QsStepTable - thân bước', () => {
       'Hệ thống ghi: Đạt, nhưng dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật nên bước này không được tính (0 điểm).',
     );
     expect(body).not.toHaveTextContent('Khi kiểm lại');
-    expect(body).not.toHaveTextContent('không dẫn lượt kiểm tra hợp lệ nào');
+    expect(body).not.toHaveTextContent('không dẫn lượt kiểm tra nào');
   });
 
-  it('bước bị loại vì không dẫn lượt hợp lệ nào: câu riêng, khác câu của lượt không có thật', () => {
-    const data = structuredClone(QS_D);
-    data.breakdown.perStep = data.breakdown.perStep.map((p) =>
-      p.stepKey === 'sw_best' ? { ...p, rejected: 'no_valid_tool_call' as const } : p,
-    );
-    renderTable(swOf(data));
+  it('bước bị loại vì không dẫn lượt nào ở trạng thái "Xong": câu riêng, khác câu của lượt không có thật', () => {
+    renderTable(swOf(patchSelectedStep(QS_D, 'sw_best', { rejected: 'no_valid_tool_call' })));
     const body = bodyOf(stepButton('Cập nhật tích lớn nhất'));
-    expect(body).toHaveTextContent('Hệ thống ghi: Đạt, nhưng không dẫn lượt kiểm tra hợp lệ nào nên bước này không được tính (0 điểm).');
+    expect(body).toHaveTextContent(
+      'Hệ thống ghi: Đạt, nhưng không dẫn lượt kiểm tra nào ở trạng thái “Xong” nên bước này không được tính (0 điểm).',
+    );
     expect(body).not.toHaveTextContent('không có trong hồ sơ chạy thật');
   });
 
-  it('bước bị loại vì dẫn lượt không có thật NHƯNG còn dẫn một lượt hợp lệ: không nói "không có lượt hợp lệ", thẻ lượt hợp lệ vẫn hiện', () => {
-    const data = structuredClone(QS_D);
-    data.breakdown.perStep = data.breakdown.perStep.map((p) =>
-      p.stepKey === 'sw_best' ? { ...p, toolCallIds: ['tc-1'] } : p,
-    );
-    renderTable(swOf(data));
+  it('bước bị loại vì dẫn lượt không có thật NHƯNG còn dẫn một lượt hợp lệ: không nói "không dẫn lượt nào", thẻ lượt hợp lệ vẫn hiện', () => {
+    renderTable(swOf(patchSelectedStep(QS_D, 'sw_best', { toolCallIds: ['tc-1'] })));
     const btn = stepButton('Cập nhật tích lớn nhất');
     const body = bodyOf(btn);
     expect(body).toHaveTextContent('dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật nên bước này không được tính');
-    expect(body).not.toHaveTextContent('không dẫn lượt kiểm tra hợp lệ nào');
+    expect(body).not.toHaveTextContent('không dẫn lượt kiểm tra nào');
     expect(within(body).getByText('#1')).toBeInTheDocument();
     // Có lượt dẫn thì chip không được nói "Không có bằng chứng".
     expect(within(btn).getByText('Có lượt dẫn')).toBeInTheDocument();
@@ -169,15 +163,13 @@ describe('QsStepTable - thân bước', () => {
 
   it('bước không đạt có dẫn lượt chạy hợp lệ: chip "Có lượt dẫn", không nói "Chưa có bằng chứng kèm theo"', () => {
     // Máy chủ ghi evidenceKind = "none" cho mọi bước không có điểm, kể cả khi bước dẫn một lượt ok (evidence-floor.ts).
-    const data = structuredClone(QS_A);
-    data.qs.approaches[0].steps = data.qs.approaches[0].steps.map((s) =>
-      s.stepKey === 'sw_prod' ? { ...s, verdict: 'not_met' as const, claimedVerdict: 'not_met' as const, evidenceKind: 'none' as const, toolCallIds: ['tc-2'] } : s,
-    );
-    data.breakdown.perStep = data.breakdown.perStep.map((p) =>
-      p.stepKey === 'sw_prod'
-        ? { ...p, verdict: 'not_met' as const, claimedVerdict: 'not_met' as const, earnedHundredths: 0, evidenceKind: 'none' as const, toolCallIds: ['tc-2'] }
-        : p,
-    );
+    const data = patchSelectedStep(QS_A, 'sw_prod', {
+      verdict: 'not_met',
+      claimedVerdict: 'not_met',
+      evidenceKind: 'none',
+      toolCallIds: ['tc-2'],
+      earnedHundredths: 0,
+    });
     renderTable(swOf(data));
     const btn = stepButton('Khởi tạo biến tích');
     const body = bodyOf(btn);
@@ -191,27 +183,29 @@ describe('QsStepTable - thân bước', () => {
   });
 
   it('bước không đạt không dẫn lượt nào vẫn là "Không có bằng chứng" (nhận định của hệ thống)', () => {
-    const data = structuredClone(QS_A);
-    data.qs.approaches[0].steps = data.qs.approaches[0].steps.map((s) =>
-      s.stepKey === 'sw_prod' ? { ...s, verdict: 'not_met' as const, claimedVerdict: 'not_met' as const, evidenceKind: 'none' as const, toolCallIds: [] } : s,
-    );
-    data.breakdown.perStep = data.breakdown.perStep.map((p) =>
-      p.stepKey === 'sw_prod'
-        ? { ...p, verdict: 'not_met' as const, claimedVerdict: 'not_met' as const, earnedHundredths: 0, evidenceKind: 'none' as const, toolCallIds: [] }
-        : p,
-    );
+    const data = patchSelectedStep(QS_A, 'sw_prod', {
+      verdict: 'not_met',
+      claimedVerdict: 'not_met',
+      evidenceKind: 'none',
+      toolCallIds: [],
+      earnedHundredths: 0,
+    });
     renderTable(swOf(data));
     const btn = stepButton('Khởi tạo biến tích');
     expect(within(btn).getByText('Không có bằng chứng')).toBeInTheDocument();
     expect(bodyOf(btn)).toHaveTextContent('Chưa có bằng chứng kèm theo; đây mới là nhận định của hệ thống.');
   });
 
+  it('bước chưa được xét: không nói "đây mới là nhận định của hệ thống" (hệ thống không nhận định gì)', () => {
+    renderTable(swOf(QS_D));
+    const body = bodyOf(stepButton('Chia đúng phần tử'));
+    expect(body).toHaveTextContent('Hệ thống không nhận định bước này nên không có điểm.');
+    expect(body).toHaveTextContent('Hệ thống không xét bước này nên không có bằng chứng.');
+    expect(body).not.toHaveTextContent('đây mới là nhận định của hệ thống');
+  });
+
   it('lượt dẫn mà hồ sơ chạy thật không có (hàng rào dự phòng): nói rõ không dùng làm bằng chứng', () => {
-    const data = structuredClone(QS_D);
-    data.breakdown.perStep = data.breakdown.perStep.map((p) =>
-      p.stepKey === 'sw_best' ? { ...p, toolCallIds: ['tc-9'] } : p,
-    );
-    renderTable(swOf(data));
+    renderTable(swOf(patchSelectedStep(QS_D, 'sw_best', { toolCallIds: ['tc-9'] })));
     expect(bodyOf(stepButton('Cập nhật tích lớn nhất'))).toHaveTextContent(
       'Hệ thống trích lượt #9 làm căn cứ, nhưng hồ sơ chạy thật không có lượt này, nên không dùng làm bằng chứng.',
     );
@@ -265,19 +259,40 @@ describe('QsStepTable - thân bước', () => {
     expect(onOpenSubmission).toHaveBeenCalledTimes(1);
   });
 
-  it('tóm tắt ca của run_tests cùng chữ với từng dòng ca ("không đạt"), khối diff cuộn ngang trong khung', () => {
+  it('tóm tắt ca của run_tests dùng "chưa đạt", khối diff của ca không đạt cuộn ngang trong khung', () => {
     renderTable(swOf(QS_D));
     const body = bodyOf(stepButton('Logic cửa sổ kích thước k'));
-    expect(body).toHaveTextContent('3/4 ca đạt, 1 ca không đạt');
+    expect(body).toHaveTextContent('3/4 ca đạt, 1 ca chưa đạt');
     const diff = within(body).getByText(/\+ 4/);
     expect(diff.tagName).toBe('PRE');
     expect(diff.className.split(/\s+/)).toEqual(expect.arrayContaining(['max-w-full', 'overflow-x-auto']));
   });
 
+  it('ca chưa có đáp án để so sánh (ran) và ca hết giờ cũng nằm trong "chưa đạt", mỗi dòng ca giữ đúng nhãn của nó', () => {
+    const structured = {
+      'tc-2': {
+        ...STRUCTURED['tc-2'],
+        cases: [
+          { name: 'vd1', group: 'mau', status: 'pass', diff: null, ms: 4 },
+          { name: 'k_bang_n', group: 'bien', status: 'fail', diff: null, ms: 4 },
+          { name: 'khong_dap_an', group: 'bien', status: 'ran', diff: null, ms: 4 },
+          { name: 'chay_lau', group: 'lon', status: 'timeout', diff: null, ms: 9000 },
+        ],
+      },
+    };
+    renderTable(swOf(QS_D), { structuredResults: structured });
+    const body = bodyOf(stepButton('Logic cửa sổ kích thước k'));
+    expect(body).toHaveTextContent('1/4 ca đạt, 3 ca chưa đạt');
+    expect(body).not.toHaveTextContent('3 ca không đạt');
+    expect(within(body).getByText(/k_bang_n/)).toHaveTextContent('Không đạt');
+    expect(within(body).getByText(/khong_dap_an/)).toHaveTextContent('Chưa có đáp án để so sánh');
+    expect(within(body).getByText(/chay_lau/)).toHaveTextContent('Hết giờ');
+  });
+
   it('dòng "Bạn kiểm" đổi theo loại bằng chứng: đã chạy, chỉ đọc mã (nêu rõ phần bị cắt), không có bằng chứng', () => {
     renderTable(swOf(QS_D));
     expect(bodyOf(stepButton('Logic cửa sổ kích thước k'))).toHaveTextContent(
-      'Bạn kiểm: đối chiếu số ca đạt và đầu ra ở trên với bài nộp.',
+      'Bạn kiểm: đối chiếu kết quả chạy và đầu ra ở trên với bài nộp.',
     );
     const staticBody = bodyOf(stepButton('Khởi tạo biên cửa sổ'));
     expect(staticBody).toHaveTextContent('Bạn kiểm: mở bài nộp, đọc đúng các dòng mà nhận định nêu.');

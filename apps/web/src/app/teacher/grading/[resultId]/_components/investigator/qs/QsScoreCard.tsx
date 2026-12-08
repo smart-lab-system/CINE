@@ -118,7 +118,7 @@ export function QsScoreCard({
             <h3 className="section-label">1. Vì sao chấm theo cách {selected.name}</h3>
             <p className="text-small">
               {view.approaches.length > 1
-                ? `Hệ thống đã kiểm tra ${view.approaches.length} cách giải và chọn cách có điểm đạt cao nhất. Điểm đó được tính từ nhận định của AI ở từng bước, sau khi bỏ bước không có bằng chứng hợp lệ và bước bị bác bỏ. Lời giải thích của AI về việc chọn cách không được dùng để chọn.`
+                ? `Hệ thống đã kiểm tra ${view.approaches.length} cách giải và chọn cách có điểm đạt cao nhất. Điểm đó được tính từ nhận định của AI ở từng bước; bước không có lượt kiểm tra hợp lệ hoặc bị bác bỏ được coi là không đạt (0 điểm). Lời giải thích của AI về việc chọn cách không được dùng để chọn.`
                 : 'Hệ thống chỉ kiểm tra một cách giải.'}
             </p>
             <ul className="flex flex-col gap-1.5">

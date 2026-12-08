@@ -179,6 +179,35 @@ export const QS_D: { qs: ResultDetailQs; breakdown: QsBreakdown } = {
   },
 };
 
+/** Phần của một bước nằm ở CẢ bản ghi `qs.approaches[].steps[]` lẫn `breakdown.perStep[]`. */
+type SharedStepPatch = Partial<Pick<QsStepRecord, 'verdict' | 'claimedVerdict' | 'toolCallIds' | 'evidenceKind' | 'rejected'>>;
+
+/**
+ * Bản sao của `data` với một bước của cách được chấm đã sửa ở CẢ HAI nguồn (bản ghi `qs` và `breakdown.perStep`),
+ * và `rejectedSteps` khớp theo. Máy chủ ghi hai nguồn từ cùng một kết quả nên chúng không bao giờ lệch nhau; test
+ * chỉ sửa một nguồn sẽ chạy trên dữ liệu không thể có. Giao diện đọc điểm từ `perStep` và ghi chú từ bản ghi.
+ */
+export function patchSelectedStep(
+  data: { qs: ResultDetailQs; breakdown: QsBreakdown },
+  stepKey: string,
+  patch: SharedStepPatch & { earnedHundredths?: number },
+): { qs: ResultDetailQs; breakdown: QsBreakdown } {
+  const next = structuredClone(data);
+  const { earnedHundredths, ...shared } = patch;
+  const approach = next.qs.approaches.find((a) => a.approachKey === next.breakdown.selectedApproachKey);
+  if (approach) approach.steps = approach.steps.map((s) => (s.stepKey === stepKey ? { ...s, ...shared } : s));
+  next.breakdown.perStep = next.breakdown.perStep.map((p) =>
+    p.stepKey === stepKey ? { ...p, ...shared, ...(earnedHundredths !== undefined ? { earnedHundredths } : {}) } : p,
+  );
+  if (shared.rejected) {
+    next.qs.rejectedSteps = [
+      ...next.qs.rejectedSteps.filter((r) => !(r.approachKey === next.breakdown.selectedApproachKey && r.stepKey === stepKey)),
+      { approachKey: next.breakdown.selectedApproachKey, stepKey, reason: shared.rejected },
+    ];
+  }
+  return next;
+}
+
 /** Lời gọi công cụ của hồ sơ mẫu. `tc-2` là gói test 12 ca, có một ca không đạt. */
 export const TOOL_CALLS: ToolCallView[] = [
   {
