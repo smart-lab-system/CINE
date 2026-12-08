@@ -27,7 +27,7 @@ export const SOURCE_LABEL: Record<
     label: 'Đọc code + chạy thử',
     variant: 'info',
     certaintyPercent: 80,
-    explain: 'Hệ thống đọc code và nhận định dựa trên kết quả chạy thử. Đủ để tự chốt khi mức chắc chắn đạt ngưỡng.',
+    explain: 'Hệ thống đọc code và nhận định dựa trên kết quả chạy thử. Đứng một mình, mức chắc chắn tối đa 80% nên không tự chốt ở ngưỡng mặc định 85%.',
   },
   llm_only: {
     label: 'Đọc code, nhận định',
