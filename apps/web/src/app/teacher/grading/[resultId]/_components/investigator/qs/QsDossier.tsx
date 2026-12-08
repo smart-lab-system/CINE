@@ -49,7 +49,10 @@ export function QsDossier({
 }) {
   const uid = useId();
   const view = useMemo(() => buildQsView({ qs, breakdown: breakdownQs, rubric }), [qs, breakdownQs, rubric]);
-  const rejectedItems = useMemo(() => rejectedItemsOf(qs, rubric), [qs, rubric]);
+  const rejectedItems = useMemo(
+    () => rejectedItemsOf(qs, rubric, breakdownQs.selectedApproachKey),
+    [qs, rubric, breakdownQs.selectedApproachKey],
+  );
   const [active, setActive] = useState(view.selectedKey);
   const [focus, setFocus] = useState<{ key: string; index: number; nonce: number } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);

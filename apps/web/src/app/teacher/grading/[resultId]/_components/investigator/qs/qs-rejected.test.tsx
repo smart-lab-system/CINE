@@ -39,9 +39,17 @@ describe('rejectedItemsOf — mục hệ thống bỏ qua khi chấm', () => {
     };
     const items = rejectedItemsOf(qs, RUBRIC);
     expect(items.approaches).toEqual([
-      { key: 'khong_co', name: 'khong_co', cause: 'khoá cách giải không có trong rubric, và vẫn chiếm một trong hai chỗ hệ thống xét' },
+      {
+        key: 'khong_co',
+        name: 'khong_co',
+        cause: 'khoá cách giải không có trong rubric (nếu là một trong hai khoá nêu đầu tiên thì vẫn chiếm một trong hai chỗ hệ thống xét)',
+      },
       { key: 'sliding_window', name: 'Sliding Window', cause: 'nêu lại, hệ thống không xét lần nêu thêm' },
-      { key: 'brute_force', name: 'Brute Force', cause: 'vượt quá hai cách hệ thống xét (khoá cách giải lạ cũng chiếm một chỗ)' },
+      {
+        key: 'brute_force',
+        name: 'Brute Force',
+        cause: 'vượt quá hai cách hệ thống xét (khoá cách giải lạ nêu trước đó cũng được tính vào hai cách này)',
+      },
     ]);
   });
 
@@ -57,11 +65,11 @@ describe('rejectedItemsOf — mục hệ thống bỏ qua khi chấm', () => {
     };
     const items = rejectedItemsOf(qs, RUBRIC);
     expect(items.approaches.map((a) => a.key)).toEqual(['sliding_window', 'khong_co']);
-    const errors = vi_consoleErrors(() => render(<QsRejectedList items={items} />));
+    const errors = consoleErrorsDuring(() => render(<QsRejectedList items={items} />));
     expect(errors).toEqual([]);
   });
 
-  it('cách vượt hai rồi lại nêu lại (extra rồi duplicate): câu của lần nêu lại không nói "lần nêu đầu được xét"', () => {
+  it('cách vượt hai rồi lại nêu lại (extra rồi duplicate): cả khoá đã bị bỏ nên chỉ hiện một dòng, với lý do đầu', () => {
     const qs = {
       ...QS_A.qs,
       rejectedApproaches: [
@@ -70,11 +78,16 @@ describe('rejectedItemsOf — mục hệ thống bỏ qua khi chấm', () => {
       ],
     };
     const items = rejectedItemsOf(qs, RUBRIC);
-    expect(items.approaches).toHaveLength(2);
-    expect(items.approaches.map((a) => a.cause).join(' ')).not.toMatch(/lần nêu đầu được xét/);
+    expect(items.approaches).toEqual([
+      {
+        key: 'brute_force',
+        name: 'Brute Force',
+        cause: 'vượt quá hai cách hệ thống xét (khoá cách giải lạ nêu trước đó cũng được tính vào hai cách này)',
+      },
+    ]);
   });
 
-  it('khoá bước lạ (không có bản bản ghi) → không có điểm; bản nêu thêm của bước còn hợp lệ → vẫn tính lần đầu', () => {
+  it('khoá bước lạ (không có bản ghi) → không có điểm; bản nêu thêm của bước còn hợp lệ → vẫn tính lần đầu', () => {
     const qs = {
       ...QS_A.qs,
       rejectedSteps: [
@@ -109,7 +122,9 @@ describe('rejectedItemsOf — mục hệ thống bỏ qua khi chấm', () => {
         { approachKey: 'sliding_window', stepKey: 'sw_best', reason: 'no_valid_tool_call' as const },
       ],
     };
-    expect(rejectedItemsOf(qs, RUBRIC).steps).toHaveLength(1);
+    const items = rejectedItemsOf(qs, RUBRIC).steps;
+    expect(items).toHaveLength(1);
+    expect(items[0].cause).toBe('dẫn tới một lượt kiểm tra không có trong hồ sơ chạy thật');
   });
 
   it('cùng khoá bước ở hai cách giải khác nhau, cả hai bị loại → hai dòng', () => {
@@ -123,6 +138,56 @@ describe('rejectedItemsOf — mục hệ thống bỏ qua khi chấm', () => {
     expect(rejectedItemsOf(qs, RUBRIC).steps.map((s) => s.approachKey)).toEqual(['sliding_window', 'brute_force']);
   });
 
+  it('bước đạt bị kiểm tra lại bác (điểm thành 0) rồi lần nêu thêm bị loại: không nói "vẫn được tính"', () => {
+    const qs = structuredClone(QS_A.qs);
+    qs.rejectedSteps = [{ approachKey: 'sliding_window', stepKey: 'sw_init', reason: 'fabricated_tool_call' }];
+    const challengeOf = (status: 'refuted' | 'confirmed') => ({
+      perStep: [{ approachKey: 'sliding_window', stepKey: 'sw_init', status, toolCallIds: [], reason: 'Kiểm lại.' }],
+      caseNotes: [],
+    });
+    const refuted = rejectedItemsOf({ ...qs, challenge: challengeOf('refuted') }, RUBRIC).steps[0];
+    expect(refuted.effect).toBe('Lần nêu đầu bị kiểm tra lại bác bỏ nên không có điểm, lần nêu thêm bị bỏ.');
+    // Xác nhận thì điểm giữ nguyên.
+    const confirmed = rejectedItemsOf({ ...qs, challenge: challengeOf('confirmed') }, RUBRIC).steps[0];
+    expect(confirmed.effect).toBe('Lần nêu đầu vẫn được tính, lần nêu thêm bị bỏ.');
+  });
+
+  it('bước của cách không được chọn để chấm: không tính vào điểm bài, kể cả khi bản ghi sạch', () => {
+    const qs = {
+      ...QS_A.qs,
+      rejectedSteps: [{ approachKey: 'brute_force', stepKey: 'bf_best', reason: 'fabricated_tool_call' as const }],
+    };
+    const notSelected = 'Cách giải này không được chọn để chấm, nên bước này không tính vào điểm bài.';
+    expect(rejectedItemsOf(qs, RUBRIC, 'sliding_window').steps[0].effect).toBe(notSelected);
+    // Chính cách đó được chọn thì bản ghi sạch vẫn được tính.
+    expect(rejectedItemsOf(qs, RUBRIC, 'brute_force').steps[0].effect).toBe('Lần nêu đầu vẫn được tính, lần nêu thêm bị bỏ.');
+    // Không biết cách nào được chọn thì không nói gì về điều đó.
+    expect(rejectedItemsOf(qs, RUBRIC).steps[0].effect).toBe('Lần nêu đầu vẫn được tính, lần nêu thêm bị bỏ.');
+    expect(rejectedItemsOf(qs, RUBRIC, null).steps[0].effect).toBe('Lần nêu đầu vẫn được tính, lần nêu thêm bị bỏ.');
+  });
+
+  it('khoá bước lạ của cách không được chọn: vẫn là "không có điểm nào" (không có bản ghi để nói gì thêm)', () => {
+    const qs = {
+      ...QS_A.qs,
+      rejectedSteps: [{ approachKey: 'brute_force', stepKey: 'khong_co', reason: 'unknown_step' as const }],
+    };
+    expect(rejectedItemsOf(qs, RUBRIC, 'sliding_window').steps[0].effect).toBe('Không có điểm nào được tính.');
+  });
+
+  it('hai khoá chỉ khác nhau ở chỗ nối bằng dấu gạch vẫn là hai dòng riêng (không đụng khoá React)', () => {
+    const qs = {
+      ...QS_A.qs,
+      rejectedSteps: [
+        { approachKey: 'a', stepKey: 'b-c', reason: 'unknown_step' as const },
+        { approachKey: 'a-b', stepKey: 'c', reason: 'unknown_step' as const },
+      ],
+    };
+    const items = rejectedItemsOf(qs, undefined);
+    expect(items.steps).toHaveLength(2);
+    const errors = consoleErrorsDuring(() => render(<QsRejectedList items={items} />));
+    expect(errors).toEqual([]);
+  });
+
   it('rubric chưa tải được → vẫn hiện, bằng khoá', () => {
     const items = rejectedItemsOf(QS_D.qs, undefined);
     expect(items.steps[0]).toMatchObject({ label: 'sw_best', approachName: 'sliding_window' });
@@ -130,7 +195,7 @@ describe('rejectedItemsOf — mục hệ thống bỏ qua khi chấm', () => {
 });
 
 /** Gom các lời gọi `console.error` trong lúc chạy `fn` (React báo key trùng bằng cách này). */
-function vi_consoleErrors(fn: () => void): unknown[][] {
+function consoleErrorsDuring(fn: () => void): unknown[][] {
   const calls: unknown[][] = [];
   const original = console.error;
   console.error = (...args: unknown[]) => {

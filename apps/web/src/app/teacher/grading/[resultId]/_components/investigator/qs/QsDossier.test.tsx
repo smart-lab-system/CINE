@@ -97,6 +97,13 @@ describe('QsDossier', () => {
     expect(screen.getByText(/vượt quá hai cách hệ thống xét/)).toBeInTheDocument();
   });
 
+  it('bước bị loại của cách không được chọn: danh sách nói rõ nó không tính vào điểm bài (lấy cách chọn từ breakdown)', () => {
+    const data = structuredClone(QS_A);
+    data.qs.rejectedSteps = [{ approachKey: 'brute_force', stepKey: 'bf_best', reason: 'fabricated_tool_call' }];
+    renderDossier(data);
+    expect(screen.getByText(/Cách giải này không được chọn để chấm, nên bước này không tính vào điểm bài\./)).toBeInTheDocument();
+  });
+
   it('bấm "Xem bằng chứng bước N" ở thẻ điểm mở đúng bước ở khối bằng chứng', () => {
     renderDossier(QS_D, 4);
     const step = screen.getByRole('button', { name: /Logic cửa sổ kích thước k/ });

@@ -45,7 +45,7 @@ Trạng thái: các dòng đánh dấu **(đã áp dụng)** đã nằm trong m�
 | có lượt dẫn | cited_unscored | Chip của bước không có điểm (không đạt, bị loại) mà hệ thống vẫn dẫn lượt kiểm tra hợp lệ; khác "không có bằng chứng" là không dẫn lượt nào | đề xuất |
 | Không dùng bảng lỗi | Không lỗi nào (cho bài rubric theo câu hỏi) | Cột "Lỗi" của bài chấm theo rubric theo câu hỏi: bài chấm theo bước, không tìm lỗi | đã áp dụng |
 | Không được tính | Bị loại, không tính điểm | Nhãn của bước hệ thống ghi đạt hoặc đạt một phần nhưng không dẫn lượt kiểm tra nào ở trạng thái "Xong", hoặc dẫn một lượt không có trong hồ sơ chạy thật; bước được 0 điểm | đã áp dụng |
-| Hệ thống đã bỏ qua N mục khi chấm | Bị lỗi, bị reject, rejectedSteps | Dòng tóm tắt của danh sách cách giải và bước hệ thống không dùng để tính điểm (cách thứ ba trở đi, khoá lạ, nêu trùng, bước bị loại bằng chứng); là chỗ duy nhất nói lý do và thấy khoá lạ hay lần nêu thêm (cách thứ ba còn hiện ở bảng như "chưa được kiểm tra") | đề xuất |
+| Hệ thống đã bỏ qua N mục khi chấm | Bị lỗi, bị reject, rejectedSteps | Dòng tóm tắt của danh sách cách giải và bước hệ thống không dùng để tính điểm (cách thứ ba trở đi, khoá lạ, nêu trùng, bước bị loại bằng chứng); là chỗ duy nhất nói lý do một cách giải bị bỏ và thấy khoá lạ hay lần nêu thêm (bước bị loại còn hiện ở bảng bước với nhãn "Không được tính"; cách thứ ba còn hiện ở khối cách giải như "chưa được kiểm tra") | đề xuất |
 | Chưa được xét | Bỏ sót, không kiểm tra | Nhãn của bước agent không nhắc tới; được 0 điểm, khác với "Chưa đạt" | đã áp dụng |
 | Được chấm | Đã chọn, cách chính | Nhãn của cách giải có điểm tính ra cho bài | đã áp dụng |
 | Đã kiểm tra | Đã xét, đã duyệt | Nhãn của cách giải hệ thống đã xem nhưng không được chọn để chấm | đã áp dụng |

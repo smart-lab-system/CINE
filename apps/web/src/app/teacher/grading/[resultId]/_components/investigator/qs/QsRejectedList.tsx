@@ -5,8 +5,10 @@ import type { QsRejectedItems } from './qs-rejected';
 
 /**
  * Danh sách mục hệ thống bỏ qua khi chấm (cách giải và bước bị từ chối bằng chứng). Không có mục nào thì không hiện gì.
- * Bước có bản ghi cũng hiện ở bảng bước với nhãn "Không được tính"; danh sách này là chỗ DUY NHẤT nói LÝ DO một cách giải
- * hay bước bị bỏ qua (cách thứ ba chỉ hiện ở bảng như "chưa được kiểm tra"), và là chỗ duy nhất thấy khoá lạ và lần nêu thêm. Thu gọn mặc định nhưng dòng tóm tắt luôn thấy, nên cờ "Bằng chứng không khớp lượt kiểm tra thật" có chỗ để đối chiếu.
+ * Bước có bản ghi bị loại cũng hiện ở bảng bước với nhãn "Không được tính" và lý do của nó. Danh sách này là chỗ DUY NHẤT
+ * nói lý do một cách giải bị bỏ (cách thứ ba chỉ hiện ở khối cách giải như "chưa được kiểm tra", không lý do) và là chỗ
+ * duy nhất thấy khoá lạ, khoá bước lạ và lần nêu thêm. Thu gọn mặc định nhưng dòng tóm tắt luôn thấy, nên cờ "Bằng chứng
+ * không khớp lượt kiểm tra thật" có chỗ để đối chiếu.
  */
 export function QsRejectedList({ items }: { items: QsRejectedItems }) {
   const total = items.approaches.length + items.steps.length;
@@ -26,7 +28,7 @@ export function QsRejectedList({ items }: { items: QsRejectedItems }) {
             <h3 className="section-label">Cách giải bị bỏ qua</h3>
             <ul className="flex flex-col gap-1">
               {items.approaches.map((a) => (
-                <li key={`approach-${a.key}-${a.cause}`} className="break-words">
+                <li key={JSON.stringify(['approach', a.key])} className="break-words">
                   Cách “{a.name}”: {a.cause}.
                 </li>
               ))}
@@ -38,7 +40,7 @@ export function QsRejectedList({ items }: { items: QsRejectedItems }) {
             <h3 className="section-label">Bước bị bỏ qua</h3>
             <ul className="flex flex-col gap-1">
               {items.steps.map((s) => (
-                <li key={`step-${s.approachKey}-${s.stepKey}`} className="break-words">
+                <li key={JSON.stringify(['step', s.approachKey, s.stepKey])} className="break-words">
                   Bước “{s.label}” của cách “{s.approachName}”: {s.cause}. {s.effect}
                 </li>
               ))}
