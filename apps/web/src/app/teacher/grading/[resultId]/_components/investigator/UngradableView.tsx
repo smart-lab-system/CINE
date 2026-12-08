@@ -42,9 +42,11 @@ export function UngradableView({
         </div>
         <p className="max-w-[640px] text-small text-muted-foreground">{ungradableReason}</p>
         <div className="max-w-[680px] rounded-md bg-surface-2 p-3.5 text-small">
-          <strong>Vì sao không cho điểm, thay vì cho một điểm tạm.</strong> Chấm theo kiểu trừ lỗi, một cuộc điều tra
-          không chạy được gì sẽ không tìm ra lỗi nào - và nếu cứ tính, bài sẽ ra <strong>điểm tối đa</strong>. "Không
-          tìm thấy lỗi" không có nghĩa là "không có lỗi".
+          <strong>Vì sao không cho điểm, thay vì cho một điểm tạm.</strong> Một cuộc điều tra không chạy được gì thì
+          không có căn cứ để chấm. Chấm theo kiểu trừ lỗi, không tìm ra lỗi nào nên bài ra <strong>điểm tối đa</strong>;
+          chấm theo bước của cách giải, không xác minh được bước nào nên bài ra <strong>0 điểm</strong>. Cả hai đều là
+          điểm không có căn cứ: "không tìm thấy lỗi" không có nghĩa là "không có lỗi", và "chưa xác minh được" không có
+          nghĩa là "làm sai".
         </div>
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold">Bạn có thể</span>

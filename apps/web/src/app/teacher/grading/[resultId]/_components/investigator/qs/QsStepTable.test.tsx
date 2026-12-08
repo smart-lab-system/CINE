@@ -319,6 +319,39 @@ describe('QsStepTable - thân bước', () => {
     expect(body).toHaveTextContent('Chạy thử xác nhận.');
   });
 
+  it('lượt do chính lần kiểm tra lại chạy (mã có tiền tố, máy chủ không lưu nội dung): nói đúng như vậy, không bảo là "không có trong hồ sơ"', () => {
+    const data = structuredClone(QS_A);
+    data.qs.challenge = {
+      caseNotes: [],
+      perStep: [
+        { approachKey: 'sliding_window', stepKey: 'sw_prod', status: 'refuted', toolCallIds: ['tinh_dung-tc-1', 'tinh_dung-tc-2'], reason: 'Tự chạy thử, kết quả khác.' },
+      ],
+    };
+    data.breakdown.perStep = data.breakdown.perStep.map((p) => (p.stepKey === 'sw_prod' ? { ...p, challenge: 'refuted' as const } : p));
+    renderTable(swOf(data));
+    const body = bodyOf(stepButton('Khởi tạo biến tích'));
+    expect(body).toHaveTextContent('Lần kiểm tra lại tự chạy 2 lượt riêng');
+    expect(body).toHaveTextContent('Tự chạy thử, kết quả khác.');
+    // Không in mã thô của lăng kính, không báo hồ sơ thiếu lượt.
+    expect(body).not.toHaveTextContent('tinh_dung');
+    expect(body).not.toHaveTextContent('không có lượt này');
+    expect(body).not.toHaveTextContent('Căn cứ');
+  });
+
+  it('phản biện dẫn lẫn mã lượt của lần chấm chính và mã lượt riêng: Căn cứ chỉ liệt kê mã tra được', () => {
+    const data = structuredClone(QS_A);
+    data.qs.challenge = {
+      caseNotes: [],
+      perStep: [{ approachKey: 'sliding_window', stepKey: 'sw_prod', status: 'confirmed', toolCallIds: ['tc-3', 'tinh_dung-tc-1'], reason: 'Xác nhận.' }],
+    };
+    data.breakdown.perStep = data.breakdown.perStep.map((p) => (p.stepKey === 'sw_prod' ? { ...p, challenge: 'confirmed' as const } : p));
+    renderTable(swOf(data));
+    const body = bodyOf(stepButton('Khởi tạo biến tích'));
+    expect(body).toHaveTextContent('Căn cứ #3');
+    expect(body).toHaveTextContent('Lần kiểm tra lại tự chạy 1 lượt riêng');
+    expect(body).not.toHaveTextContent('tinh_dung');
+  });
+
   it('cách không được chấm mà rubric không có mô tả bước: báo "Không tải được mô tả bước của cách này"', () => {
     const view = buildQsView({ ...QS_A, rubric: undefined });
     const bf = view.approaches.find((a) => a.key === 'brute_force')!;

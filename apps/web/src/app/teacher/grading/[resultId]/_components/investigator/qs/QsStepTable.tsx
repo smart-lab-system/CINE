@@ -42,6 +42,8 @@ const CHALLENGE_TINT: Record<'confirmed' | 'refuted' | 'unverified', string> = {
 };
 
 const callNumber = (id: string) => id.replace('tc-', '');
+/** Lượt của lần chấm chính mang mã `tc-N`; lượt của lần kiểm tra lại mang thêm tiền tố (`tinh_dung-tc-N`). */
+const isRunId = (id: string) => /^tc-\d+$/.test(id);
 
 /**
  * Danh sách bước của một cách giải dạng accordion (spec B §5.10). Mỗi bước: số, mô tả, nhãn kết quả bằng chữ,
@@ -200,7 +202,12 @@ function StepBody({
     );
   };
   // Lượt mà phản biện dẫn nhưng bước này không dẫn: hiện luôn thẻ trong khối phản biện.
-  const challengeOnly = (step.challenge?.toolCallIds ?? []).filter((id) => !step.toolCallIds.includes(id));
+  // Lượt do CHÍNH lần kiểm tra lại chạy (mã có tiền tố) không nằm trong hồ sơ chạy của lần chấm chính, nên không tra được thẻ;
+  // máy chủ chỉ giữ mã của chúng. Chỉ mã `tc-N` mới tra được và mới được coi là "thiếu" khi không thấy.
+  const challengeIds = step.challenge?.toolCallIds ?? [];
+  const runIds = challengeIds.filter(isRunId);
+  const ownLensCalls = challengeIds.length - runIds.length;
+  const challengeOnly = runIds.filter((id) => !step.toolCallIds.includes(id));
 
   return (
     <>
@@ -248,8 +255,13 @@ function StepBody({
             </span>
           </p>
           {step.challenge.reason && <p className="text-muted-foreground">{step.challenge.reason}</p>}
-          {step.challenge.toolCallIds.length > 0 && (
-            <p className="text-caption">Căn cứ {step.challenge.toolCallIds.map((id) => `#${callNumber(id)}`).join(', ')}</p>
+          {runIds.length > 0 && (
+            <p className="text-caption">Căn cứ {runIds.map((id) => `#${callNumber(id)}`).join(', ')}</p>
+          )}
+          {ownLensCalls > 0 && (
+            <p className="text-caption text-muted-foreground">
+              Lần kiểm tra lại tự chạy {ownLensCalls} lượt riêng để đối chiếu. Hệ thống không lưu nội dung các lượt này nên không xem lại được ở đây.
+            </p>
           )}
           {challengeOnly.map((id) => evidenceCard(id))}
         </div>

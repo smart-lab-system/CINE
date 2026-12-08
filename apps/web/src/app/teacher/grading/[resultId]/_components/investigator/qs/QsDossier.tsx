@@ -154,7 +154,7 @@ export function QsDossier({
             </details>
           )}
         </section>
-        <ChallengeNotes notes={detail.challengeNotes} />
+        <ChallengeNotes notes={detail.challengeNotes} qs />
       </div>
 
       <SubmissionPreviewModal open={previewOpen} onOpenChange={setPreviewOpen} items={previewItems} activeIndex={0} />

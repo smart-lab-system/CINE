@@ -97,6 +97,10 @@ describe('lensLabel (spec §5.8a: câu hỏi của góc kiểm)', () => {
     expect(lensLabel('qua_tay')).toBe('Trừ vậy có nặng quá không?');
     expect(lensLabel('bo_sot')).toBe('Có bỏ sót lỗi nào không?');
     expect(lensLabel('gian_lan')).toBe('Có dấu hiệu gian lận không?');
+    // Rubric theo câu hỏi không có "lỗi": góc Bỏ sót hỏi về bước đã làm đúng; các góc khác giữ nhãn chung.
+    expect(lensLabel('bo_sot', true)).toBe('Có bước nào làm đúng mà bị bỏ sót không?');
+    expect(lensLabel('gian_lan', true)).toBe('Có dấu hiệu gian lận không?');
+    expect(lensLabel('khong_co', true)).toBe('khong_co');
   });
 });
 

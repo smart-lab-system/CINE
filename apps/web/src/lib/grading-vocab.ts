@@ -69,8 +69,12 @@ const LENS_LABEL: Record<string, string> = {
   bo_sot: 'Có bỏ sót lỗi nào không?',
   gian_lan: 'Có dấu hiệu gian lận không?',
 };
-export function lensLabel(key: string): string {
-  return LENS_LABEL[key] ?? key;
+/** Rubric theo câu hỏi không có "lỗi": góc Bỏ sót hỏi về bước đã làm đúng mà hệ thống không ghi nhận. */
+const QS_LENS_LABEL: Record<string, string> = {
+  bo_sot: 'Có bước nào làm đúng mà bị bỏ sót không?',
+};
+export function lensLabel(key: string, qs = false): string {
+  return (qs ? QS_LENS_LABEL[key] : undefined) ?? LENS_LABEL[key] ?? key;
 }
 
 /** Tên VIỆC hiện đầu mỗi dòng đường điều tra - không phải tên công cụ (spec §2.2, sửa vi phạm #3). */
