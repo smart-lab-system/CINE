@@ -1,9 +1,16 @@
 import { BLOCKS_FINALIZE, canTransition, GRADING_STATUSES, GRADING_TRANSITIONS } from './grading-transitions';
 
 describe('bảng chuyển trạng thái §14.3', () => {
-  it('đúng 15 cặp: 8 có từ trước + 7 cặp mới của §14.3 (sáu dòng Thêm, một dòng hai nguồn)', () => {
-    expect(GRADING_TRANSITIONS).toHaveLength(15);
-    expect(new Set(GRADING_TRANSITIONS.map(([f, t]) => `${f}>${t}`)).size).toBe(15);
+  it('đúng 16 cặp: 8 có từ trước + 7 cặp mới của §14.3 (sáu dòng Thêm, một dòng hai nguồn) + 1 cặp chấm lại bằng AI', () => {
+    expect(GRADING_TRANSITIONS).toHaveLength(16);
+    expect(new Set(GRADING_TRANSITIONS.map(([f, t]) => `${f}>${t}`)).size).toBe(16);
+  });
+
+  it('cặp thứ 16 là auto_approved → ai_grading (bb4e1a34, migration 1790700000000): bài đã có điểm AI được chấm lại', () => {
+    expect(canTransition('auto_approved', 'ai_grading')).toBe(true);
+    // Bài đã chốt thì không còn đường quay về chấm lại.
+    expect(canTransition('finalized', 'ai_grading')).toBe(false);
+    expect(canTransition('exported', 'ai_grading')).toBe(false);
   });
 
   it('không cặp nào tự trỏ về chính nó, và mọi trạng thái đều có trong enum', () => {
