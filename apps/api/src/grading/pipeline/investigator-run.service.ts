@@ -63,8 +63,8 @@ export class InvestigatorRunService {
       return;
     }
     // Rubric theo câu hỏi (spec B, D8/K6): cờ tắt thì job đã nằm sẵn trong hàng đợi KHÔNG được ra điểm sai thang — đường
-    // điều tra nạp mọi tiêu chí của mọi cách giải. Không gọi model, không gọi sandbox khi khoá chặn. Cờ chỉ được đọc ở đây
-    // (và ở `isQsOnInvestigator` lúc xếp job), không ở `ScoreService` hay `decideQs`.
+    // điều tra nạp mọi tiêu chí của mọi cách giải. Không gọi model, không gọi sandbox khi khoá chặn. Chốt chặn này đọc cờ ở đây
+    // (và ở `isQsOnInvestigator`, dùng lúc xếp job và lúc chấm lại). `ScoreService` và `decideQs` không đọc cờ.
     if (hasQs(built.ctx) && !readQsInvestigationEnabled(process.env).enabled) {
       await this.scores.finishUngradable(resultId, attemptId, {
         class: 'system',
