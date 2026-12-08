@@ -81,6 +81,22 @@ describe('QsDossier', () => {
     expect(screen.getByText('Các lượt kiểm tra khác (1): không gắn với bước nào của cách giải này')).toBeInTheDocument();
   });
 
+  it('có mục bị từ chối (cờ "bằng chứng bị từ chối" có chỗ để đối chiếu): danh sách "bỏ qua" hiện ở khối bằng chứng; bài sạch không hiện', () => {
+    const { unmount } = renderDossier(QS_D, 4);
+    expect(screen.getByText('Hệ thống đã bỏ qua 1 mục khi chấm bài này')).toBeInTheDocument();
+    unmount();
+    renderDossier(QS_A);
+    expect(screen.queryByText(/Hệ thống đã bỏ qua/)).toBeNull();
+  });
+
+  it('cách giải thứ ba (chỉ có ở danh sách báo cáo, không có ở bảng bước) vẫn thấy được', () => {
+    const data = structuredClone(QS_A);
+    data.qs.rejectedApproaches = [{ approachKey: 'brute_force', reason: 'extra_approach' }];
+    renderDossier(data);
+    expect(screen.getByText('Hệ thống đã bỏ qua 1 mục khi chấm bài này')).toBeInTheDocument();
+    expect(screen.getByText(/là cách thứ ba trở đi/)).toBeInTheDocument();
+  });
+
   it('bấm "Xem bằng chứng bước N" ở thẻ điểm mở đúng bước ở khối bằng chứng', () => {
     renderDossier(QS_D, 4);
     const step = screen.getByRole('button', { name: /Logic cửa sổ kích thước k/ });

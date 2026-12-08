@@ -12,8 +12,10 @@ import { ChallengeNotes } from '../ChallengeNotes';
 import { CoverageSection } from '../CoverageSection';
 import { DecisionBlock } from '../DecisionBlock';
 import { QsApproachPanel, qsPanelId, qsTabId } from './QsApproachPanel';
+import { QsRejectedList } from './QsRejectedList';
 import { QsScoreCard } from './QsScoreCard';
 import { QsStepTable } from './QsStepTable';
+import { rejectedItemsOf } from './qs-rejected';
 import { buildQsView, type RubricApproachLite } from './qs-view';
 
 /**
@@ -47,6 +49,7 @@ export function QsDossier({
 }) {
   const uid = useId();
   const view = useMemo(() => buildQsView({ qs, breakdown: breakdownQs, rubric }), [qs, breakdownQs, rubric]);
+  const rejectedItems = useMemo(() => rejectedItemsOf(qs, rubric), [qs, rubric]);
   const [active, setActive] = useState(view.selectedKey);
   const [focus, setFocus] = useState<{ key: string; index: number; nonce: number } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -136,6 +139,7 @@ export function QsDossier({
               onOpenSubmission={() => setPreviewOpen(true)}
             />
           </div>
+          <QsRejectedList items={rejectedItems} />
           {otherCalls.length > 0 && (
             <details className="border-t border-border pt-2">
               <summary className="min-h-[32px] cursor-pointer py-1.5 text-small font-semibold">
