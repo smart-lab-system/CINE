@@ -100,7 +100,7 @@ function ManualScoreForm({
       <DialogHeader>
         <DialogTitle>Chấm tay bài này</DialogTitle>
       </DialogHeader>
-      <p className="text-caption text-muted-foreground">
+      <p className="rounded-lg border border-warning/40 bg-warning-subtle px-3 py-2 text-caption text-warning-strong">
         Từ lúc lưu, điểm bài này không đổi theo quy tắc hay giá nữa - kể cả khi bạn sửa Bảng lỗi sau đó.
       </p>
       {published && (

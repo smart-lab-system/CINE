@@ -133,10 +133,34 @@ export function SessionList({ sessions, loading, error }: { sessions: SessionOve
     setView({ ...view, sortKey: key, sortDir: view.sortKey === key ? (view.sortDir === 'asc' ? 'desc' : 'asc') : DEFAULT_SORT_DIR[key] });
 
   const presetValue = `${view.sortKey}:${view.sortDir}`;
+  const kpi = useMemo(() => {
+    if (!counts) return null;
+    const totalSubmitted = rows.reduce((sum, r) => sum + r.session.fullySubmittedCount + r.session.partialCount, 0);
+    const attentionPapers = rows.reduce((sum, r) => sum + r.counts.needsYou + r.counts.audit + r.counts.ungradable, 0);
+    const gradingPapers = rows.reduce((sum, r) => sum + r.counts.grading, 0);
+    return {
+      totalSessions: rows.length,
+      totalSubmitted,
+      attentionSessions: counts.attention,
+      attentionPapers,
+      gradingSessions: counts.running,
+      gradingPapers,
+      doneSessions: counts.ready + counts.done,
+      finalisedSessions: counts.done,
+    };
+  }, [counts, rows]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <PageHeader title="Chấm điểm" description="Chọn một phiên thi để chuẩn bị, chấm và chốt điểm. Hệ thống chỉ làm việc với bài đã thu." />
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Chấm điểm"
+        description="Chọn một phiên thi để chuẩn bị, chấm và chốt điểm. Hệ thống chỉ làm việc với bài đã thu."
+        actions={
+          <span className="hidden items-center gap-1.5 text-caption text-muted-foreground sm:inline-flex">
+            Nhấn <kbd className="rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">/</kbd> để tìm nhanh
+          </span>
+        }
+      />
 
       {error && (
         <Alert variant="destructive">
@@ -170,9 +194,34 @@ export function SessionList({ sessions, loading, error }: { sessions: SessionOve
 
       {!loading && rows.length > 0 && (
         <>
+          {kpi && (
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Tổng quan các phiên chấm">
+              <div className="flex flex-col gap-1 rounded-xl border border-border bg-surface p-4 shadow-sm">
+                <span className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">Phiên có bài thu</span>
+                <span className="text-h2 font-bold tabular-nums text-foreground">{kpi.totalSessions} phiên</span>
+                <span className="text-caption tabular-nums text-muted-foreground">{kpi.totalSubmitted} bài đã thu</span>
+              </div>
+              <div className="flex flex-col gap-1 rounded-xl border border-border border-l-4 border-l-warning bg-surface p-4 shadow-sm">
+                <span className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">Cần bạn xem / duyệt</span>
+                <span className="text-h2 font-bold tabular-nums text-warning-strong">{kpi.attentionSessions} phiên</span>
+                <span className="text-caption tabular-nums text-muted-foreground">{kpi.attentionPapers} bài đang chờ quyết định</span>
+              </div>
+              <div className="flex flex-col gap-1 rounded-xl border border-border border-l-4 border-l-info bg-surface p-4 shadow-sm">
+                <span className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">Đang chấm AI</span>
+                <span className="text-h2 font-bold tabular-nums text-info-strong">{kpi.gradingSessions} phiên</span>
+                <span className="text-caption tabular-nums text-muted-foreground">{kpi.gradingPapers} bài đang xử lý</span>
+              </div>
+              <div className="flex flex-col gap-1 rounded-xl border border-border border-l-4 border-l-success bg-surface p-4 shadow-sm">
+                <span className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">Sẵn sàng chốt / Đã chốt</span>
+                <span className="text-h2 font-bold tabular-nums text-success-strong">{kpi.doneSessions} phiên</span>
+                <span className="text-caption tabular-nums text-muted-foreground">{kpi.finalisedSessions} phiên đã chốt</span>
+              </div>
+            </div>
+          )}
+
           <StatusTabs counts={counts} value={filters.status} onChange={(status) => setFilters({ ...filters, status })} />
 
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border bg-surface p-3 shadow-sm">
             <div className="min-w-0 flex-1">
               <FilterBar filters={filters} options={options} noRubricCount={noRubricCount} onChange={setFilters} searchRef={searchRef} />
             </div>

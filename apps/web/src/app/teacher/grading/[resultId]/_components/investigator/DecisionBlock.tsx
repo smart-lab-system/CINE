@@ -60,23 +60,32 @@ export function DecisionBlock({
   return (
     <aside
       aria-label="Quyết định của bạn"
-      className={`flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 ${className}`.trim()}
+      className={`flex flex-col gap-3 rounded-xl border border-accent/50 bg-surface p-5 shadow-sm ${className}`.trim()}
     >
-      <h2 className="section-label">Quyết định của bạn</h2>
-
-      {confidence !== undefined && (
-        <p className="text-caption text-muted-foreground">
-          Mức chắc chắn:{' '}
-          <span className="font-semibold text-foreground tabular-nums">
-            {paused || confidence === null || !Number.isFinite(confidence) ? 'Chưa đo được' : percentOf(confidence)}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="section-label text-accent-strong">Quyết định của bạn</h2>
+        {confidence !== undefined && (
+          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-caption text-muted-foreground">
+            Mức chắc chắn:{' '}
+            <span className="font-semibold text-foreground tabular-nums">
+              {paused || confidence === null || !Number.isFinite(confidence) ? 'Chưa đo được' : percentOf(confidence)}
+            </span>
           </span>
+        )}
+      </div>
+
+      {recorded && (
+        <p className="rounded-lg border border-success/30 bg-success-subtle px-3 py-2 text-small font-medium text-success-strong">
+          Bạn đã ghi nhận bài này.
         </p>
       )}
 
-      {recorded && <p className="text-small">Bạn đã ghi nhận bài này.</p>}
-
       {!recorded && currentScore !== null && confirmKey !== null && (
-        <Button disabled={confirm.isPending} onClick={() => confirm.mutate({ key: confirmKey, resultIds: [resultId] })}>
+        <Button
+          className="w-full"
+          disabled={confirm.isPending}
+          onClick={() => confirm.mutate({ key: confirmKey, resultIds: [resultId] })}
+        >
           Chấp nhận điểm {formatVnPoints(currentScore)}
         </Button>
       )}
@@ -87,7 +96,7 @@ export function DecisionBlock({
         </p>
       )}
 
-      <Button variant="outline" onClick={onOpenManualScore}>
+      <Button className="w-full" variant="outline" onClick={onOpenManualScore}>
         Chấm tay…
       </Button>
 
@@ -96,7 +105,7 @@ export function DecisionBlock({
           <AlertDescription>{confirm.error.message}</AlertDescription>
         </Alert>
       )}
-      {outcome && outcome.confirmed > 0 && <p className="text-caption">Đã ghi nhận bài này.</p>}
+      {outcome && outcome.confirmed > 0 && <p className="text-caption font-medium text-success-strong">Đã ghi nhận bài này.</p>}
       {outcome && outcome.confirmed === 0 && skipped && (
         <p className="text-caption text-warning-strong">Chưa ghi nhận: {SKIP_TEXT[skipped]}.</p>
       )}

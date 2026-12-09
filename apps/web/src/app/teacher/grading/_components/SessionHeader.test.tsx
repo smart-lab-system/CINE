@@ -55,4 +55,36 @@ describe('SessionHeader', () => {
     expect(link.className).toContain('bg-surface');
     expect(screen.queryByText(/bài chưa xong/)).not.toBeInTheDocument();
   });
+
+  it('khi đang ở trang chuẩn bị chấm (phase="prepare"): không hiện nút Chốt điểm phiên hay Xem bước chuẩn bị', () => {
+    render(
+      <SessionHeader
+        session={session}
+        sessionId="s1"
+        resultCount={0}
+        systemFailed={0}
+        prepareReviewHref="/teacher/grading?sessionId=s1&view=prepare"
+        phase="prepare"
+      />,
+    );
+    expect(screen.queryByRole('link', { name: 'Chốt điểm phiên' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chốt điểm phiên' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Xem bước chuẩn bị' })).not.toBeInTheDocument();
+    expect(screen.getByText('Chưa bắt đầu chấm')).toBeInTheDocument();
+  });
+
+  it('khi đang chấm AI (phase="running"): không hiện nút Chốt điểm phiên', () => {
+    render(
+      <SessionHeader
+        session={session}
+        sessionId="s1"
+        resultCount={5}
+        systemFailed={0}
+        remaining={3}
+        phase="running"
+      />,
+    );
+    expect(screen.queryByRole('link', { name: 'Chốt điểm phiên' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chốt điểm phiên' })).not.toBeInTheDocument();
+  });
 });

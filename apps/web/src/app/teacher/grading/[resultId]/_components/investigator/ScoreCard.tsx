@@ -16,10 +16,14 @@ export function ScoreCard({
   // (setManualScore không xoá nó - review I2).
   if (currentScoreSource === 'manual') {
     return (
-      <section className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
-        <span className="text-caption font-semibold text-muted-foreground">Điểm - do bạn chấm tay</span>
-        <span className="text-3xl font-semibold tabular-nums">{formatVnPoints(currentScore)}</span>
-        <p className="text-caption text-muted-foreground">
+      <section className="flex flex-col justify-between gap-2.5 rounded-xl border border-border bg-surface p-5 shadow-sm">
+        <div className="flex flex-col gap-1">
+          <span className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">Điểm - do bạn chấm tay</span>
+          <span className="text-[44px] font-bold leading-none tracking-tight tabular-nums text-foreground">
+            {formatVnPoints(currentScore)}
+          </span>
+        </div>
+        <p className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-caption text-muted-foreground">
           Điểm này không theo công thức quy tắc/giá - bạn đã chấm tay bài này.
         </p>
       </section>
@@ -32,10 +36,12 @@ export function ScoreCard({
   // trong khi nó chạy bình thường.
   if (breakdown?.ungradable) {
     return (
-      <section className="flex flex-col gap-2 rounded-lg border border-warning bg-warning/5 p-4">
-        <span className="text-caption font-semibold text-muted-foreground">Điểm</span>
-        <span className="text-3xl font-semibold tabular-nums text-muted-foreground">-</span>
-        <p className="text-small text-warning-strong">{breakdown.ungradable.reason}</p>
+      <section className="flex flex-col justify-between gap-2.5 rounded-xl border border-warning/60 bg-warning-subtle p-5 shadow-sm">
+        <div className="flex flex-col gap-1">
+          <span className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">Điểm</span>
+          <span className="text-[44px] font-bold leading-none tabular-nums text-muted-foreground">-</span>
+        </div>
+        <p className="text-small font-medium text-warning-strong">{breakdown.ungradable.reason}</p>
         <p className="text-caption text-muted-foreground">
           Cuộc điều tra đã đọc và chạy được bài làm này - hệ thống chỉ từ chối tự cho điểm. Chấm tay để bài này có
           điểm.
@@ -45,26 +51,55 @@ export function ScoreCard({
   }
 
   const total = breakdown?.perCriterion.reduce((sum, c) => sum + c.maxHundredths, 0) ?? 0;
+  const totalDeducted = breakdown?.perCriterion.reduce((sum, c) => sum + c.deductedHundredths, 0) ?? 0;
   const terms = (breakdown?.perCriterion ?? []).filter((c) => c.deductedHundredths > 0);
 
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
-      <span className="text-caption font-semibold text-muted-foreground">
-        {currentScoreSource === 'finalized' ? 'Điểm - đã chốt' : 'Điểm tạm tính'}
-      </span>
-      <span className="text-3xl font-semibold tabular-nums">{formatVnPoints(currentScore)}</span>
+    <section className="flex flex-col justify-between gap-3.5 rounded-xl border border-border bg-surface p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <span className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">
+            {currentScoreSource === 'finalized' ? 'Điểm - đã chốt' : 'Điểm tạm tính'}
+          </span>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[44px] font-bold leading-none tracking-tight tabular-nums text-foreground">
+              {formatVnPoints(currentScore)}
+            </span>
+            {breakdown && total > 0 && (
+              <span className="text-body font-semibold tabular-nums text-muted-foreground">
+                / {formatVnPoints(total / 100)}
+              </span>
+            )}
+          </div>
+        </div>
+        {breakdown && totalDeducted > 0 && (
+          <span className="rounded-full bg-danger-subtle px-2.5 py-0.5 text-caption font-semibold tabular-nums text-danger-strong">
+            −{formatVnPoints(totalDeducted / 100)} điểm trừ
+          </span>
+        )}
+      </div>
+
       {breakdown && (
-        <p className="font-mono text-small text-muted-foreground">
-          {formatVnPoints(total / 100)}
-          {terms.map((c) => ` − ${formatVnPoints(c.deductedHundredths / 100)}`).join('')} = {formatVnPoints(currentScore)}
-        </p>
+        <div className="flex flex-col gap-2">
+          <p className="rounded-lg border border-border bg-surface-2 px-3 py-2 font-mono text-small tabular-nums text-foreground">
+            {formatVnPoints(total / 100)}
+            {terms.map((c) => ` − ${formatVnPoints(c.deductedHundredths / 100)}`).join('')} = {formatVnPoints(currentScore)}
+          </p>
+          {terms.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {terms.map((c) => (
+                <p
+                  key={c.key}
+                  className="rounded-md border border-danger/25 bg-danger-subtle px-2 py-0.5 text-caption font-medium tabular-nums text-danger-strong"
+                >
+                  {c.key}: −{formatVnPoints(c.deductedHundredths / 100)}
+                  {c.capped && ' (chạm trần)'}
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
       )}
-      {terms.map((c) => (
-        <p key={c.key} className="text-caption text-muted-foreground">
-          {c.key}: −{formatVnPoints(c.deductedHundredths / 100)}
-          {c.capped && ' (chạm trần)'}
-        </p>
-      ))}
       <p className="text-caption text-muted-foreground">Điểm bị trừ lấy từ Bảng lỗi — hệ thống không tự đặt con số nào.</p>
     </section>
   );

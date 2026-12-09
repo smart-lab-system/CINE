@@ -94,7 +94,7 @@ export function QsDossier({
 
   return (
     // `grid-cols-1` (= minmax(0,1fr)) cả ở màn hẹp: cột mặc định là `auto` nên một dòng diff dài làm cả trang tràn ngang.
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_404px]">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="order-1 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-1">
         <QsScoreCard
           currentScore={detail.currentScore}
@@ -124,7 +124,10 @@ export function QsDossier({
       </div>
 
       <div className="order-3 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-2">
-        <section aria-labelledby={`${uid}-evidence`} className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
+        <section
+          aria-labelledby={`${uid}-evidence`}
+          className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-5 shadow-sm"
+        >
           <h2 id={`${uid}-evidence`} className="section-label">
             Cách giải và bằng chứng
           </h2>

@@ -115,10 +115,22 @@ export function RunningPanel({
         stopped={online && stopped > 0 ? { count: stopped, regradable: Math.min(systemStopped, stopped) } : null}
       />
 
-      <div data-stale={stale} className={`flex flex-col gap-3 ${stale ? 'opacity-60' : ''}`}>
-        <p className="text-body font-semibold tabular-nums">
-          {withResult}/{progress.total} bài đã có kết quả · {progress.pending} đang chấm
-        </p>
+      <div
+        data-stale={stale}
+        className={`flex flex-col gap-3 rounded-xl border border-border bg-surface p-5 shadow-sm ${stale ? 'opacity-60' : ''}`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-body font-semibold tabular-nums">
+            {withResult}/{progress.total} bài đã có kết quả · {progress.pending} đang chấm
+          </p>
+          <span className="rounded-full bg-info-subtle px-2.5 py-0.5 text-caption font-semibold tabular-nums text-info-strong">
+            {progress.total > 0
+              ? progress.done < progress.total
+                ? `${Math.min(99, Math.floor((progress.done / progress.total) * 100))}%`
+                : '100%'
+              : '0%'}
+          </span>
+        </div>
         <div
           role="progressbar"
           aria-label="Tiến độ chấm"
@@ -126,7 +138,7 @@ export function RunningPanel({
           aria-valuemin={0}
           aria-valuemax={progress.total}
           aria-valuetext={`${withResult} có kết quả, ${progress.pending} đang chấm, ${stopped} dừng`}
-          className="flex h-3 w-full overflow-hidden rounded-full bg-border"
+          className="flex h-3 w-full overflow-hidden rounded-full bg-surface-2"
         >
           {parts
             .filter((p) => p.count > 0)
@@ -140,18 +152,21 @@ export function RunningPanel({
               />
             ))}
         </div>
-        <ul aria-label="Các phần của lượt chấm" className="flex flex-wrap gap-x-6 gap-y-1 text-small">
+        <ul aria-label="Các phần của lượt chấm" className="flex flex-wrap gap-x-6 gap-y-1.5 text-small">
           {parts.map((p) => (
             <li key={p.key} className="flex items-center gap-2">
-              <span>{p.label}</span>
-              <span className="font-semibold tabular-nums">{p.count}</span>
+              <span className={`h-2 w-2 rounded-full ${p.className}`} aria-hidden="true" />
+              <span className="text-muted-foreground">{p.label}</span>
+              <span className="font-semibold tabular-nums text-foreground">{p.count}</span>
             </li>
           ))}
         </ul>
-        <p className="text-caption text-muted-foreground">{describeRate(estimate(samples, progress.pending))}</p>
-        <p className="text-caption text-muted-foreground">
-          Bài đã có kết quả mở được ngay trong danh sách bên dưới - không phải đợi hết lượt.
-        </p>
+        <div className="flex flex-col gap-1 border-t border-border pt-2.5">
+          <p className="text-caption text-muted-foreground">{describeRate(estimate(samples, progress.pending))}</p>
+          <p className="text-caption text-muted-foreground">
+            Bài đã có kết quả mở được ngay trong danh sách bên dưới - không phải đợi hết lượt.
+          </p>
+        </div>
       </div>
     </div>
   );

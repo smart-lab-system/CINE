@@ -56,30 +56,45 @@ export function DossierHeader({
     [resultId, mssv, studentName],
   );
 
+  const initials = studentName
+    .trim()
+    .split(/\s+/)
+    .slice(-2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('') || 'SV';
+
   return (
-    <div className="flex flex-col gap-3">
-      <nav aria-label="Vị trí" className="flex items-center gap-1.5 text-caption text-muted-foreground">
-        <Link href={`/teacher/grading?sessionId=${sessionId}`} className="flex items-center gap-1 hover:text-foreground">
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
+      <nav aria-label="Vị trí" className="flex flex-wrap items-center gap-1.5 text-caption text-muted-foreground">
+        <Link href={`/teacher/grading?sessionId=${sessionId}`} className="flex items-center gap-1 font-medium text-accent-strong hover:underline">
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Chấm điểm
         </Link>
         <span aria-hidden="true">›</span>
         <span>{sessionName}</span>
         <span aria-hidden="true">›</span>
-        <span className="text-foreground">{mssv}</span>
+        <span className="font-mono font-medium text-foreground">{mssv}</span>
       </nav>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-h1">
-              {mssv} · {studentName}
-            </h1>
-            <StatusPill status={status} ungradableReason={ungradableReason} />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div
+            aria-hidden="true"
+            className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent-subtle text-small font-bold text-accent-strong sm:flex"
+          >
+            {initials}
           </div>
-          <p className="text-caption text-muted-foreground">
-            {sessionName}
-            {roomName && ` · Phòng ${roomName}`}
-          </p>
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-h1">
+                {mssv} · {studentName}
+              </h1>
+              <StatusPill status={status} ungradableReason={ungradableReason} />
+            </div>
+            <p className="text-caption text-muted-foreground">
+              {sessionName}
+              {roomName && ` · Phòng ${roomName}`}
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canOfferPlaygroundFromResult({ deliverableType, deliverableLanguage }) && (
