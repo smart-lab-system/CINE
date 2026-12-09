@@ -21,6 +21,17 @@ describe('scheduleOf — khung giờ diễn tập khớp luật lịch của API
     expect(coherenceOf(scheduleOf(now - 60_000))).toBeNull();
   });
 
+  it('đối chứng: thời lượng 61 phút không qua kiểm tra (chứng minh kiểm tra có thể trượt)', () => {
+    const s = { ...scheduleOf(0), durationMinutes: 61 };
+    expect(coherenceOf(s)).not.toBeNull();
+  });
+
+  it('đối chứng: endTime lệch 45 phút so với durationMinutes 60 không qua kiểm tra', () => {
+    const s = scheduleOf(0);
+    const bad = { ...s, endTime: new Date(Date.parse(s.startTime) + 45 * 60_000).toISOString() };
+    expect(coherenceOf(bad)).not.toBeNull();
+  });
+
   it('có đủ startPeriod, endPeriod và durationMinutes mà API bắt buộc', () => {
     const s = scheduleOf(0);
     expect(s.startPeriod).toBe(1);

@@ -100,6 +100,13 @@ describe('evaluateQsRun() — kỳ vọng điểm 0 của bài không biên dị
     expect(run.checks[0].scoreOk).toBe(false);
   });
 
+  it('kỳ vọng 0 mà chấm 0: khớp (scoreOk true, delta 0)', () => {
+    const run = evaluateQsRun(one({ approachKey: null, scoreHundredths: 0 }), [act({ mssv: 'S9', score: 0 })]);
+    expect(run.checks[0].actualScoreHundredths).toBe(0);
+    expect(run.checks[0].scoreDeltaHundredths).toBe(0);
+    expect(run.checks[0].scoreOk).toBe(true);
+  });
+
   it('kỳ vọng null (không kỳ vọng điểm) không đo lệch: scoreOk null và delta null', () => {
     const run = evaluateQsRun(one({ approachKey: null, scoreHundredths: null }), [act({ mssv: 'S9', score: 2 })]);
     expect(run.checks[0].scoreDeltaHundredths).toBeNull();

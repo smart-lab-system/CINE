@@ -534,7 +534,10 @@ async function writeRecord(record: RunRecord | QsRunRecord, actuals: (ActualSubm
   return dir;
 }
 
-/** Chấm lại MỌI lượt đã ghi từ `submissions.jsonl` thô bằng bộ chấm hiện tại — sau khi đổi định nghĩa chỉ số. */
+/**
+ * Chấm lại MỌI lượt đã ghi từ `submissions.jsonl` thô bằng bộ chấm hiện tại — sau khi đổi định nghĩa chỉ số.
+ * Chỉ chấm các bài đã có trong `checks` lúc ghi: lượt `--only` (ví dụ smoke một bài) không được kéo thêm bài khác vào.
+ */
 async function rescoreAll(): Promise<void> {
   for (const dir of await runDirs()) {
     const record: RunRecord | QsRunRecord = JSON.parse(await readFile(join(dir, 'run.json'), 'utf8'));
@@ -542,9 +545,16 @@ async function rescoreAll(): Promise<void> {
       .split('\n')
       .filter((l) => l.trim())
       .map((l) => JSON.parse(l));
+    const evaluated = new Set((record.checks as { mssv: string }[]).map((c) => c.mssv));
     const { checks, summary } = isQsRecord(record)
-      ? evaluateQsRun(QS_SCENARIOS[record.scenario], lines as ActualQsSubmission[])
-      : evaluateRun(SCENARIOS[record.scenario], lines as ActualSubmission[]);
+      ? evaluateQsRun(
+          { ...QS_SCENARIOS[record.scenario], submissions: QS_SCENARIOS[record.scenario].submissions.filter((s) => evaluated.has(s.mssv)) },
+          lines as ActualQsSubmission[],
+        )
+      : evaluateRun(
+          { ...SCENARIOS[record.scenario], submissions: SCENARIOS[record.scenario].submissions.filter((s) => evaluated.has(s.mssv)) },
+          lines as ActualSubmission[],
+        );
     await writeFile(join(dir, 'run.json'), `${JSON.stringify({ ...record, checks, summary }, null, 2)}\n`);
     console.log(`${record.id}: ${JSON.stringify(summary)}`);
   }
