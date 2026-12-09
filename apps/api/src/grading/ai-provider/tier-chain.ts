@@ -233,9 +233,10 @@ export class TierChain<Req, Res> {
 }
 
 /**
- * Mô tả lỗi cho log. Chỉ `status`/`code`/message của chính ta — KHÔNG bao
- * giờ body thô của nhà cung cấp, vì với 4xx nó có thể là request của ta
- * dội lại, tức chứa bài làm của sinh viên.
+ * Mô tả lỗi cho log: `status`, `code` và message của lỗi. Body thô của nhà cung cấp không bao giờ vào
+ * đây, nhưng message của lỗi HTTP có thể kèm tới 200 ký tự `error.message` của họ (`openai-chat.ts`),
+ * nên log CÓ THỂ chứa lời nhà cung cấp. Nợ đã biết: một nhà cung cấp dội lại request trong 4xx có thể
+ * đưa chữ của bài làm vào log (chưa xử lý).
  */
 export function describe(error: unknown): string {
   const e = (error ?? {}) as { status?: unknown; code?: unknown; message?: unknown };

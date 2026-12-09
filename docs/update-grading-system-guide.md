@@ -100,7 +100,7 @@ API (NestJS) — 61 route khai báo trong 7 controller của grading/, @Roles('t
 HÀNG ĐỢI (BullMQ, Redis) — GradingProcessor
   concurrency 5 · 10 job/giây · attempts 3 · jobId = grade-{submissionId}
   Trần một job = investigate (300 s) + 60 s + pha phản biện (330 s) = 690 s (§7)
-  Hết lượt thử → markUngradable(system) · 4xx (trừ 408/429) không thử lại
+  Hết lượt thử → markUngradable(system) · 4xx (trừ 408/429) không thử lại · hết bậc của bài QS (`NoTierAvailableError`) không thử lại
         │
         ▼
 GradingService.gradeOneById() — rẽ nhánh theo grading_result.pipeline (gán một lần lúc startGrading)
@@ -124,7 +124,8 @@ CHỐT — finalizeGrades: từ chối (409) nếu còn bài ở BLOCKS_FINALIZE
   → finalized · xuất file điểm (grade_export_row, chỉ thêm; trạng thái `exported` chưa có người ghi)
 
 TIER MODEL — hai cơ chế, không phải một
-  TierChain (one_shot + Advocate): GRADING_TIER1…5 → Claude (nếu có ANTHROPIC_API_KEY) → sàn từ khoá (bài QS BỎ QUA sàn: hết bậc model thì `ungradable` lớp `system`, giảng viên chấm tay)
+  TierChain (one_shot): GRADING_TIER1…5 → Claude (nếu có ANTHROPIC_API_KEY) → sàn từ khoá (bài QS BỎ QUA sàn: hết bậc model thì `ungradable` lớp `system`, giảng viên chấm tay)
+  TierChain (Advocate): cùng các bậc model, KHÔNG có sàn: hết bậc thì bỏ ý kiến phản biện, bài vẫn đi tiếp (`fallback-advocate.provider.ts`)
   ModelPool (điều tra + 4 lăng kính): CHỈ GRADING_TIER1…5, không Claude, không sàn
 
 SANDBOX — worker riêng (apps/api/src/sandbox-worker), nói chuyện với API qua Redis
@@ -451,11 +452,11 @@ Việc model nào chấm được quyết ở **hai** chỗ:
 | | `one_shot` + Advocate | `investigator` + bốn lăng kính |
 |---|---|---|
 | Cơ chế | `TierChain` (`ai-provider/tier-chain.ts`) qua `selectGradingProvider()` | `ModelPool` (`investigator/model-pool.ts`) qua `buildInvestigatorTiers()` |
-| Bậc | `GRADING_TIER1…5_*` → Claude (nếu có `ANTHROPIC_API_KEY`) → sàn từ khoá (bài QS bỏ qua sàn) | **Chỉ** `GRADING_TIER1…5_*`. Không Claude, không sàn |
-| Hết bậc | Bài thường: không xảy ra, sàn luôn có. Bài QS: sàn không nhận → `ungradable(system)` kèm lý do (`NoTierAvailableError`) | `ungradable(system)`. Không rơi về đếm từ |
+| Bậc | `GRADING_TIER1…5_*` → Claude (nếu có `ANTHROPIC_API_KEY`) → sàn từ khoá (sàn chỉ có ở one_shot; bài QS bỏ qua sàn; Advocate không có sàn) | **Chỉ** `GRADING_TIER1…5_*`. Không Claude, không sàn |
+| Hết bậc | one_shot bài thường: không xảy ra, sàn luôn có. Bài QS: sàn không nhận → `ungradable(system)` kèm lý do (`NoTierAvailableError`). Advocate: bỏ ý kiến phản biện, bài vẫn đi tiếp | `ungradable(system)`. Không rơi về đếm từ |
 | Trần `ceiling` | Trần của bậc đã trả lời → `Math.min` với guard | **Chỉ** kéo nguồn `llm_only` xuống (`min(0,5, ceiling)`). Trần model không áp cho `deterministic` hay `llm_with_tools` |
 | Bậc chết | Breaker nghỉ 60s, thăm dò half-open | Loại **trong vòng lặp đó**. Điều tra và từng lăng kính mỗi bên dựng `ModelPool` riêng |
-| Lỗi thoáng qua | Ném cho BullMQ chạy lại cả job | Thử lại trong bậc ≤2 lần (nghỉ 1s, 2s) |
+| Lỗi thoáng qua | Ném cho BullMQ chạy lại cả job (trừ 4xx và hết bậc của bài QS: không thử lại) | Thử lại trong bậc ≤2 lần (nghỉ 1s, 2s) |
 | Đồng hồ | Trần job | `deadline` cứng: mỗi lượt thử chỉ được `min(timeout, phần còn lại)`; còn < 1s thì ném `DeadlineExceeded` |
 
 Hệ quả đáng biết:

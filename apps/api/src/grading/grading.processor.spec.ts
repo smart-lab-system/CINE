@@ -84,7 +84,7 @@ describe('GradingProcessor', () => {
   it('hết bậc cho bài QS (noTierAvailableError) → KHÔNG retry, và lý do đi nguyên văn, không bị cắt thành câu chung', async () => {
     // Không có `status` nên `describeError` giữ nguyên message: đó là chữ giảng viên sẽ đọc ở
     // `ungradable_reason`. Có `status` thì nó thành "HTTP 4xx … (nội dung lỗi bị cắt)".
-    const message = 'mọi bậc model đều trả output không dùng được và sàn không chọn được cách giải của rubric QS — bài cần giảng viên chấm tay';
+    const message = 'các bậc model đã gọi đều trả output không dùng được, và sàn không chọn được cách giải của rubric QS — bài cần giảng viên chấm tay';
     gradeOneById.mockRejectedValue(noTierAvailableError(message));
 
     const caught = (await processor.process(jobFor()).catch((e: unknown) => e)) as Error;
@@ -94,7 +94,7 @@ describe('GradingProcessor', () => {
   });
 
   describe('onFailed với lỗi hết bậc của bài QS', () => {
-    const message = 'mọi bậc model đều không dùng được và sàn không chọn được cách giải của rubric QS — bài cần giảng viên chấm tay';
+    const message = 'các bậc model đã gọi đều không dùng được, và sàn không chọn được cách giải của rubric QS — bài cần giảng viên chấm tay';
     const failedJob = (attemptsMade: number) =>
       ({ id: 'j1', attemptsMade, opts: { attempts: 3 }, data: { submissionId: 's1' } }) as unknown as Job<GradeSubmissionJob>;
 
