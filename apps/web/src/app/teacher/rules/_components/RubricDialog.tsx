@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Maximize2, Minimize2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -93,12 +93,40 @@ export function RubricDialog({
   allowedCreateKinds?: RubricCreateKind[];
   onSaved: (saved: Rubric) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const close = () => onOpenChange(false);
   const kinds =
     allowedCreateKinds.length > 0 ? allowedCreateKinds : ALL_CREATE_KINDS;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[75vh] max-h-[75vh] w-[75vw] max-w-[75vw] flex-col gap-4 overflow-y-auto">
+    <Dialog open={open} modal onOpenChange={onOpenChange}>
+      <DialogContent
+        className={cn(
+          'flex flex-col gap-4 overflow-y-auto overscroll-contain',
+          expanded
+            ? 'h-[92vh] max-h-[92vh] w-[96vw] max-w-[96vw]'
+            : 'h-[82vh] max-h-[82vh] w-[88vw] max-w-5xl',
+        )}
+      >
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="absolute right-12 top-3.5 h-8 gap-1.5 text-caption text-muted-foreground hover:text-foreground"
+          aria-label={expanded ? 'Thu gọn' : 'Toàn trang'}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? (
+            <>
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Thu gọn
+            </>
+          ) : (
+            <>
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Toàn trang
+            </>
+          )}
+        </Button>
         {rubric ? (
           (rubric.kind ?? 'qa') === 'qs' ? (
             <QsRubricForm

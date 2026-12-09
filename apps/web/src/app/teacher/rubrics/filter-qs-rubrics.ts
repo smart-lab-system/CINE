@@ -9,6 +9,9 @@ export interface QsRubricListRow {
   courseId: string | null;
   courseLabel: string;
   approachCount: number;
+  stepCount?: number;
+  totalPoints?: number;
+  isMultiApproach?: boolean;
   createdByName: string;
   /** Học kỳ rút gọn (vd. HK1 (2026-2027)) suy từ createdAt. */
   createdTermLabel: string;
@@ -66,22 +69,29 @@ export function courseIdsForTerm(
   return ids;
 }
 
+export type QsTypeFilter = 'all' | 'multi' | 'single';
+
 export function filterQsRubricRows(
   rows: QsRubricListRow[],
   opts: {
     search: string;
     courseId: string | null;
     allowedCourseIds: Set<string> | null;
+    typeFilter?: QsTypeFilter;
   },
 ): QsRubricListRow[] {
   const q = opts.search.trim().toLowerCase();
+  const typeFilter = opts.typeFilter ?? 'all';
   return rows.filter((row) => {
+    const isMulti = row.isMultiApproach ?? row.approachCount > 1;
     if (opts.courseId && row.courseId !== opts.courseId) return false;
     if (opts.allowedCourseIds && (!row.courseId || !opts.allowedCourseIds.has(row.courseId))) {
       return false;
     }
+    if (typeFilter === 'multi' && !isMulti) return false;
+    if (typeFilter === 'single' && isMulti) return false;
     if (!q) return true;
-    return row.name.toLowerCase().includes(q);
+    return row.name.toLowerCase().includes(q) || row.courseLabel.toLowerCase().includes(q);
   });
 }
 
@@ -92,17 +102,45 @@ export function buildQsRubricRows(
   semesters: readonly SemesterForInfer[],
 ): QsRubricListRow[] {
   return activeQsRubrics(rubrics)
-    .map((r) => ({
-      id: r.id,
-      name: r.name,
-      courseId: r.courseId ?? null,
-      courseLabel:
-        r.courseId && courseLabelById.has(r.courseId)
-          ? courseLabelById.get(r.courseId)!
-          : '-',
-      approachCount: r.approaches?.length ?? 0,
-      createdByName,
-      createdTermLabel: formatCreatedTermLabel(r.createdAt, r.updatedAt, semesters),
-    }))
+    .map((r) => {
+      const approaches = r.approaches ?? [];
+      const approachCount = approaches.length;
+      const stepCount =
+        approachCount > 0
+          ? approaches.reduce((sum, a) => sum + a.steps.length, 0)
+          : r.criteria.length;
+      return {
+        id: r.id,
+        name: r.name,
+        courseId: r.courseId ?? null,
+        courseLabel:
+          r.courseId && courseLabelById.has(r.courseId)
+            ? courseLabelById.get(r.courseId)!
+            : '-',
+        approachCount,
+        stepCount,
+        totalPoints: r.totalPoints,
+        isMultiApproach: approachCount > 1,
+        createdByName,
+        createdTermLabel: formatCreatedTermLabel(r.createdAt, r.updatedAt, semesters),
+      };
+    })
     .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+}
+
+export interface QsRubricsSummary {
+  total: number;
+  multiCount: number;
+  singleCount: number;
+  totalSteps: number;
+}
+
+export function qsRubricsSummary(rows: QsRubricListRow[]): QsRubricsSummary {
+  const multiCount = rows.filter((r) => r.isMultiApproach ?? r.approachCount > 1).length;
+  return {
+    total: rows.length,
+    multiCount,
+    singleCount: rows.length - multiCount,
+    totalSteps: rows.reduce((sum, r) => sum + (r.stepCount ?? 0), 0),
+  };
 }

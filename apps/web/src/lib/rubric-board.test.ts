@@ -16,7 +16,10 @@ import {
   overCap,
   pickRubrics,
   pushRecent,
+  qaBoardSummary,
+  qaOverviewsOnly,
   readRecent,
+  safeCoveragePercent,
   scopeLine,
   semesterChoices,
   semesterLabel,
@@ -272,5 +275,42 @@ describe('overCap - lời nhắc khi cộng các điểm trừ vượt điểm t
     expect(overCap(['2.00', '2.00'], 4)).toBeNull();
     expect(overCap(['2.00', null, '3.00'], 4)).toBe(5);
     expect(overCap([], 4)).toBeNull();
+  });
+});
+
+describe('qaOverviewsOnly, safeCoveragePercent, qaBoardSummary', () => {
+  it('qaOverviewsOnly loại bỏ rubric qs và giữ qa', () => {
+    const qa = overview({ rubricName: 'QA 1', kind: 'qa' });
+    const legacy = overview({ rubricName: 'QA cũ' });
+    const qs = overview({ rubricName: 'QS 1', kind: 'qs' });
+    expect(qaOverviewsOnly([qa, qs, legacy]).map((o) => o.rubricName)).toEqual(['QA 1', 'QA cũ']);
+  });
+
+  it('safeCoveragePercent chặn chia 0 và không làm tròn 199/200 lên 100%', () => {
+    expect(safeCoveragePercent(0, 0)).toBe(0);
+    expect(safeCoveragePercent(5, 0)).toBe(0);
+    expect(safeCoveragePercent(0, 10)).toBe(0);
+    expect(safeCoveragePercent(199, 200)).toBe(99);
+    expect(safeCoveragePercent(200, 200)).toBe(100);
+  });
+
+  it('qaBoardSummary tính đủ số liệu KPI', () => {
+    const ready = overview({ rubricName: 'R1', errorCount: 2, unpricedCount: 0, proposalCount: 0, criteria: [criterion({ errorCount: 2 })] });
+    const todo = overview({ rubricName: 'R2', errorCount: 3, unpricedCount: 1, proposalCount: 2, criteria: [criterion({ errorCount: 3 })] });
+    const s = qaBoardSummary([ready, todo], todo, [
+      { deduction: '1.00', predicate: { kind: 'test_group_failed' } },
+      { deduction: '2.00', predicate: null },
+      { deduction: null, predicate: null },
+    ]);
+    expect(s).toEqual({
+      totalRubrics: 2,
+      readyRubrics: 1,
+      currentErrorCount: 3,
+      pricedErrorCount: 2,
+      pricedPercent: 66,
+      pendingProposals: 2,
+      autoCount: 1,
+      aiCount: 2,
+    });
   });
 });
