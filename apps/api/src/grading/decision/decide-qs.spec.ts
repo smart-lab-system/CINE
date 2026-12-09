@@ -204,6 +204,39 @@ describe('decideQs — bài sai hoàn toàn (Review Focus 5)', () => {
   });
 });
 
+describe('decideQs — bài không biên dịch (quyết định 2026-12-09: điểm 0, có cờ)', () => {
+  /** Mọi bước của Sliding Window được khẳng định BẰNG BẰNG CHỨNG TĨNH: trước đây đường này cộng đủ 700 từ đó. */
+  const staticSW = () => ({
+    approachKey: SW.key,
+    steps: SW.steps.map((s) => qsStep(s.key, 'met', { evidenceKind: 'static', toolCallIds: ['tc-2'] })),
+  });
+
+  it('mọi run_tests hỏng biên dịch: điểm 0, flagged, mọi bước not_met dù khẳng định tĩnh, có cờ qs_compile_failed, không cờ phụ, KHÔNG ungradable', () => {
+    const broken = runTestsCall('tc-1', null, [], { compileOk: false });
+    const d = decideQs(input(qsStoredWith({ calls: [broken, READ()], approaches: [staticSW()] })));
+    expect(d).toMatchObject({ outcome: 'flagged', ungradable: null, scoreHundredths: 0, maxHundredths: 700 });
+    expect(d.breakdown?.earnedHundredths).toBe(0);
+    expect(d.breakdown?.perStep.every((p) => p.verdict === 'not_met' && p.earnedHundredths === 0)).toBe(true);
+    // Khẳng định của agent vẫn được giữ để giảng viên đối chiếu, chỉ không được tính điểm.
+    expect(d.breakdown?.perStep.every((p) => p.claimedVerdict === 'met')).toBe(true);
+    expect(flagOf(d, 'qs_compile_failed')?.detail).toMatch(/không biên dịch/);
+    // Không có cách nào khác để so, nên không gắn approach_unverified dù 0 điểm dưới 50% của cách chưa xác minh.
+    expect(codes(d)).not.toContain('approach_unverified');
+    expect(codes(d)).toContain('qs_auto_disabled');
+  });
+
+  it('biên dịch chập chờn (một lần hỏng, một lần biên dịch được và pass): KHÔNG ép 0, không cờ qs_compile_failed', () => {
+    const calls = [
+      runTestsCall('tc-1', 'co_ban', [], { compileOk: false }),
+      runTestsCall('tc-3', 'bien', [{ name: 'c2', group: 'bien', status: 'pass' }]),
+      READ(),
+    ];
+    const d = decideQs(input(qsStoredWith({ calls, approaches: [staticSW()] })));
+    expect(d.scoreHundredths).toBe(700);
+    expect(flagOf(d, 'qs_compile_failed')).toBeUndefined();
+  });
+});
+
 describe('decideQs — cờ', () => {
   it('cờ của cuộc điều tra → investigation_flag, cùng định dạng rubric chung', () => {
     for (const f of ['evidence_rejected', 'replay_mismatch', 'replay_unverified', 'budget_exhausted', 'injection_suspected'] as const) {

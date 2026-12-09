@@ -37,6 +37,8 @@ export interface QsInvestigationScore {
  *   lưu là gì); bị phản biện `refuted` → `not_met`; `unverified` và `confirmed` giữ nguyên.
  * - M (mẫu số) là max tổng mark mọi cách của rubric, kể cả cách chưa xác minh (K1): `scoreQs` cuối
  *   nhận toàn bộ `approaches` và KHÔNG nhận `problemPointsHundredths`, nên điểm câu = M.
+ * - `forceNotMet` (bài không biên dịch, đo bằng run_tests): mọi bước là `not_met`, không bước nào được tính điểm
+ *   từ bằng chứng tĩnh; điểm 0. Không có cờ cách chưa xác minh vì không có gì để so.
  *
  * Trả `null` khi không có cách giải ứng viên dùng được.
  */
@@ -44,7 +46,9 @@ export function scoreQsInvestigation(input: {
   approaches: QsApproach[];
   records: readonly QsApproachRecord[];
   challenge?: QsStoredChallenge | null;
+  forceNotMet?: boolean;
 }): QsInvestigationScore | null {
+  const forceNotMet = input.forceNotMet === true;
   const recordByKey = new Map<string, QsApproachRecord>();
   for (const record of input.records) {
     if (!recordByKey.has(record.approachKey)) recordByKey.set(record.approachKey, record);
@@ -70,7 +74,7 @@ export function scoreQsInvestigation(input: {
       record.steps.map((s) => ({
         stepKey: s.stepKey,
         verdict:
-          s.rejected !== undefined || refuted.has(stepId(approach.key, s.stepKey))
+          forceNotMet || s.rejected !== undefined || refuted.has(stepId(approach.key, s.stepKey))
             ? 'not_met'
             : s.verdict,
       })),
@@ -102,6 +106,7 @@ export function scoreQsInvestigation(input: {
     candidates,
     ambiguous: isAmbiguous(candidates, scored.scaleMaxHundredths),
     unverifiedBest:
+      !forceNotMet &&
       hasUnverified &&
       best.earnedHundredths < QS_APPROACH_UNVERIFIED_RATIO * best.approachMaxHundredths,
   };

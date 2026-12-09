@@ -58,17 +58,19 @@ describe('caseFlagLabel', () => {
       'approach_ambiguous',
       'approach_unverified',
       'qs_auto_disabled',
+      'qs_compile_failed',
     ];
     for (const code of BACKEND_CODES) {
       expect(caseFlagLabel(code, 'chi tiết')).not.toContain('chưa có tên hiển thị');
     }
   });
   // Spec B (rubric theo câu hỏi chấm bằng đường điều tra): ba mã mới của `decideQs` (apps/api decision/decide-qs.ts).
-  it('ba cờ của rubric theo câu hỏi có nhãn tiếng Việt, không lộ chữ viết tắt QS/QA', () => {
+  it('các cờ của rubric theo câu hỏi có nhãn tiếng Việt, không lộ chữ viết tắt QS/QA', () => {
     const expected: Record<string, string> = {
       approach_ambiguous: 'Hai cách giải gần điểm nhau - cần bạn xem bài khớp cách nào',
       approach_unverified: 'Cách giải tốt nhất mới đạt dưới một nửa và còn cách chưa xem - có thể chọn nhầm',
       qs_auto_disabled: 'Rubric theo câu hỏi chấm bằng điều tra chưa tự chốt - luôn do bạn duyệt',
+      qs_compile_failed: 'Bài không biên dịch được - mọi bước tính 0 điểm, bạn cần xem bài trước khi duyệt',
     };
     for (const [code, label] of Object.entries(expected)) {
       const shown = caseFlagLabel(code, 'a1 6,00 · a2 5,50');

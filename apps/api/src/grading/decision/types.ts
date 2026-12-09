@@ -70,7 +70,9 @@ export type CaseFlagCode =
   /** Rubric theo câu hỏi: cách tốt nhất đã xác minh đạt dưới `QS_APPROACH_UNVERIFIED_RATIO` của chính nó mà còn cách chưa xác minh. */
   | 'approach_unverified'
   /** Rubric theo câu hỏi: cờ chính sách D5 — bản đầu không bao giờ tự chốt, `decideQs` luôn gắn. */
-  | 'qs_auto_disabled';
+  | 'qs_auto_disabled'
+  /** Rubric theo câu hỏi: bài không biên dịch — mọi bước tính 0 điểm, `decideQs` gắn khi mọi run_tests hỏng biên dịch. */
+  | 'qs_compile_failed';
 
 export interface CaseFlag {
   code: CaseFlagCode;
