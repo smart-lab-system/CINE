@@ -162,21 +162,21 @@ export class TierChain<Req, Res> {
       // Có bậc từ chối request này nên KHÔNG ném `lastError`: nó có thể mang `status` (bị processor cắt
       // thành câu chung) và không nói được vì sao bài không chấm tự động.
       const only = failedKinds.size === 1 ? [...failedKinds][0] : undefined;
-      const state =
+      const called =
         failedKinds.size === 0
-          ? 'các bậc model đang nghỉ sau lỗi trước đó'
+          ? 'không bậc model nào được gọi'
           : only === 'bad_output'
-            ? 'mọi bậc model đều trả output không dùng được'
+            ? 'các bậc model đã gọi đều trả output không dùng được'
             : only !== undefined
-              ? 'mọi bậc model đều không dùng được'
-              : 'các bậc model không dùng được hoặc trả output không dùng được';
-      const some = failedKinds.size > 0 && resting > 0 ? ' (một số bậc đang nghỉ)' : '';
-      // KẾT THÚC bài (unrecoverable) chỉ khi lượt NÀY đã gọi bậc nào đó và hỏng. Không bậc nào được gọi
-      // (breaker đang mở, hoặc một lượt thăm dò đang bay) thì chưa biết bậc có sống lại không: lỗi thường,
-      // BullMQ thử lại với backoff, hết lượt mới ungradable.
+              ? 'các bậc model đã gọi đều không dùng được'
+              : 'các bậc model đã gọi không dùng được hoặc trả output không dùng được';
+      const restingNote = resting > 0 ? `; ${resting} bậc đang nghỉ sau lỗi trước đó` : '';
+      // Luôn KẾT THÚC bài, kể cả khi không bậc nào được gọi (breaker đang mở hoặc một lượt thăm dò đang
+      // bay): không còn bậc nào để gọi và sàn từ chối. Thử lại bằng BullMQ không cứu được (backoff 5s +
+      // 10s ngắn hơn cooldown 60s, một lượt chấm thật 45-60s) mà chỉ tốn thêm lần tải và trích chữ.
+      // `ungradable(system)` chấm lại được khi bậc sống lại (plan, điểm lệch 14).
       throw noTierAvailableError(
-        `${state}${some} và ${refused.join('; ')} — bài cần giảng viên chấm tay`,
-        tried > 0,
+        `${called}${restingNote}, và ${refused.join('; ')} — bài cần giảng viên chấm tay`,
       );
     }
     throw lastError ?? new Error('Không còn bậc nào khả dụng');

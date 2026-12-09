@@ -103,23 +103,6 @@ describe('GradingProcessor', () => {
 
       expect(markUngradable).toHaveBeenCalledWith('s1', message);
     });
-
-    it('lỗi chưa có cờ (không bậc nào được gọi) còn lượt thử → CHƯA markUngradable; hết lượt thì có, với cùng message', async () => {
-      await processor.onFailed(failedJob(1), noTierAvailableError(message, false));
-      expect(markUngradable).not.toHaveBeenCalled();
-
-      await processor.onFailed(failedJob(3), noTierAvailableError(message, false));
-      expect(markUngradable).toHaveBeenCalledWith('s1', message);
-    });
-  });
-
-  it('lỗi hết bậc CHƯA có cờ (không bậc nào được gọi) → process() ném lại nguyên lỗi để BullMQ thử lại', async () => {
-    gradeOneById.mockRejectedValue(noTierAvailableError('các bậc model đang nghỉ …', false));
-
-    const caught = await processor.process(jobFor()).catch((e: unknown) => e);
-
-    expect(caught).not.toBeInstanceOf(UnrecoverableError);
-    expect(caught).toMatchObject({ name: 'NoTierAvailableError' });
   });
 
   it('KHÔNG đưa văn bản lỗi của API vào chỗ nào đọc được', async () => {
