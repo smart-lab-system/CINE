@@ -289,15 +289,20 @@ export class OpenAICompatibleProvider implements AIGradingProvider {
     }
     if (qsMode) {
       // Thiếu hoặc lạ khoá cách giải thì resolver lặng lẽ chọn hướng max-earned và chỉ ghi một dòng
-      // log. Coi là output hỏng để thử lại / sang bậc, không để thành một lựa chọn ngầm.
-      const key = validation.data.selectedApproachKey?.trim();
+      // log. Coi là output hỏng để thử lại / sang bậc, không để thành một lựa chọn ngầm. Hết bậc AI
+      // thì bài rơi xuống sàn keyword (trần 0,2, luôn qua giảng viên) như mọi lần hết bậc khác;
+      // sàn vẫn trả QS không có khoá, nên đây KHÔNG phải cam kết "ungradable".
+      const raw = validation.data.selectedApproachKey;
+      const key = raw?.trim();
       if (key === APPROACH_KEY_PLACEHOLDER) {
         throw badOutputError(`${this.config.tier}: model chép nguyên chỗ giữ chỗ của mẫu (selectedApproachKey)`);
       }
       if (!key || !request.qsApproaches?.some((a) => a.key === key)) {
+        // Chỉ nêu PHÂN LOẠI, không chép giá trị model trả về: nó có thể là đoạn bài làm, và message này
+        // đi vào log của chuỗi bậc (cùng quy ước với test "KHÔNG nêu nội dung trả về").
+        const why = raw == null ? 'thiếu trường' : !key ? 'trường rỗng' : 'khoá không có trong rubric';
         throw badOutputError(
-          `${this.config.tier}: rubric QS nhưng model không chọn một cách giải có trong rubric ` +
-            `(selectedApproachKey=${JSON.stringify(key ?? null).slice(0, 80)})`,
+          `${this.config.tier}: rubric QS nhưng model không chọn một cách giải có trong rubric (${why})`,
         );
       }
     }
@@ -318,7 +323,8 @@ export class OpenAICompatibleProvider implements AIGradingProvider {
         points: 0,
         evidence: row.evidence,
       })),
-      selectedApproachKey: validation.data.selectedApproachKey ?? null,
+      // Trả bản đã trim, cùng cái resolver sẽ so với khoá của rubric.
+      selectedApproachKey: validation.data.selectedApproachKey?.trim() || null,
       totalScore: 0,
       confidenceCeiling: this.config.ceiling,
       usage,

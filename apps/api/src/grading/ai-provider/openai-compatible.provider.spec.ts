@@ -25,6 +25,8 @@ function propertyNames(schema: unknown): string[] {
   return [...out];
 }
 import { GradingRequest } from './ai-grading-provider';
+import { FallbackGradingProvider } from './fallback-grading.provider';
+import { KeywordGradingProvider } from './keyword-grading.provider';
 import { classifyProviderFailure } from './provider-failure';
 
 const CONFIG: OpenAICompatibleConfig = {
@@ -208,7 +210,32 @@ describe('OpenAICompatibleProvider', () => {
     fetchMock.mockResolvedValue(okQsGrading(key));
     const error = await new OpenAICompatibleProvider(CONFIG).grade(QS_REQUEST).catch((e: unknown) => e);
     expect(classifyProviderFailure(error)).toBe('bad_output');
-    expect(String((error as Error).message)).toMatch(/không chọn một cách giải có trong rubric/);
+    const message = String((error as Error).message);
+    expect(message).toMatch(/không chọn một cách giải có trong rubric/);
+    // Giá trị model trả về có thể là đoạn bài làm: không được vào message (đi vào log của chuỗi bậc).
+    if (typeof key === 'string' && key.trim()) expect(message).not.toContain(key);
+  });
+
+  it('rubric QS: khoá có khoảng trắng bao quanh vẫn nhận, và trả về bản đã trim', async () => {
+    fetchMock.mockResolvedValue(okQsGrading('  bubble '));
+    const outcome = await new OpenAICompatibleProvider(CONFIG).grade(QS_REQUEST);
+    expect(outcome.selectedApproachKey).toBe('bubble');
+  });
+
+  it('rubric QS: model bỏ khoá ở MỌI bậc AI → thử lại từng bậc, rồi rơi xuống sàn keyword (không ungradable, không khoá)', async () => {
+    // Ghim hành vi THẬT của chuỗi: sàn luôn có mặt nên bài vẫn có kết cục, nhưng không phải do AI chọn
+    // cách giải. selectionSource không được lưu ở đâu ngoài log (xem plan, điểm lệch 14).
+    fetchMock.mockResolvedValue(okQsGrading(undefined));
+    const chain = new FallbackGradingProvider([
+      { provider: new OpenAICompatibleProvider(CONFIG), label: 'bậc 1' },
+      { provider: new OpenAICompatibleProvider({ ...CONFIG, tier: 'tầng 2 (b)', model: 'b' }), label: 'bậc 2' },
+      { provider: new KeywordGradingProvider(), label: 'sàn' },
+    ]);
+    const outcome = await chain.grade(QS_REQUEST);
+    expect(fetchMock).toHaveBeenCalledTimes(4); // mỗi bậc AI: một lượt + một lượt thử lại
+    expect(outcome.modelUsed).toBe('keyword-match@1');
+    expect(outcome.selectedApproachKey ?? null).toBeNull();
+    expect(outcome.confidenceCeiling).toBeLessThan(0.85); // luôn qua giảng viên
   });
 
   it('ngoài QS: không có selectedApproachKey vẫn là một lượt chấm bình thường', async () => {
