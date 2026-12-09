@@ -287,8 +287,19 @@ export class OpenAICompatibleProvider implements AIGradingProvider {
     if (validation.data.criterionResults.some((r) => placeholders.includes(r.criterionId) || placeholders.includes(r.evidence))) {
       throw badOutputError(`${this.config.tier}: model chép nguyên chỗ giữ chỗ của mẫu`);
     }
-    if (qsMode && validation.data.selectedApproachKey === APPROACH_KEY_PLACEHOLDER) {
-      throw badOutputError(`${this.config.tier}: model chép nguyên chỗ giữ chỗ của mẫu (selectedApproachKey)`);
+    if (qsMode) {
+      // Thiếu hoặc lạ khoá cách giải thì resolver lặng lẽ chọn hướng max-earned và chỉ ghi một dòng
+      // log. Coi là output hỏng để thử lại / sang bậc, không để thành một lựa chọn ngầm.
+      const key = validation.data.selectedApproachKey?.trim();
+      if (key === APPROACH_KEY_PLACEHOLDER) {
+        throw badOutputError(`${this.config.tier}: model chép nguyên chỗ giữ chỗ của mẫu (selectedApproachKey)`);
+      }
+      if (!key || !request.qsApproaches?.some((a) => a.key === key)) {
+        throw badOutputError(
+          `${this.config.tier}: rubric QS nhưng model không chọn một cách giải có trong rubric ` +
+            `(selectedApproachKey=${JSON.stringify(key ?? null).slice(0, 80)})`,
+        );
+      }
     }
 
     if (envelope.injectionSuspected) {
