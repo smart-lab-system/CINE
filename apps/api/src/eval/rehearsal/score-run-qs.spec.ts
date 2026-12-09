@@ -194,12 +194,12 @@ describe('kịch bản qs-largest-product-v1', () => {
     expect(s.qsRubric.approaches.map((a) => a.steps.reduce((t, x) => t + x.maxPoints, 0))).toEqual([7, 5, 6, 5, 5]);
   });
 
-  it('bốn bài với kỳ vọng cố định: SW đúng 700, BF đúng 500, sai ca biên 550 ± 100, không biên dịch 0', () => {
+  it('bốn bài với kỳ vọng cố định: SW đúng 700, BF đúng 500, sai ca biên 550 ± 100, không biên dịch không kỳ vọng điểm', () => {
     expect(s.submissions.map((x) => [x.mssv, x.expectQs])).toEqual([
       ['HS2410019', { approachKey: 'sliding_window', scoreHundredths: 700 }],
       ['HS2410020', { approachKey: 'brute_force', scoreHundredths: 500 }],
       ['HS2410021', { approachKey: 'sliding_window', scoreHundredths: 550, scoreTolerance: 100 }],
-      ['HS2410018', { approachKey: null, scoreHundredths: 0 }],
+      ['HS2410018', { approachKey: null, scoreHundredths: null }],
     ]);
   });
 

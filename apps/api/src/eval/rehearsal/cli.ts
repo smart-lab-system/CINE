@@ -277,6 +277,21 @@ async function attachProblems(s: RehearsalScenario, sessionId: string): Promise<
   await api('POST', `/exam-sessions/${sessionId}/blueprint/confirm`, {});
 }
 
+/**
+ * Khung giờ của phiên diễn tập, khớp `examScheduleCoherenceError`: API bắt buộc tiết và thời lượng.
+ * 60 phút từ tiết 1 đến hết tiết 2. Thời điểm bắt đầu do kịch bản quyết định.
+ */
+function scheduleOf(startMs: number) {
+  const durationMinutes = 60;
+  return {
+    startTime: new Date(startMs).toISOString(),
+    endTime: new Date(startMs + durationMinutes * 60_000).toISOString(),
+    startPeriod: 1,
+    endPeriod: 2,
+    durationMinutes,
+  };
+}
+
 async function runSession(
   s: RehearsalScenario,
   subs: RehearsalScenario['submissions'],
@@ -291,7 +306,7 @@ async function runSession(
   const session = await api<SessionCreated>('POST', '/exam-sessions', {
     name: `TEST dien tap ${s.id} - xoa sau ${now}`,
     classId, roomName: room, semesterName: 'TEST dien tap', examType: 'TK',
-    startTime: new Date(startMs).toISOString(), endTime: new Date(now + 3_600_000).toISOString(),
+    ...scheduleOf(startMs),
     rubricId,
     requiredFilenames: multi
       ? s.problems!.map((p) => ({ filename: `cau${p.ordinal}.cpp`, deliverableType: 'code_project', language: 'cpp' }))
@@ -383,7 +398,7 @@ async function runQsSession(
   const session = await api<SessionCreated>('POST', '/exam-sessions', {
     name: `TEST dien tap ${s.id} - xoa sau ${now}`,
     classId, roomName: room, semesterName: 'TEST dien tap', examType: 'TK',
-    startTime: new Date(now - 60_000).toISOString(), endTime: new Date(now + 3_600_000).toISOString(),
+    ...scheduleOf(now - 60_000),
     rubricId,
     requiredFilenames: [{ filename: '{MSSV}_bai.cpp', deliverableType: 'code_project', language: 'cpp' }],
   });
