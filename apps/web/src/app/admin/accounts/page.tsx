@@ -363,7 +363,7 @@ function AccountsPageContent() {
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Quản lý tài khoản"
-        description="Cấp và thu hồi quyền truy cập ExamCollect cho giảng viên và quản trị viên."
+        description="Cấp và thu hồi quyền truy cập CINE cho giảng viên và quản trị viên."
         actions={
           /* Hidden (not just disabled) when the list query itself failed -
              AccountsController is @Roles('admin')-only, so if GET /accounts

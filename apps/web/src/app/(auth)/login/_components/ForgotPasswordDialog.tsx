@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog';
 
 const SUPPORT_GUIDE_STEPS = [
-  'Liên hệ trực tiếp Quản trị viên Khoa phụ trách hệ thống ExamCollect.',
+  'Liên hệ trực tiếp Quản trị viên Khoa phụ trách hệ thống CINE.',
   'Cung cấp họ tên và địa chỉ email công vụ để được đặt lại mật khẩu tạm thời.',
   'Sau khi đăng nhập lại, vào mục Tài khoản để đổi mật khẩu mới của riêng bạn.',
 ];
@@ -32,7 +32,7 @@ export function ForgotPasswordDialog() {
 
   async function copyGuidance() {
     if (!navigator.clipboard?.writeText) return;
-    const text = 'Yêu cầu đặt lại mật khẩu tài khoản ExamCollect (Giảng viên / Quản trị viên).';
+    const text = 'Yêu cầu đặt lại mật khẩu tài khoản CINE (Giảng viên / Quản trị viên).';
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);

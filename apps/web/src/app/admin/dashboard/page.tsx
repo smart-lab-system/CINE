@@ -34,7 +34,7 @@ export default function AdminDashboardPage() {
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Trang chủ"
-        description="Tổng quan hệ thống ExamCollect: tài khoản và các khu quản trị."
+        description="Tổng quan hệ thống CINE: tài khoản và các khu quản trị."
         actions={
           <Button asChild>
             <Link href="/admin/accounts">

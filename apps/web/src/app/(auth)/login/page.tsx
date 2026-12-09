@@ -160,7 +160,7 @@ export default function LoginPage() {
               <ClipboardCheck className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="flex flex-col leading-tight">
-              <span className="text-h3 font-bold text-foreground">ExamCollect</span>
+              <span className="text-h3 font-bold text-foreground">CINE</span>
               <span className="text-caption text-muted-foreground">
                 Thu bài &amp; Chấm điểm thông minh
               </span>

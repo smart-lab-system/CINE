@@ -8,7 +8,7 @@ interface BrandProps {
    *  tight and the tagline would wrap. */
   compact?: boolean;
   /** Drops the wordmark too, leaving only the mark - for the collapsed
-   *  desktop sidebar, which is narrower than the word "ExamCollect". The
+   *  desktop sidebar, which is narrower than the word "CINE". The
    *  link keeps its accessible name from the sr-only text below. */
   iconOnly?: boolean;
   className?: string;
@@ -37,7 +37,7 @@ export function Brand({ href, compact = false, iconOnly = false, className }: Br
         <ClipboardCheck className="h-[18px] w-[18px]" aria-hidden="true" />
       </span>
       <span className={cn('flex min-w-0 flex-col leading-tight', iconOnly && 'sr-only')}>
-        <span className="truncate text-h3 font-bold text-foreground">ExamCollect</span>
+        <span className="truncate text-h3 font-bold text-foreground">CINE</span>
         {!compact && (
           <span className="truncate text-caption font-medium text-muted-foreground">
             Thu bài &amp; Chấm điểm thông minh

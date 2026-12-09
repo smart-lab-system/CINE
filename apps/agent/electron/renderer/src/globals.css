@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* ---------------------------------------------------------------------------
- * ExamCollect design tokens - copied from apps/web/src/app/globals.css
+ * CINE design tokens - copied from apps/web/src/app/globals.css
  * (see this app's tailwind.config.ts for why it's a copy, not a shared
  * package). Only the values actually used by this app's screens are kept;
  * see the web file for the full contrast-ratio table these were measured
