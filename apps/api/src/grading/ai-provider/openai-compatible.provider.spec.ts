@@ -24,6 +24,7 @@ function propertyNames(schema: unknown): string[] {
   walk(schema);
   return [...out];
 }
+import { AUTO_APPROVE_CONFIDENCE } from '../grading.types';
 import { GradingRequest } from './ai-grading-provider';
 import { FallbackGradingProvider } from './fallback-grading.provider';
 import { KeywordGradingProvider } from './keyword-grading.provider';
@@ -201,17 +202,18 @@ describe('OpenAICompatibleProvider', () => {
   });
 
   it.each([
-    ['thiếu hẳn', undefined],
-    ['null', null],
-    ['chuỗi rỗng', ''],
-    ['toàn khoảng trắng', '   '],
-    ['khoá không có trong rubric', 'quick'],
-  ])('rubric QS: khoá cách giải %s → output hỏng, không để resolver lặng lẽ chọn max-earned', async (_label, key) => {
+    ['thiếu hẳn', undefined, 'thiếu trường'],
+    ['null', null, 'thiếu trường'],
+    ['chuỗi rỗng', '', 'trường rỗng'],
+    ['toàn khoảng trắng', '   ', 'trường rỗng'],
+    ['khoá không có trong rubric', 'quick', 'khoá không có trong rubric'],
+  ])('rubric QS: khoá cách giải %s → output hỏng, không để resolver lặng lẽ chọn max-earned', async (_label, key, why) => {
     fetchMock.mockResolvedValue(okQsGrading(key));
     const error = await new OpenAICompatibleProvider(CONFIG).grade(QS_REQUEST).catch((e: unknown) => e);
     expect(classifyProviderFailure(error)).toBe('bad_output');
     const message = String((error as Error).message);
     expect(message).toMatch(/không chọn một cách giải có trong rubric/);
+    expect(message).toContain(`(${why})`);
     // Giá trị model trả về có thể là đoạn bài làm: không được vào message (đi vào log của chuỗi bậc).
     if (typeof key === 'string' && key.trim()) expect(message).not.toContain(key);
   });
@@ -235,7 +237,9 @@ describe('OpenAICompatibleProvider', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4); // mỗi bậc AI: một lượt + một lượt thử lại
     expect(outcome.modelUsed).toBe('keyword-match@1');
     expect(outcome.selectedApproachKey ?? null).toBeNull();
-    expect(outcome.confidenceCeiling).toBeLessThan(0.85); // luôn qua giảng viên
+    // Sàn không bao giờ đủ trần để tự duyệt. Việc bài ở flagged_for_review là do T-ESSAY-1 ở
+    // grading.service (mọi bài một-phát), không phải do con số này.
+    expect(outcome.confidenceCeiling).toBeLessThan(AUTO_APPROVE_CONFIDENCE);
   });
 
   it('ngoài QS: không có selectedApproachKey vẫn là một lượt chấm bình thường', async () => {
