@@ -1,0 +1,67 @@
+{
+  "id": "20261209T032039Z-bb6a90b",
+  "startedAt": "2026-12-09T03:20:39.306Z",
+  "scenario": "qs-largest-product-v1",
+  "deploy": "bb6a90b",
+  "note": "Smoke 1 bài lần 2 (bật QS trên Railway, deploy bb6a90be) sau khi sửa lịch tiết trong CLI",
+  "wallSec": 50.6,
+  "backfilled": false,
+  "sessionId": "f6433bd9-92bf-42b7-b300-363b19e96367",
+  "kind": "qs",
+  "checks": [
+    {
+      "mssv": "HS2410019",
+      "ordinal": 1,
+      "label": "Sliding Window đúng (nhân rồi chia)",
+      "state": "done",
+      "status": "flagged_for_review",
+      "expectedApproachKey": "sliding_window",
+      "selectedApproachKey": "sliding_window",
+      "approachOk": true,
+      "expectedScoreHundredths": 700,
+      "actualScoreHundredths": 700,
+      "scoreDeltaHundredths": 0,
+      "scoreOk": true,
+      "rejectedSteps": 0,
+      "mentionedSteps": 11,
+      "flags": [
+        "qs_auto_disabled"
+      ],
+      "forcedFinal": false,
+      "stopReason": "verdict",
+      "finishedAtSec": 50.6
+    }
+  ],
+  "summary": {
+    "submissions": 1,
+    "pending": 0,
+    "unscored": 0,
+    "approachMatch": {
+      "matched": 1,
+      "total": 1
+    },
+    "scoreOk": 1,
+    "scoreDelta": {
+      "mean": 0,
+      "max": 0
+    },
+    "rejectedEvidenceRate": 0,
+    "staticOnlyCreditShare": 0.2857142857142857,
+    "costUsd": null,
+    "wallSec": {
+      "p50": 50.6,
+      "p95": 50.6,
+      "max": 50.6
+    },
+    "forcedFinal": 0,
+    "stopReasons": {
+      "verdict": 1
+    },
+    "flagCounts": {
+      "qs_auto_disabled": 1
+    },
+    "models": [
+      "occ/claude-sonnet-5"
+    ]
+  }
+}

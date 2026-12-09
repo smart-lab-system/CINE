@@ -87,6 +87,33 @@ describe('evaluateQsRun() — chênh điểm và đạt điểm', () => {
   });
 });
 
+describe('evaluateQsRun() — kỳ vọng điểm 0 của bài không biên dịch', () => {
+  const one = (expectQs: { approachKey: string | null; scoreHundredths: number | null }) => ({
+    ...SCENARIO,
+    submissions: [{ ...SCENARIO.submissions[0], mssv: 'S9', expectQs }],
+  });
+
+  it('kỳ vọng 0 mà chấm 2 điểm: lệch được ghi (scoreOk false, delta 200), không bị bỏ qua', () => {
+    const run = evaluateQsRun(one({ approachKey: null, scoreHundredths: 0 }), [act({ mssv: 'S9', score: 2 })]);
+    expect(run.checks[0].actualScoreHundredths).toBe(200);
+    expect(run.checks[0].scoreDeltaHundredths).toBe(200);
+    expect(run.checks[0].scoreOk).toBe(false);
+  });
+
+  it('kỳ vọng 0 mà chấm 0: khớp (scoreOk true, delta 0)', () => {
+    const run = evaluateQsRun(one({ approachKey: null, scoreHundredths: 0 }), [act({ mssv: 'S9', score: 0 })]);
+    expect(run.checks[0].actualScoreHundredths).toBe(0);
+    expect(run.checks[0].scoreDeltaHundredths).toBe(0);
+    expect(run.checks[0].scoreOk).toBe(true);
+  });
+
+  it('kỳ vọng null (không kỳ vọng điểm) không đo lệch: scoreOk null và delta null', () => {
+    const run = evaluateQsRun(one({ approachKey: null, scoreHundredths: null }), [act({ mssv: 'S9', score: 2 })]);
+    expect(run.checks[0].scoreDeltaHundredths).toBeNull();
+    expect(run.checks[0].scoreOk).toBeNull();
+  });
+});
+
 describe('evaluateQsRun() — pending và bằng chứng', () => {
   it('bài chưa xong (ai_grading hoặc chưa có kết quả) là pending và không vào các tỉ lệ', () => {
     const run = evaluateQsRun(SCENARIO, [

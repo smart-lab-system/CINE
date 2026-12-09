@@ -103,10 +103,20 @@ export function decideQs(input: QsDecisionInput): QsDecision {
     });
   }
 
-  const scored = scoreQsInvestigation({ approaches, records: qs.approaches, challenge: qs.challenge });
+  // Bài không biên dịch: thước đã đo, mọi bước không chạy được nên không tính điểm từ bằng chứng tĩnh (quyết định
+  // 2026-12-09: điểm 0, có cờ, giảng viên duyệt). Trước đây bước tĩnh vẫn được cộng điểm.
+  const compileBroken = compileBrokenOf(result.investigation);
+  const scored = scoreQsInvestigation({
+    approaches,
+    records: qs.approaches,
+    challenge: qs.challenge,
+    forceNotMet: compileBroken,
+  });
 
+  // Bài không biên dịch không bị sàn ngân sách chặn: 0 điểm đến từ lần chạy đã đo xong (mọi ca đã có kết quả biên dịch
+  // lỗi), không phải từ cuộc điều tra dừng giữa chừng, nên không thuộc T-FLOOR-1.
   const stop = result.investigation.budget.stopReason;
-  if (BUDGET_STOPS.has(stop) && (scored === null || scored.scored.earnedHundredths === 0)) {
+  if (!compileBroken && BUDGET_STOPS.has(stop) && (scored === null || scored.scored.earnedHundredths === 0)) {
     return below({
       class: 'system',
       reason: `cạn ngân sách (${stop}) mà không bước nào được tính điểm — không phải bài 0 điểm (T-FLOOR-1)`,
@@ -165,6 +175,13 @@ export function decideQs(input: QsDecisionInput): QsDecision {
     caseFlags.push({ code: 'ruler_unverified', detail: 'đáp án mẫu của đề chưa được kiểm chứng bằng chạy thử' });
   }
 
+  if (compileBroken) {
+    caseFlags.push({
+      code: 'qs_compile_failed',
+      detail: 'bài không biên dịch được: mọi bước tính 0 điểm, bài cần giảng viên xem',
+    });
+  }
+
   // D5: cờ chính sách, luôn có — kết quả có điểm không bao giờ tự chốt ở bản đầu.
   caseFlags.push({
     code: 'qs_auto_disabled',
@@ -186,6 +203,21 @@ export function decideQs(input: QsDecisionInput): QsDecision {
     caseFlags,
     breakdown,
   };
+}
+
+/**
+ * Bài không biên dịch: MỌI lời gọi run_tests thành công đều báo lỗi biên dịch (thước đã đo, T-COMPILE-1). Một lần biên
+ * dịch được là hạ tầng chập chờn, không phải bằng chứng về bài (predicates.ts), nên không ép 0 trong trường hợp đó.
+ */
+function compileBrokenOf(inv: InvestigationResult['investigation']): boolean {
+  const compiles: ({ ok: boolean } | null)[] = [];
+  for (const t of inv.toolCalls) {
+    if (t.tool !== 'run_tests' || t.status !== 'ok') continue;
+    // Lời gọi thành công mà không có báo cáo cấu trúc không chứng minh được lỗi biên dịch: tính là "không hỏng" (null).
+    const s = t.structuredRef ? inv.structuredResults[t.structuredRef] : undefined;
+    compiles.push(s?.kind === 'run_tests' ? s.compile : null);
+  }
+  return compiles.length > 0 && compiles.every((c) => c !== null && !c.ok);
 }
 
 interface StepChallenge {

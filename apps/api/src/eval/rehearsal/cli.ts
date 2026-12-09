@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { io, Socket } from 'socket.io-client';
 import { makeRunId } from '../run-writer';
 import {
-  ActualQsSubmission, ActualSubmission, evaluateQsRun, evaluateRun, isQsRecord, isRehearsalSession, QsRehearsalScenario, QsRunRecord,
+  ActualQsSubmission, ActualSubmission, evaluateQsRun, evaluateRun, isRehearsalSession, QsRehearsalScenario, QsRunRecord,
   RehearsalScenario, renderIndex, RunRecord, scenarioRows, unitKey,
 } from './score-run';
 import { NGAN_XEP_V1 } from './scenarios/ngan-xep-v1';
@@ -14,6 +14,7 @@ import { NGAN_XEP_3CAU } from './scenarios/ngan-xep-3cau';
 import { QS_LARGEST_PRODUCT_V1 } from './scenarios/qs-largest-product-v1';
 import { QsStatedSteps, statedStepCounts } from './qs-step-counts';
 import { HttpError, isConnectPhaseError, isNetworkError, withRetry } from './retry';
+import { scheduleOf } from './schedule';
 
 /**
  * Diễn tập chấm điểm THẬT trên một bản deploy (model + sandbox thật): dựng phiên, cho từng sinh
@@ -291,7 +292,7 @@ async function runSession(
   const session = await api<SessionCreated>('POST', '/exam-sessions', {
     name: `TEST dien tap ${s.id} - xoa sau ${now}`,
     classId, roomName: room, semesterName: 'TEST dien tap', examType: 'TK',
-    startTime: new Date(startMs).toISOString(), endTime: new Date(now + 3_600_000).toISOString(),
+    ...scheduleOf(startMs),
     rubricId,
     requiredFilenames: multi
       ? s.problems!.map((p) => ({ filename: `cau${p.ordinal}.cpp`, deliverableType: 'code_project', language: 'cpp' }))
@@ -383,7 +384,7 @@ async function runQsSession(
   const session = await api<SessionCreated>('POST', '/exam-sessions', {
     name: `TEST dien tap ${s.id} - xoa sau ${now}`,
     classId, roomName: room, semesterName: 'TEST dien tap', examType: 'TK',
-    startTime: new Date(now - 60_000).toISOString(), endTime: new Date(now + 3_600_000).toISOString(),
+    ...scheduleOf(now - 60_000),
     rubricId,
     requiredFilenames: [{ filename: '{MSSV}_bai.cpp', deliverableType: 'code_project', language: 'cpp' }],
   });
@@ -533,23 +534,6 @@ async function writeRecord(record: RunRecord | QsRunRecord, actuals: (ActualSubm
   return dir;
 }
 
-/** Chấm lại MỌI lượt đã ghi từ `submissions.jsonl` thô bằng bộ chấm hiện tại — sau khi đổi định nghĩa chỉ số. */
-async function rescoreAll(): Promise<void> {
-  for (const dir of await runDirs()) {
-    const record: RunRecord | QsRunRecord = JSON.parse(await readFile(join(dir, 'run.json'), 'utf8'));
-    const lines: unknown[] = (await readFile(join(dir, 'submissions.jsonl'), 'utf8'))
-      .split('\n')
-      .filter((l) => l.trim())
-      .map((l) => JSON.parse(l));
-    const { checks, summary } = isQsRecord(record)
-      ? evaluateQsRun(QS_SCENARIOS[record.scenario], lines as ActualQsSubmission[])
-      : evaluateRun(SCENARIOS[record.scenario], lines as ActualSubmission[]);
-    await writeFile(join(dir, 'run.json'), `${JSON.stringify({ ...record, checks, summary }, null, 2)}\n`);
-    console.log(`${record.id}: ${JSON.stringify(summary)}`);
-  }
-  await writeIndex();
-}
-
 function report(record: RunRecord): void {
   for (const c of record.checks) {
     const bad = [
@@ -625,7 +609,10 @@ async function connect(): Promise<void> {
 }
 
 async function main() {
-  if (process.argv.includes('--rescore')) return rescoreAll();
+  if (process.argv.includes('--rescore')) {
+    console.error('Đã bỏ --rescore: chấm lại lịch sử làm đổi bản ghi cũ của lượt rubric chung. Không dùng lệnh này.');
+    process.exit(2);
+  }
   const args = parseArgs(process.argv.slice(2));
   if (typeof args === 'string') {
     console.error(`Từ chối chạy: ${args}`);

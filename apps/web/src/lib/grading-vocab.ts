@@ -117,6 +117,7 @@ const CASE_FLAG_LABEL: Record<string, string> = {
   approach_ambiguous: 'Hai cách giải gần điểm nhau - cần bạn xem bài khớp cách nào',
   approach_unverified: 'Cách giải tốt nhất mới đạt dưới một nửa và còn cách chưa xem - có thể chọn nhầm',
   qs_auto_disabled: 'Rubric theo câu hỏi chấm bằng điều tra chưa tự chốt - luôn do bạn duyệt',
+  qs_compile_failed: 'Bài không biên dịch được - mọi bước tính 0 điểm, bạn cần xem bài trước khi duyệt',
 };
 
 const INVESTIGATION_FLAG_LABEL: Record<string, string> = {
