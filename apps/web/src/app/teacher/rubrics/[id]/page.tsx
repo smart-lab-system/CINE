@@ -1,14 +1,16 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Calculator, Pencil } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { QsStructurePanels } from '@/app/teacher/rules/_components/QsStructurePanels';
+import { RubricDialog } from '@/app/teacher/rules/_components/RubricDialog';
 import { useCurrentAccount } from '@/hooks/useCurrentAccount';
 import { useExamsLinkingRubric } from '@/hooks/useExamBank';
 import { useRubric } from '@/hooks/useGrading';
@@ -24,6 +26,7 @@ export default function QsRubricDetailPage() {
   const teaching = useTeachingClasses();
   const account = useCurrentAccount();
   const allSemestersQuery = useSemesters({ page: 1, pageSize: 100 });
+  const [editOpen, setEditOpen] = useState(false);
 
   const rubric = detail.data;
   const exams = useExamsLinkingRubric(rubric?.courseId ?? null, rubric?.id ?? null);
@@ -96,12 +99,13 @@ export default function QsRubricDetailPage() {
   const approaches = rubric.approaches ?? [];
   const approachCount = approaches.length;
   const stepCount = approaches.reduce((n, a) => n + a.steps.length, 0);
+  const maxCap = approaches.reduce((m, a) => Math.max(m, a.maxPoints), 0);
   const createdBy = account?.name?.trim() || account?.email || '-';
 
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">
-        <Button asChild variant="ghost" size="sm" className="w-fit -ml-2">
+        <Button asChild variant="ghost" size="sm" className="-ml-2 w-fit">
           <Link href="/teacher/rubrics">
             <ArrowLeft className="h-4 w-4" aria-hidden />
             Quay lại danh sách
@@ -109,7 +113,13 @@ export default function QsRubricDetailPage() {
         </Button>
         <PageHeader
           title={rubric.name}
-          description="Chi tiết rubric theo câu hỏi — thông tin chung và cấu trúc cách giải."
+          description="Chi tiết rubric theo câu hỏi — thông tin chung, công thức quy đổi và cấu trúc cách giải."
+          actions={
+            <Button type="button" variant="primary" onClick={() => setEditOpen(true)}>
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+              Sửa cách giải & bước
+            </Button>
+          }
         />
       </div>
 
@@ -154,6 +164,24 @@ export default function QsRubricDetailPage() {
         </dl>
       </section>
 
+      <Card className="border-primary/20 bg-primary-subtle/40">
+        <CardContent className="flex items-start gap-3 p-4">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-subtle text-primary">
+            <Calculator className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="flex flex-col gap-1 text-small">
+            <h2 className="font-semibold text-foreground">Công thức quy đổi điểm</h2>
+            <p className="text-muted-foreground">
+              AI chọn cách giải phù hợp nhất với bài làm (không cộng dồn các cách giải), sau đó quy đổi theo công thức:{' '}
+              <code className="rounded bg-surface px-1.5 py-0.5 text-caption font-semibold text-foreground">
+                điểm đạt / M × điểm câu
+              </code>{' '}
+              với <b className="text-foreground">M = {formatVnPoints(maxCap > 0 ? maxCap : rubric.totalPoints)}</b> (tổng điểm của cách giải cao nhất).
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
       <section aria-label="Cấu trúc cách giải" className="flex flex-col gap-3">
         <h2 className="text-small font-semibold text-foreground">
           Cấu trúc cách giải ({approachCount} cách giải)
@@ -166,6 +194,20 @@ export default function QsRubricDetailPage() {
         </Alert>
         <QsStructurePanels approaches={approaches} />
       </section>
+
+      {editOpen ? (
+        <RubricDialog
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          rubric={rubric}
+          existingNames={[rubric.name]}
+          errorCounts={{}}
+          overviews={[]}
+          onSaved={() => {
+            setEditOpen(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -8,14 +8,14 @@ export function DetectionBadge({ predicate }: { predicate: RulePredicate | null 
   const d = detectionOf(predicate);
   if (d.detection === 'auto') {
     return (
-      <Badge variant="primary">
+      <Badge variant="accent">
         <Cpu className="h-3 w-3" aria-hidden="true" />
         Tự động
       </Badge>
     );
   }
   return (
-    <Badge variant="outline" className="border-primary text-primary" title={d.legacyNote ? `Điều kiện cũ: ${d.legacyNote}` : undefined}>
+    <Badge variant="primary" title={d.legacyNote ? `Điều kiện cũ: ${d.legacyNote}` : undefined}>
       <Bot className="h-3 w-3" aria-hidden="true" />
       AI đọc bài
     </Badge>

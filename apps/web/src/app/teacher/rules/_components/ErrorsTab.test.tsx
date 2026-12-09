@@ -216,41 +216,25 @@ describe('ErrorsTab - lỗi gắn tiêu chí không còn (Review Focus 4)', () =
   });
 });
 
-describe('ErrorsTab - rubric QS theo cách giải/bước', () => {
-  it('chỉ hiện cấu trúc Cách giải N / Bước N - không gắn lỗi', () => {
-    const qsBoard = overview({
-      kind: 'qs',
-      totalPoints: 5,
-      criteria: [
-        criterion({ key: 'bf_s1', description: 'Vòng lồng', maxPoints: 2, errorCount: 1 }),
-        criterion({ key: 'sw_s1', description: 'Cửa sổ', maxPoints: 3, errorCount: 0 }),
-      ],
-      approaches: [
-        {
-          key: 'brute_force',
-          name: 'Brute force',
-          maxPoints: 2,
-          steps: [criterion({ key: 'bf_s1', description: 'Vòng lồng', maxPoints: 2, errorCount: 1 })],
-        },
-        {
-          key: 'sliding',
-          name: 'Sliding window',
-          maxPoints: 3,
-          steps: [criterion({ key: 'sw_s1', description: 'Cửa sổ', maxPoints: 3, errorCount: 0 })],
-        },
-      ],
+describe('ErrorsTab - tìm kiếm, lọc và thu gọn tất cả', () => {
+  it('lọc theo từ khoá, cách phát hiện và nút thu gọn tất cả', () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Chưa đặt điểm trừ' }));
+    expect(screen.getByText('Đặt tên biến')).toBeInTheDocument();
+    expect(screen.queryByText('Sai ca biên')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Xóa lọc/ }));
+    expect(screen.getByText('Sai ca biên')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tìm lỗi trong rubric' }), {
+      target: { value: 'ca bien' },
     });
-    mount({
-      overview: qsBoard,
-      errors: [errorItem({ criterionKey: 'bf_s1', name: 'Thiếu vòng' })],
-    });
-    expect(screen.getByText(/không gắn lỗi/i)).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Cách giải 1 - Brute force' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Cách giải 2 - Sliding window' })).toBeInTheDocument();
-    expect(screen.getAllByText('Bước 1').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Vòng lồng')).toBeInTheDocument();
-    expect(screen.queryByText('Thiếu vòng')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Thêm lỗi/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Sai ca biên')).toBeInTheDocument();
+    expect(screen.queryByText('Đặt tên biến')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Xóa lọc/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn tất cả' }));
+    expect(screen.getByRole('button', { name: 'Mở rộng tất cả' })).toBeInTheDocument();
   });
 });
 

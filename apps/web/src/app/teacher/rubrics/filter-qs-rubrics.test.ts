@@ -7,6 +7,7 @@ import {
   courseIdsForTerm,
   filterQsRubricRows,
   formatCreatedTermLabel,
+  qsRubricsSummary,
   type QsRubricListRow,
 } from './filter-qs-rubrics';
 
@@ -150,6 +151,25 @@ describe('filterQsRubricRows', () => {
       }).map((r) => r.id),
     ).toEqual(['1']);
   });
+
+  it('lọc theo dạng nhiều / một cách giải', () => {
+    expect(
+      filterQsRubricRows(rows, {
+        search: '',
+        courseId: null,
+        allowedCourseIds: null,
+        typeFilter: 'multi',
+      }).map((r) => r.id),
+    ).toEqual(['1']);
+    expect(
+      filterQsRubricRows(rows, {
+        search: '',
+        courseId: null,
+        allowedCourseIds: null,
+        typeFilter: 'single',
+      }).map((r) => r.id),
+    ).toEqual(['2']);
+  });
 });
 
 describe('formatCreatedTermLabel', () => {
@@ -210,9 +230,21 @@ describe('buildQsRubricRows', () => {
         courseId: 'c1',
         courseLabel: 'CTDL',
         approachCount: 2,
+        stepCount: 0,
+        totalPoints: 5,
+        isMultiApproach: true,
         createdByName: 'Nguyễn A',
         createdTermLabel: 'HK1 (2026-2027)',
       },
     ]);
+  });
+
+  it('qsRubricsSummary tổng hợp số liệu KPI', () => {
+    expect(
+      qsRubricsSummary([
+        { id: '1', name: 'A', courseId: null, courseLabel: '-', approachCount: 2, stepCount: 5, isMultiApproach: true, createdByName: 'GV', createdTermLabel: '-' },
+        { id: '2', name: 'B', courseId: null, courseLabel: '-', approachCount: 1, stepCount: 3, isMultiApproach: false, createdByName: 'GV', createdTermLabel: '-' },
+      ]),
+    ).toEqual({ total: 2, multiCount: 1, singleCount: 1, totalSteps: 8 });
   });
 });

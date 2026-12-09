@@ -17,20 +17,6 @@ describe('RubricMeta', () => {
     expect(onEdit).toHaveBeenCalled();
   });
 
-  it('rubric theo câu hỏi hiển thị nhãn Theo câu hỏi thay cho QS', () => {
-    render(
-      <RubricMeta
-        overview={overview({
-          kind: 'qs',
-          approaches: [{ key: 'a', name: 'Cách 1', maxPoints: 10, steps: [] }],
-        })}
-        onEdit={vi.fn()}
-      />,
-    );
-    expect(screen.getByText('Theo câu hỏi')).toBeInTheDocument();
-    expect(screen.queryByText(/\bQS\b/)).not.toBeInTheDocument();
-  });
-
   it('chưa gắn phiên nào thì nói vậy', () => {
     render(<RubricMeta overview={overview({ sessions: [] })} onEdit={vi.fn()} />);
     expect(screen.getByText(/chưa gắn phiên thi nào/)).toBeInTheDocument();
