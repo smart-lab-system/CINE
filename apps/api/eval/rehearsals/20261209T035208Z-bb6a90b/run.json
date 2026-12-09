@@ -3,7 +3,7 @@
   "startedAt": "2026-12-09T03:52:08.473Z",
   "scenario": "qs-largest-product-v1",
   "deploy": "bb6a90b",
-  "note": "Lượt 2/2 (đo độ dao động) sau khi đặt kỳ vọng bài không biên dịch theo chính sách (không kỳ vọng điểm); cờ QS bật tạm trên Railway (bb6a90be). Chưa đủ ba câu. Chấm lại ngày 2026-12-09 với kỳ vọng 0 cho bài không biên dịch (HS2410018): checks và summary là bản chấm lại; lượt chạy gốc ghi kỳ vọng null cho bài đó.",
+  "note": "Lượt 2/2 (đo độ dao động) sau khi đặt kỳ vọng bài không biên dịch thành null (không kỳ vọng điểm; về sau kỳ vọng này bị coi là sai, xem chú thích kịch bản); cờ QS bật tạm trên Railway (bb6a90be). Chưa đủ ba câu. Chấm lại ngày 2026-12-09 với kỳ vọng 0 cho bài không biên dịch (HS2410018): checks và summary là bản chấm lại; lượt chạy gốc ghi kỳ vọng null cho bài đó.",
   "wallSec": 58.5,
   "backfilled": false,
   "sessionId": "0e3a30e4-78b1-4313-8167-254304a6728e",
