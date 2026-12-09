@@ -64,8 +64,9 @@ export function readTier(index: number): OpenAICompatibleConfig | null {
  *   tầng 3    Claude, nếu có `ANTHROPIC_API_KEY`
  *   sàn       KeywordGradingProvider — luôn có, không cần cấu hình
  *
- * Sàn không bao giờ vắng mặt, và đó là lý do `FallbackGradingProvider`
- * không cần xử lý ca "hết bậc" như một trạng thái bình thường.
+ * Sàn không bao giờ vắng mặt, nên với bài thường `FallbackGradingProvider`
+ * không có ca "hết bậc". Ngoại lệ là rubric QS: sàn không nhận (`skipForQs`),
+ * hết bậc model thì bài thành ungradable cho giảng viên chấm tay.
  */
 export function selectGradingProvider(
   claude: ClaudeGradingProvider,

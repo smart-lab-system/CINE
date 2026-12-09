@@ -20,13 +20,14 @@ describe('select-grading-provider.ts', () => {
 });
 
 describe('chuỗi thật do selectGradingProvider dựng: sàn keyword không nhận rubric QS', () => {
-  const KEYS = [
+  // Mọi tầng, kể cả CEILING: máy dev có `GRADING_TIER2_*` làm fetch bị gọi hai lần và test hỏng.
+  const KEYS: string[] = [
     'NODE_ENV',
     'ANTHROPIC_API_KEY',
-    'GRADING_TIER1_BASE_URL',
-    'GRADING_TIER1_MODEL',
-    'GRADING_TIER1_API_KEY',
-  ] as const;
+    ...[1, 2, 3, 4, 5].flatMap((n) =>
+      ['BASE_URL', 'MODEL', 'API_KEY', 'CEILING'].map((suffix) => `GRADING_TIER${n}_${suffix}`),
+    ),
+  ];
   const saved: Record<string, string | undefined> = {};
   const savedFetch = global.fetch;
   const fetchMock = jest.fn();
@@ -46,9 +47,11 @@ describe('chuỗi thật do selectGradingProvider dựng: sàn keyword không nh
   }
 
   beforeEach(() => {
-    for (const key of KEYS) saved[key] = process.env[key];
+    for (const key of KEYS) {
+      saved[key] = process.env[key];
+      delete process.env[key];
+    }
     process.env.NODE_ENV = 'production'; // 'test' trả keyword thẳng, không dựng chuỗi
-    delete process.env.ANTHROPIC_API_KEY;
     process.env.GRADING_TIER1_BASE_URL = 'https://example.test/v1';
     process.env.GRADING_TIER1_MODEL = 'qwen-giả';
     process.env.GRADING_TIER1_API_KEY = 'sk-giả-định';

@@ -224,6 +224,12 @@ describe('OpenAICompatibleProvider', () => {
     expect(outcome.selectedApproachKey).toBe('bubble');
   });
 
+  it('ngoài QS: không có selectedApproachKey vẫn là một lượt chấm bình thường', async () => {
+    fetchMock.mockResolvedValue(okGrading());
+    const outcome = await new OpenAICompatibleProvider(CONFIG).grade(REQUEST);
+    expect(outcome.selectedApproachKey).toBeNull();
+  });
+
   it('rubric QS: model bỏ khoá ở MỌI bậc AI → thử lại từng bậc, KHÔNG rơi xuống sàn keyword: lỗi không-thử-lại cho giảng viên chấm tay', async () => {
     fetchMock.mockResolvedValue(okQsGrading(undefined));
     const floor = new KeywordGradingProvider();

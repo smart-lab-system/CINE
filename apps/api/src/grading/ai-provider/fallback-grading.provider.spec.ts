@@ -166,8 +166,89 @@ describe('FallbackGradingProvider', () => {
 
       expect(dead.calls).toBe(1);
       expect(floor.calls).toBe(0);
-      expect(second).toMatchObject({ unrecoverable: true });
+      // Lượt này KHÔNG gọi bậc nào: chưa biết bậc có sống lại không, nên BullMQ phải được thử lại.
+      expect(second).toMatchObject({ name: 'NoTierAvailableError', unrecoverable: false });
+      expect((second as { status?: unknown }).status).toBeUndefined();
       expect(String((second as Error).message)).toContain('đang nghỉ');
+    });
+
+    it('lượt thăm dò đang bay: bài QS khác KHÔNG bị kết thúc vĩnh viễn (lỗi thường để BullMQ thử lại)', async () => {
+      let release!: (o: GradingOutcome) => void;
+      let calls = 0;
+      const tier: AIGradingProvider = {
+        name: 'tier',
+        async grade() {
+          calls++;
+          if (calls === 1) throw httpProviderError(403, 'access_denied', 'hết tiền');
+          return new Promise<GradingOutcome>((resolve) => {
+            release = resolve;
+          });
+        },
+      };
+      const chain = new FallbackGradingProvider([
+        { provider: tier, label: 'bậc 1' },
+        { provider: stub('floor', [outcome('floor', 0.2)]), label: 'sàn', skipForQs: true },
+      ]);
+      await chain.grade(QS_REQUEST).catch(() => undefined); // mở breaker (tried > 0 → kết thúc, đúng)
+
+      const realNow = Date.now;
+      Date.now = () => realNow() + 61_000;
+      try {
+        const probe = chain.grade(QS_REQUEST); // đồng bộ tới `tier.run`: probing = true
+        const other = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+
+        expect(other).toMatchObject({ name: 'NoTierAvailableError', unrecoverable: false });
+        expect(calls).toBe(2); // chỉ lượt thăm dò gọi bậc
+        release(outcome('tier'));
+        expect((await probe).modelUsed).toBe('tier');
+      } finally {
+        Date.now = realNow;
+      }
+    });
+
+    it('thăm dò gặp lỗi TẠM THỜI: lần thử lại trong cửa sổ nguội vẫn là lỗi thường, không phải kết thúc vĩnh viễn', async () => {
+      let calls = 0;
+      const tier: AIGradingProvider = {
+        name: 'tier',
+        async grade() {
+          calls++;
+          throw calls === 1
+            ? httpProviderError(403, 'access_denied', 'hết tiền')
+            : httpProviderError(503, undefined, 'tạm nghẽn');
+        },
+      };
+      const chain = new FallbackGradingProvider([
+        { provider: tier, label: 'bậc 1' },
+        { provider: stub('floor', [outcome('floor', 0.2)]), label: 'sàn', skipForQs: true },
+      ]);
+      await chain.grade(QS_REQUEST).catch(() => undefined); // mở breaker
+
+      const realNow = Date.now;
+      Date.now = () => realNow() + 61_000;
+      try {
+        const probe = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+        expect(probe).toMatchObject({ status: 503 }); // transient ném thẳng như cũ
+        // BullMQ thử lại sau vài giây: breaker vừa được đặt lại nên chưa bậc nào được gọi.
+        const retry = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+        expect(retry).toMatchObject({ name: 'NoTierAvailableError', unrecoverable: false });
+      } finally {
+        Date.now = realNow;
+      }
+    });
+
+    it('bậc 1 hết tiền, bậc 2 trả rác → message nói đúng cả hai, không chỉ lỗi của bậc cuối', async () => {
+      const dead = stub('dead', [httpProviderError(403, 'access_denied', 'hết tiền')]);
+      const broken = stub('broken', [badOutputError('cụt'), badOutputError('cụt')]);
+      const chain = new FallbackGradingProvider([
+        { provider: dead, label: 'bậc 1' },
+        { provider: broken, label: 'bậc 2' },
+        { provider: stub('floor', [outcome('floor', 0.2)]), label: 'sàn', skipForQs: true },
+      ]);
+
+      const error = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+
+      expect(error).toMatchObject({ unrecoverable: true });
+      expect(String((error as Error).message)).toContain('không dùng được hoặc trả output không dùng được');
     });
 
     it('cùng chuỗi, bài KHÔNG phải QS → sàn vẫn chấm (không đổi)', async () => {

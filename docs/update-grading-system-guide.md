@@ -452,7 +452,7 @@ Việc model nào chấm được quyết ở **hai** chỗ:
 |---|---|---|
 | Cơ chế | `TierChain` (`ai-provider/tier-chain.ts`) qua `selectGradingProvider()` | `ModelPool` (`investigator/model-pool.ts`) qua `buildInvestigatorTiers()` |
 | Bậc | `GRADING_TIER1…5_*` → Claude (nếu có `ANTHROPIC_API_KEY`) → sàn từ khoá (bài QS bỏ qua sàn) | **Chỉ** `GRADING_TIER1…5_*`. Không Claude, không sàn |
-| Hết bậc | Không xảy ra — sàn luôn có | `ungradable(system)`. Không rơi về đếm từ |
+| Hết bậc | Bài thường: không xảy ra, sàn luôn có. Bài QS: sàn không nhận → `ungradable(system)` kèm lý do (`NoTierAvailableError`) | `ungradable(system)`. Không rơi về đếm từ |
 | Trần `ceiling` | Trần của bậc đã trả lời → `Math.min` với guard | **Chỉ** kéo nguồn `llm_only` xuống (`min(0,5, ceiling)`). Trần model không áp cho `deterministic` hay `llm_with_tools` |
 | Bậc chết | Breaker nghỉ 60s, thăm dò half-open | Loại **trong vòng lặp đó**. Điều tra và từng lăng kính mỗi bên dựng `ModelPool` riêng |
 | Lỗi thoáng qua | Ném cho BullMQ chạy lại cả job | Thử lại trong bậc ≤2 lần (nghỉ 1s, 2s) |

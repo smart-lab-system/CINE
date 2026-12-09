@@ -11,6 +11,7 @@ import { GradeSubmissionJob, GRADE_JOB_TIMEOUT_MS } from './grading.queue';
  */
 describe('GradingProcessor', () => {
   const gradeOneById = jest.fn();
+  const markUngradable = jest.fn();
   let processor: GradingProcessor;
 
   function jobFor(overrides: Partial<GradeSubmissionJob> = {}): Job<GradeSubmissionJob> {
@@ -28,7 +29,9 @@ describe('GradingProcessor', () => {
   beforeEach(() => {
     gradeOneById.mockReset();
     gradeOneById.mockResolvedValue(undefined);
-    processor = new GradingProcessor({ gradeOneById } as unknown as GradingService);
+    markUngradable.mockReset();
+    markUngradable.mockResolvedValue(undefined);
+    processor = new GradingProcessor({ gradeOneById, markUngradable } as unknown as GradingService);
   });
 
   it('uỷ quyền một job cho GradingService.gradeOneById', async () => {
@@ -88,6 +91,35 @@ describe('GradingProcessor', () => {
 
     expect(caught).toBeInstanceOf(UnrecoverableError);
     expect(caught.message).toBe(message);
+  });
+
+  describe('onFailed với lỗi hết bậc của bài QS', () => {
+    const message = 'mọi bậc model đều không dùng được và sàn không chọn được cách giải của rubric QS — bài cần giảng viên chấm tay';
+    const failedJob = (attemptsMade: number) =>
+      ({ id: 'j1', attemptsMade, opts: { attempts: 3 }, data: { submissionId: 's1' } }) as unknown as Job<GradeSubmissionJob>;
+
+    it('lỗi không-thử-lại (UnrecoverableError) → markUngradable ngay với đúng message, dù còn lượt', async () => {
+      await processor.onFailed(failedJob(1), new UnrecoverableError(message));
+
+      expect(markUngradable).toHaveBeenCalledWith('s1', message);
+    });
+
+    it('lỗi chưa có cờ (không bậc nào được gọi) còn lượt thử → CHƯA markUngradable; hết lượt thì có, với cùng message', async () => {
+      await processor.onFailed(failedJob(1), noTierAvailableError(message, false));
+      expect(markUngradable).not.toHaveBeenCalled();
+
+      await processor.onFailed(failedJob(3), noTierAvailableError(message, false));
+      expect(markUngradable).toHaveBeenCalledWith('s1', message);
+    });
+  });
+
+  it('lỗi hết bậc CHƯA có cờ (không bậc nào được gọi) → process() ném lại nguyên lỗi để BullMQ thử lại', async () => {
+    gradeOneById.mockRejectedValue(noTierAvailableError('các bậc model đang nghỉ …', false));
+
+    const caught = await processor.process(jobFor()).catch((e: unknown) => e);
+
+    expect(caught).not.toBeInstanceOf(UnrecoverableError);
+    expect(caught).toMatchObject({ name: 'NoTierAvailableError' });
   });
 
   it('KHÔNG đưa văn bản lỗi của API vào chỗ nào đọc được', async () => {

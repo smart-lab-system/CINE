@@ -79,6 +79,10 @@ export class TierChain<Req, Res> {
     let lastError: unknown;
     let tried = 0;
     const refused: string[] = [];
+    // Loại lỗi của từng bậc ĐÃ GỌI trong lượt này, và số bậc bị breaker chặn: message hết bậc dựng từ
+    // đây, không từ mỗi `lastError` (bậc 1 hết tiền, bậc 2 rác mà chỉ nói "rác" là sai).
+    const failedKinds = new Set<string>();
+    let resting = 0;
 
     for (const tier of this.tiers) {
       // Trước `isBreakerOpen`: hàm đó có tác dụng phụ (cấp lượt thăm dò) nên không được gọi cho bậc
@@ -88,6 +92,7 @@ export class TierChain<Req, Res> {
         continue;
       }
       if (this.isBreakerOpen(tier, now)) {
+        resting++;
         continue;
       }
       tried++;
@@ -132,6 +137,7 @@ export class TierChain<Req, Res> {
         }
 
         lastError = error;
+        failedKinds.add(kind);
         if (kind === 'tier_dead') {
           this.openBreaker(tier, error, now);
         } else {
@@ -149,19 +155,29 @@ export class TierChain<Req, Res> {
     // Hết bậc. Ném lỗi CUỐI CÙNG chứ không dựng một lỗi mới: lỗi cuối
     // mang thông tin thật về vì sao ngay cả bậc cuối cũng không đỡ được.
     this.logger.error(
-      `mọi bậc đều hỏng (thử ${tried}/${this.tiers.length}) — ${describe(lastError)}`,
+      `mọi bậc đều hỏng (thử ${tried}/${this.tiers.length}) — ` +
+        (lastError === undefined ? 'không bậc nào được gọi (đang nghỉ sau lỗi trước đó)' : describe(lastError)),
     );
     if (refused.length > 0) {
       // Có bậc từ chối request này nên KHÔNG ném `lastError`: nó có thể mang `status` (bị processor cắt
       // thành câu chung) và không nói được vì sao bài không chấm tự động.
-      const kind = lastError === undefined ? undefined : classifyProviderFailure(lastError);
+      const only = failedKinds.size === 1 ? [...failedKinds][0] : undefined;
       const state =
-        kind === undefined
+        failedKinds.size === 0
           ? 'các bậc model đang nghỉ sau lỗi trước đó'
-          : kind === 'bad_output'
+          : only === 'bad_output'
             ? 'mọi bậc model đều trả output không dùng được'
-            : 'mọi bậc model đều không dùng được';
-      throw noTierAvailableError(`${state} và ${refused.join('; ')} — bài cần giảng viên chấm tay`);
+            : only !== undefined
+              ? 'mọi bậc model đều không dùng được'
+              : 'các bậc model không dùng được hoặc trả output không dùng được';
+      const some = failedKinds.size > 0 && resting > 0 ? ' (một số bậc đang nghỉ)' : '';
+      // KẾT THÚC bài (unrecoverable) chỉ khi lượt NÀY đã gọi bậc nào đó và hỏng. Không bậc nào được gọi
+      // (breaker đang mở, hoặc một lượt thăm dò đang bay) thì chưa biết bậc có sống lại không: lỗi thường,
+      // BullMQ thử lại với backoff, hết lượt mới ungradable.
+      throw noTierAvailableError(
+        `${state}${some} và ${refused.join('; ')} — bài cần giảng viên chấm tay`,
+        tried > 0,
+      );
     }
     throw lastError ?? new Error('Không còn bậc nào khả dụng');
   }
