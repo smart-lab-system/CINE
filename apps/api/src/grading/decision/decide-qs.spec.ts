@@ -235,6 +235,25 @@ describe('decideQs — bài không biên dịch (quyết định 2026-12-09: đi
     expect(d.scoreHundredths).toBe(700);
     expect(flagOf(d, 'qs_compile_failed')).toBeUndefined();
   });
+
+  it('cạn ngân sách (max_rounds) mà mọi run_tests hỏng biên dịch: vẫn 0 điểm, flagged, có cờ qs_compile_failed, KHÔNG ungradable', () => {
+    const broken = runTestsCall('tc-1', null, [], { compileOk: false });
+    const d = decideQs(input(qsStoredWith({ calls: [broken, READ()], approaches: [staticSW()], stopReason: 'max_rounds' })));
+    expect(d).toMatchObject({ outcome: 'flagged', ungradable: null, scoreHundredths: 0 });
+    expect(flagOf(d, 'qs_compile_failed')).toBeDefined();
+  });
+
+  it('lời gọi run_tests thành công nhưng không có báo cáo cấu trúc không được tính là hỏng biên dịch: không ép 0', () => {
+    const calls = [
+      runTestsCall('tc-1', 'co_ban', [], { compileOk: false }),
+      runTestsCall('tc-4', 'bien', [], { compileOk: false }),
+      { ...runTestsCall('tc-3', null, []).call, structuredRef: null },
+      READ(),
+    ];
+    const d = decideQs(input(qsStoredWith({ calls, approaches: [staticSW()] })));
+    expect(d.scoreHundredths).toBe(700);
+    expect(flagOf(d, 'qs_compile_failed')).toBeUndefined();
+  });
 });
 
 describe('decideQs — cờ', () => {
