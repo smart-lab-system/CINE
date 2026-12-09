@@ -224,28 +224,40 @@ describe('OpenAICompatibleProvider', () => {
     expect(outcome.selectedApproachKey).toBe('bubble');
   });
 
-  it('rubric QS: model bỏ khoá ở MỌI bậc AI → thử lại từng bậc, rồi rơi xuống sàn keyword (không ungradable, không khoá)', async () => {
-    // Ghim hành vi THẬT của chuỗi: sàn luôn có mặt nên bài vẫn có kết cục, nhưng không phải do AI chọn
-    // cách giải. selectionSource không được lưu ở đâu ngoài log (xem plan, điểm lệch 14).
+  it('rubric QS: model bỏ khoá ở MỌI bậc AI → thử lại từng bậc, KHÔNG rơi xuống sàn keyword: lỗi không-thử-lại cho giảng viên chấm tay', async () => {
     fetchMock.mockResolvedValue(okQsGrading(undefined));
+    const floor = new KeywordGradingProvider();
+    const floorGrade = jest.spyOn(floor, 'grade');
     const chain = new FallbackGradingProvider([
       { provider: new OpenAICompatibleProvider(CONFIG), label: 'bậc 1' },
       { provider: new OpenAICompatibleProvider({ ...CONFIG, tier: 'tầng 2 (b)', model: 'b' }), label: 'bậc 2' },
-      { provider: new KeywordGradingProvider(), label: 'sàn' },
+      { provider: floor, label: 'sàn', skipForQs: true },
     ]);
-    const outcome = await chain.grade(QS_REQUEST);
+
+    const error = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+
     expect(fetchMock).toHaveBeenCalledTimes(4); // mỗi bậc AI: một lượt + một lượt thử lại
-    expect(outcome.modelUsed).toBe('keyword-match@1');
-    expect(outcome.selectedApproachKey ?? null).toBeNull();
-    // Sàn không bao giờ đủ trần để tự duyệt. Việc bài ở flagged_for_review là do T-ESSAY-1 ở
-    // grading.service (mọi bài một-phát), không phải do con số này.
-    expect(outcome.confidenceCeiling).toBeLessThan(AUTO_APPROVE_CONFIDENCE);
+    expect(floorGrade).not.toHaveBeenCalled();
+    expect(error).toMatchObject({ unrecoverable: true });
+    expect(String((error as Error).message)).toContain('output không dùng được');
   });
 
-  it('ngoài QS: không có selectedApproachKey vẫn là một lượt chấm bình thường', async () => {
-    fetchMock.mockResolvedValue(okGrading());
-    const outcome = await new OpenAICompatibleProvider(CONFIG).grade(REQUEST);
-    expect(outcome.selectedApproachKey).toBeNull();
+  it('ngoài QS: hết bậc AI vẫn rơi xuống sàn keyword như trước', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 403,
+      text: async () => JSON.stringify({ error: { code: 'access_denied', message: 'hết tiền' } }),
+    });
+    const chain = new FallbackGradingProvider([
+      { provider: new OpenAICompatibleProvider(CONFIG), label: 'bậc 1' },
+      { provider: new KeywordGradingProvider(), label: 'sàn', skipForQs: true },
+    ]);
+
+    const outcome = await chain.grade(REQUEST);
+
+    expect(outcome.modelUsed).toBe('keyword-match@1');
+    // Sàn không bao giờ đủ trần để tự duyệt.
+    expect(outcome.confidenceCeiling).toBeLessThan(AUTO_APPROVE_CONFIDENCE);
   });
 
   it('mẫu QS: thay chỗ giữ chỗ rồi parse được, và tên trường của mẫu đúng bằng tên trường của schema QS', async () => {

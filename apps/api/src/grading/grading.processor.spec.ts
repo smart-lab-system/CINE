@@ -1,4 +1,5 @@
 import { Job, UnrecoverableError } from 'bullmq';
+import { noTierAvailableError } from './ai-provider/provider-failure';
 import { GradingProcessor } from './grading.processor';
 import { GradingService } from './grading.service';
 import { GradeSubmissionJob, GRADE_JOB_TIMEOUT_MS } from './grading.queue';
@@ -75,6 +76,18 @@ describe('GradingProcessor', () => {
     );
 
     await expect(processor.process(jobFor())).rejects.toBeInstanceOf(UnrecoverableError);
+  });
+
+  it('hết bậc cho bài QS (noTierAvailableError) → KHÔNG retry, và lý do đi nguyên văn, không bị cắt thành câu chung', async () => {
+    // Không có `status` nên `describeError` giữ nguyên message: đó là chữ giảng viên sẽ đọc ở
+    // `ungradable_reason`. Có `status` thì nó thành "HTTP 4xx … (nội dung lỗi bị cắt)".
+    const message = 'mọi bậc model đều trả output không dùng được và sàn không chọn được cách giải của rubric QS — bài cần giảng viên chấm tay';
+    gradeOneById.mockRejectedValue(noTierAvailableError(message));
+
+    const caught = (await processor.process(jobFor()).catch((e: unknown) => e)) as Error;
+
+    expect(caught).toBeInstanceOf(UnrecoverableError);
+    expect(caught.message).toBe(message);
   });
 
   it('KHÔNG đưa văn bản lỗi của API vào chỗ nào đọc được', async () => {

@@ -124,7 +124,7 @@ CHỐT — finalizeGrades: từ chối (409) nếu còn bài ở BLOCKS_FINALIZE
   → finalized · xuất file điểm (grade_export_row, chỉ thêm; trạng thái `exported` chưa có người ghi)
 
 TIER MODEL — hai cơ chế, không phải một
-  TierChain (one_shot + Advocate): GRADING_TIER1…5 → Claude (nếu có ANTHROPIC_API_KEY) → sàn từ khoá
+  TierChain (one_shot + Advocate): GRADING_TIER1…5 → Claude (nếu có ANTHROPIC_API_KEY) → sàn từ khoá (bài QS BỎ QUA sàn: hết bậc model thì `ungradable` lớp `system`, giảng viên chấm tay)
   ModelPool (điều tra + 4 lăng kính): CHỈ GRADING_TIER1…5, không Claude, không sàn
 
 SANDBOX — worker riêng (apps/api/src/sandbox-worker), nói chuyện với API qua Redis
@@ -451,7 +451,7 @@ Việc model nào chấm được quyết ở **hai** chỗ:
 | | `one_shot` + Advocate | `investigator` + bốn lăng kính |
 |---|---|---|
 | Cơ chế | `TierChain` (`ai-provider/tier-chain.ts`) qua `selectGradingProvider()` | `ModelPool` (`investigator/model-pool.ts`) qua `buildInvestigatorTiers()` |
-| Bậc | `GRADING_TIER1…5_*` → Claude (nếu có `ANTHROPIC_API_KEY`) → sàn từ khoá | **Chỉ** `GRADING_TIER1…5_*`. Không Claude, không sàn |
+| Bậc | `GRADING_TIER1…5_*` → Claude (nếu có `ANTHROPIC_API_KEY`) → sàn từ khoá (bài QS bỏ qua sàn) | **Chỉ** `GRADING_TIER1…5_*`. Không Claude, không sàn |
 | Hết bậc | Không xảy ra — sàn luôn có | `ungradable(system)`. Không rơi về đếm từ |
 | Trần `ceiling` | Trần của bậc đã trả lời → `Math.min` với guard | **Chỉ** kéo nguồn `llm_only` xuống (`min(0,5, ceiling)`). Trần model không áp cho `deterministic` hay `llm_with_tools` |
 | Bậc chết | Breaker nghỉ 60s, thăm dò half-open | Loại **trong vòng lặp đó**. Điều tra và từng lăng kính mỗi bên dựng `ModelPool` riêng |

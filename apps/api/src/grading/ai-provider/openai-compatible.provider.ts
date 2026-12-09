@@ -290,9 +290,8 @@ export class OpenAICompatibleProvider implements AIGradingProvider {
     if (qsMode) {
       // Thiếu hoặc lạ khoá cách giải thì resolver lặng lẽ chọn hướng max-earned và chỉ ghi một dòng
       // log. Coi là output hỏng để thử lại / sang bậc, không để thành một lựa chọn ngầm. Hết bậc AI
-      // thì bài rơi xuống sàn keyword như mọi lần hết bậc khác (đường một-phát luôn ở
-      // flagged_for_review, T-ESSAY-1); sàn vẫn trả QS không có khoá, nên đây KHÔNG phải cam kết
-      // "ungradable" (plan, điểm lệch 14).
+      // thì bài QS KHÔNG rơi xuống sàn keyword (sàn đánh dấu `skipForQs`): chuỗi ném
+      // `noTierAvailableError` và bài thành ungradable cho giảng viên chấm tay (plan, điểm lệch 14).
       const rawKey = validation.data.selectedApproachKey;
       const key = rawKey?.trim();
       if (key === APPROACH_KEY_PLACEHOLDER) {

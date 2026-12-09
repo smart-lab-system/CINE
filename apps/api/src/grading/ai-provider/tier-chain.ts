@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { classifyProviderFailure } from './provider-failure';
+import { classifyProviderFailure, noTierAvailableError } from './provider-failure';
 
 /**
  * Chuỗi bậc có thứ tự + circuit breaker, KHÔNG biết mình đang gọi gì.
@@ -33,6 +33,14 @@ export interface TierEntry<Req, Res> {
   label: string;
   /** Tên để ghép vào `name` của chuỗi. */
   name: string;
+  /**
+   * Bậc chỉ nhận một số request (mặc định nhận hết). Bậc từ chối bị BỎ QUA như thể không có mặt:
+   * không gọi, không đụng breaker, không tính là "đã thử". Dùng cho sàn keyword với rubric QS: sàn
+   * không chọn được cách giải, nên để nó chấm là lặng lẽ chọn hướng điểm cao nhất.
+   */
+  accepts?(request: Req): boolean;
+  /** Vì sao bậc từ chối; đi vào message khi hết bậc. */
+  refusedBecause?: string;
   run(request: Req): Promise<Res>;
 }
 
@@ -70,8 +78,15 @@ export class TierChain<Req, Res> {
     const now = Date.now();
     let lastError: unknown;
     let tried = 0;
+    const refused: string[] = [];
 
     for (const tier of this.tiers) {
+      // Trước `isBreakerOpen`: hàm đó có tác dụng phụ (cấp lượt thăm dò) nên không được gọi cho bậc
+      // mà request này không bao giờ dùng.
+      if (tier.accepts && !tier.accepts(request)) {
+        refused.push(tier.refusedBecause ?? `${tier.label} không nhận loại bài này`);
+        continue;
+      }
       if (this.isBreakerOpen(tier, now)) {
         continue;
       }
@@ -136,6 +151,18 @@ export class TierChain<Req, Res> {
     this.logger.error(
       `mọi bậc đều hỏng (thử ${tried}/${this.tiers.length}) — ${describe(lastError)}`,
     );
+    if (refused.length > 0) {
+      // Có bậc từ chối request này nên KHÔNG ném `lastError`: nó có thể mang `status` (bị processor cắt
+      // thành câu chung) và không nói được vì sao bài không chấm tự động.
+      const kind = lastError === undefined ? undefined : classifyProviderFailure(lastError);
+      const state =
+        kind === undefined
+          ? 'các bậc model đang nghỉ sau lỗi trước đó'
+          : kind === 'bad_output'
+            ? 'mọi bậc model đều trả output không dùng được'
+            : 'mọi bậc model đều không dùng được';
+      throw noTierAvailableError(`${state} và ${refused.join('; ')} — bài cần giảng viên chấm tay`);
+    }
     throw lastError ?? new Error('Không còn bậc nào khả dụng');
   }
 
