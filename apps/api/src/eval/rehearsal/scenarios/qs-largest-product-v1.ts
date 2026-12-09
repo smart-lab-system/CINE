@@ -18,6 +18,7 @@ const L = (...lines: string[]) => [...lines, ''].join('\n');
  *   Phản đề: bảng guide dòng 163 ghi nothing_passed (gồm cả không biên dịch) phải "không tự cho 0", với trích dẫn
  *   "(§4.3)" không có mục tương ứng. Dòng đó thuộc đường rubric chung; đường QS không dùng nothing_passed
  *   (src/grading/decision/decide-qs.ts). Hệ thống chấm 200 nhờ bằng chứng tĩnh của bước cấu trúc (spec 5.4).
+ *   Bản đầu đặt null sau lượt 1 đã bị coi là sai: trích dẫn chính sách dùng để biện minh không đúng (xem lịch sử git).
  *   Lệch 200 là phát hiện mở, cùng câu hỏi cho chủ dự án: bài không biên dịch trong QS nên là 0, null, hay ungradable,
  *   và có được cho điểm tĩnh không. KHÔNG đổi kỳ vọng để khớp kết quả.
  *
