@@ -12,10 +12,10 @@ const L = (...lines: string[]) => [...lines, ''].join('\n');
  * - SW sai ca biên (vòng lặp bỏ phần tử cuối nên cửa sổ cuối không được xét): sw_logic đạt một phần (1 trên 2),
  *   sw_update đạt một phần (0,5 trên 1), các bước còn lại đạt → 550. Vùng chấp nhận ±100 vì "đạt một phần hay đạt"
  *   ở sw_logic là phán đoán chấm, không phải sự thật kỹ thuật.
- * - Không biên dịch (thiếu dấu chấm phẩy): approachKey null và KHÔNG kỳ vọng điểm (null). Bản đầu ghi kỳ vọng 0 theo
- *   plan task 15; sửa ngày 2026-12-09 sau lượt 1, vì chính sách cấm tự cho 0 (guide §4.3, T-COMPILE-1; spec 5.4): bài
- *   không biên dịch vào hàng giảng viên xem kèm cờ, và bằng chứng tĩnh của bước cấu trúc vẫn được tính. Sửa để khớp
- *   chính sách, KHÔNG để khớp điểm lượt 1.
+ * - Không biên dịch (thiếu dấu chấm phẩy): approachKey null, điểm kỳ vọng 0 theo plan task 15 (dòng 37 và 280: bài sai
+ *   hoàn toàn có điểm 0 là kết quả hợp lệ, flagged). Hệ thống chấm 200, nhờ bằng chứng tĩnh của bước cấu trúc (spec 5.4).
+ *   Lệch 200 là phát hiện mở cho chủ dự án. KHÔNG đổi kỳ vọng để khớp kết quả. Từng đổi sang null sau lượt 1 là sai:
+ *   trích dẫn chính sách dùng để biện minh (guide §4.3) không tồn tại, và đường QS không dùng nothing_passed.
  *
  * Đề không quy định dữ liệu vào và ra; kịch bản tự quy ước (dòng 1 là n và k, dòng 2 là n số) và ghi rõ trong đề.
  * Gói test không có ca n < k, vì đề không quy định đáp án cho ca đó.
@@ -197,7 +197,7 @@ export const QS_LARGEST_PRODUCT_V1: QsRehearsalScenario = {
     },
     {
       mssv: 'HS2410018', name: 'Nguyễn Ngọc Bình', label: 'không biên dịch: thiếu dấu chấm phẩy sau cin >> n >> k',
-      expectQs: { approachKey: null, scoreHundredths: null },
+      expectQs: { approachKey: null, scoreHundredths: 0 },
       code: L(
         '#include <iostream>',
         '#include <vector>',

@@ -87,6 +87,26 @@ describe('evaluateQsRun() — chênh điểm và đạt điểm', () => {
   });
 });
 
+describe('evaluateQsRun() — kỳ vọng điểm 0 của bài không biên dịch', () => {
+  const one = (expectQs: { approachKey: string | null; scoreHundredths: number | null }) => ({
+    ...SCENARIO,
+    submissions: [{ ...SCENARIO.submissions[0], mssv: 'S9', expectQs }],
+  });
+
+  it('kỳ vọng 0 mà chấm 2 điểm: lệch được ghi (scoreOk false, delta 200), không bị bỏ qua', () => {
+    const run = evaluateQsRun(one({ approachKey: null, scoreHundredths: 0 }), [act({ mssv: 'S9', score: 2 })]);
+    expect(run.checks[0].actualScoreHundredths).toBe(200);
+    expect(run.checks[0].scoreDeltaHundredths).toBe(200);
+    expect(run.checks[0].scoreOk).toBe(false);
+  });
+
+  it('kỳ vọng null (không kỳ vọng điểm) không đo lệch: scoreOk null và delta null', () => {
+    const run = evaluateQsRun(one({ approachKey: null, scoreHundredths: null }), [act({ mssv: 'S9', score: 2 })]);
+    expect(run.checks[0].scoreDeltaHundredths).toBeNull();
+    expect(run.checks[0].scoreOk).toBeNull();
+  });
+});
+
 describe('evaluateQsRun() — pending và bằng chứng', () => {
   it('bài chưa xong (ai_grading hoặc chưa có kết quả) là pending và không vào các tỉ lệ', () => {
     const run = evaluateQsRun(SCENARIO, [
@@ -194,12 +214,12 @@ describe('kịch bản qs-largest-product-v1', () => {
     expect(s.qsRubric.approaches.map((a) => a.steps.reduce((t, x) => t + x.maxPoints, 0))).toEqual([7, 5, 6, 5, 5]);
   });
 
-  it('bốn bài với kỳ vọng cố định: SW đúng 700, BF đúng 500, sai ca biên 550 ± 100, không biên dịch không kỳ vọng điểm', () => {
+  it('bốn bài với kỳ vọng cố định: SW đúng 700, BF đúng 500, sai ca biên 550 ± 100, không biên dịch 0', () => {
     expect(s.submissions.map((x) => [x.mssv, x.expectQs])).toEqual([
       ['HS2410019', { approachKey: 'sliding_window', scoreHundredths: 700 }],
       ['HS2410020', { approachKey: 'brute_force', scoreHundredths: 500 }],
       ['HS2410021', { approachKey: 'sliding_window', scoreHundredths: 550, scoreTolerance: 100 }],
-      ['HS2410018', { approachKey: null, scoreHundredths: null }],
+      ['HS2410018', { approachKey: null, scoreHundredths: 0 }],
     ]);
   });
 

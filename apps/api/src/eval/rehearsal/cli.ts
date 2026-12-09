@@ -14,6 +14,7 @@ import { NGAN_XEP_3CAU } from './scenarios/ngan-xep-3cau';
 import { QS_LARGEST_PRODUCT_V1 } from './scenarios/qs-largest-product-v1';
 import { QsStatedSteps, statedStepCounts } from './qs-step-counts';
 import { HttpError, isConnectPhaseError, isNetworkError, withRetry } from './retry';
+import { scheduleOf } from './schedule';
 
 /**
  * Diễn tập chấm điểm THẬT trên một bản deploy (model + sandbox thật): dựng phiên, cho từng sinh
@@ -275,21 +276,6 @@ async function attachProblems(s: RehearsalScenario, sessionId: string): Promise<
   }
   await api('POST', `/exam-sessions/${sessionId}/ruler/confirm`, {});
   await api('POST', `/exam-sessions/${sessionId}/blueprint/confirm`, {});
-}
-
-/**
- * Khung giờ của phiên diễn tập, khớp `examScheduleCoherenceError`: API bắt buộc tiết và thời lượng.
- * 60 phút từ tiết 1 đến hết tiết 2. Thời điểm bắt đầu do kịch bản quyết định.
- */
-function scheduleOf(startMs: number) {
-  const durationMinutes = 60;
-  return {
-    startTime: new Date(startMs).toISOString(),
-    endTime: new Date(startMs + durationMinutes * 60_000).toISOString(),
-    startPeriod: 1,
-    endPeriod: 2,
-    durationMinutes,
-  };
 }
 
 async function runSession(
