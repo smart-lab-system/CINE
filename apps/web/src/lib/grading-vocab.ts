@@ -26,8 +26,8 @@ export const SOURCE_LABEL: Record<
   llm_with_tools: {
     label: 'Đọc code + chạy thử',
     variant: 'info',
-    certaintyPercent: 85,
-    explain: 'Hệ thống đọc code và nhận định dựa trên kết quả chạy thử. Đủ để tự chốt khi mức chắc chắn đạt ngưỡng.',
+    certaintyPercent: 80,
+    explain: 'Hệ thống đọc code và nhận định dựa trên kết quả chạy thử. Đứng một mình, mức chắc chắn tối đa 80% nên không tự chốt ở ngưỡng mặc định 85%.',
   },
   llm_only: {
     label: 'Đọc code, nhận định',
@@ -69,8 +69,12 @@ const LENS_LABEL: Record<string, string> = {
   bo_sot: 'Có bỏ sót lỗi nào không?',
   gian_lan: 'Có dấu hiệu gian lận không?',
 };
-export function lensLabel(key: string): string {
-  return LENS_LABEL[key] ?? key;
+/** Rubric theo câu hỏi không có "lỗi": góc Bỏ sót hỏi về bước đã làm đúng mà hệ thống không ghi nhận. */
+const QS_LENS_LABEL: Record<string, string> = {
+  bo_sot: 'Có bước nào làm đúng mà bị bỏ sót không?',
+};
+export function lensLabel(key: string, qs = false): string {
+  return (qs ? QS_LENS_LABEL[key] : undefined) ?? LENS_LABEL[key] ?? key;
 }
 
 /** Tên VIỆC hiện đầu mỗi dòng đường điều tra - không phải tên công cụ (spec §2.2, sửa vi phạm #3). */
@@ -109,6 +113,10 @@ const CASE_FLAG_LABEL: Record<string, string> = {
   ruler_unverified: 'Đáp án mẫu chưa được kiểm chứng - bài chưa được tự chốt',
   type_auto_disabled: 'Tự chốt đang tắt cho loại lỗi này',
   no_error_auto_disabled: 'Tự chốt bài không có lỗi đang tắt - bài cần giảng viên duyệt',
+  // Rubric theo câu hỏi chấm bằng đường điều tra (spec B, `decideQs` ở apps/api decision/decide-qs.ts).
+  approach_ambiguous: 'Hai cách giải gần điểm nhau - cần bạn xem bài khớp cách nào',
+  approach_unverified: 'Cách giải tốt nhất mới đạt dưới một nửa và còn cách chưa xem - có thể chọn nhầm',
+  qs_auto_disabled: 'Rubric theo câu hỏi chấm bằng điều tra chưa tự chốt - luôn do bạn duyệt',
 };
 
 const INVESTIGATION_FLAG_LABEL: Record<string, string> = {

@@ -12,7 +12,7 @@ import { lensLabel } from '@/lib/grading-vocab';
  *
  * Từ "lăng kính" là tên nội bộ; giảng viên đọc "góc kiểm" (spec §2.2).
  */
-export function ChallengeNotes({ notes }: { notes: ChallengeNote[] }) {
+export function ChallengeNotes({ notes, qs = false }: { notes: ChallengeNote[]; qs?: boolean }) {
   const suspected = notes.filter((n) => n.suspected);
   const clear = notes.filter((n) => !n.suspected);
   if (notes.length === 0) return null;
@@ -27,7 +27,7 @@ export function ChallengeNotes({ notes }: { notes: ChallengeNote[] }) {
           <ul className="flex flex-col gap-1.5">
             {suspected.map((n, i) => (
               <li key={i} className="text-small text-muted-foreground">
-                <span className="font-medium text-foreground">{lensLabel(n.lens)}</span> - {n.note}
+                <span className="font-medium text-foreground">{lensLabel(n.lens, qs)}</span> - {n.note}
               </li>
             ))}
           </ul>
@@ -41,7 +41,7 @@ export function ChallengeNotes({ notes }: { notes: ChallengeNote[] }) {
           <ul className="mt-2 flex flex-col gap-1.5">
             {clear.map((n, i) => (
               <li key={i} className="text-small text-muted-foreground">
-                <span className="font-medium text-foreground">{lensLabel(n.lens)}</span> - {n.note}
+                <span className="font-medium text-foreground">{lensLabel(n.lens, qs)}</span> - {n.note}
               </li>
             ))}
           </ul>

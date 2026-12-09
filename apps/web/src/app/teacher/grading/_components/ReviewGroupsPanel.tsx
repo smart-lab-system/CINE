@@ -22,7 +22,7 @@ import { formatVnPoints } from '@/lib/format';
  */
 const SOURCE: Record<string, { label: string; pct: number }> = {
   deterministic: { label: 'Chạy bài kiểm tra', pct: 100 },
-  llm_with_tools: { label: 'Đọc code + chạy thử', pct: 85 },
+  llm_with_tools: { label: 'Đọc code + chạy thử', pct: 80 },
   llm_only: { label: 'Đọc code, nhận định', pct: 50 },
 };
 

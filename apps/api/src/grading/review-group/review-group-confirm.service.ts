@@ -3,17 +3,25 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import { ExamSessionService } from '../../exam-session/exam-session.service';
 import { advanceStatus } from '../lifecycle/advance';
+import { asRubricKind } from '../scoring/rubric-kind';
 import { latestComputationRow, lockTeacherScoring } from '../scoring/score-inputs';
-import { confirmVerdict, type ConfirmOutcome } from './review-group-confirm';
+import { confirmVerdict, parseConfirmKey, type ConfirmOutcome } from './review-group-confirm';
 import { groupRows, loadGroupedRows } from './review-group.query';
 
 export type { ConfirmOutcome, ConfirmSkipReason } from './review-group-confirm';
+
+const GROUP_GONE = 'Nhóm này không còn bài nào gắn cờ trong phiên — hãy tải lại danh sách nhóm.';
+const NOT_IN_SESSION = 'Có bài không thuộc phiên thi này — không xác nhận gì cả.';
+const QS_KEY_ONE_RESULT =
+  'Khoá xác nhận một bài rubric theo câu hỏi chỉ nhận đúng một bài — danh sách bài phải bỏ trống hoặc chỉ gồm chính bài đó.';
 
 interface LockedRow {
   id: string;
   status: string;
   pipeline: string;
   ungradable_class: string | null;
+  /** `rubric.kind` của phiên bản rubric đã ghim — đọc bằng `asRubricKind`. */
+  rubric_kind: string;
 }
 
 /**
@@ -39,6 +47,9 @@ export class ReviewGroupConfirmService {
    *   (`loadGroupedRows` + `groupRows`), rồi so khoá — không tách chuỗi khoá. Không nhóm nào khớp → 404.
    * - `resultIds` (nếu có) lọc trong phạm vi đó: bài không thuộc phiên → 400 cả lô; bài đủ điều kiện nhưng nằm ở nhóm
    *   khác → 409 cả lô (giảng viên đang nhìn một nhóm đã đổi); bài không đủ điều kiện → `skipped` kèm lý do.
+   * - Khoá `qs:<resultId>` (spec B §5.9): nhóm MỘT bài của một bài rubric theo câu hỏi — bài này không vào nhóm lỗi
+   *   nào. Dựng ở `qsGroup` thay cho `groupRows(...)`; mọi bước sau (khoá dòng, `confirmVerdict`, `writeConfirm`,
+   *   `advanceStatus`) là đúng đường của nhóm thường. `resultIds` đi kèm phải vắng hoặc đúng `[<resultId>]` (khác → 400).
    */
   async confirmGroup(
     sessionId: string,
@@ -50,16 +61,28 @@ export class ReviewGroupConfirmService {
     return this.ds.transaction(async (m) => {
       await lockTeacherScoring(m, session.teacherId);
 
-      const group = groupRows(await loadGroupedRows(m, session.id)).find((g) => g.key === dto.key);
-      if (!group) {
-        throw new NotFoundException('Nhóm này không còn bài nào gắn cờ trong phiên — hãy tải lại danh sách nhóm.');
+      const key = parseConfirmKey(dto.key);
+      // Khoá `qs:<id>` là nhóm của ĐÚNG MỘT bài: `resultIds` (nếu có) phải là đúng `[<id>]`. Nêu thêm hay nêu bài khác là
+      // một yêu cầu sai dạng → 400 cả lô, trước mọi câu đọc bài; không để bài kia rơi vào `skipped` hay `other_group`.
+      if (key.kind === 'qs' && key.resultId !== null && dto.resultIds !== undefined) {
+        const [only, ...rest] = dto.resultIds;
+        if (rest.length > 0 || only?.toLowerCase() !== key.resultId) {
+          throw new BadRequestException(QS_KEY_ONE_RESULT);
+        }
       }
-      const members = new Set(group.resultIds);
-      const requested = dto.resultIds ? [...new Set(dto.resultIds)] : group.resultIds;
+      const groupIds =
+        key.kind === 'qs'
+          ? await this.qsGroup(m, session.id, key.resultId)
+          : groupRows(await loadGroupedRows(m, session.id)).find((g) => g.key === key.key)?.resultIds;
+      if (!groupIds) {
+        throw new NotFoundException(GROUP_GONE);
+      }
+      const members = new Set(groupIds);
+      const requested = dto.resultIds ? [...new Set(dto.resultIds)] : groupIds;
 
       const rows = await this.lockRows(m, session.id, requested);
       if (rows.length !== requested.length) {
-        throw new BadRequestException('Có bài không thuộc phiên thi này — không xác nhận gì cả.');
+        throw new BadRequestException(NOT_IN_SESSION);
       }
       const manual = await this.withManualScore(m, requested);
 
@@ -71,6 +94,7 @@ export class ReviewGroupConfirmService {
         const verdict = confirmVerdict({
           status: row.status,
           pipeline: row.pipeline,
+          rubricKind: asRubricKind(row.rubric_kind),
           ungradableClass: row.ungradable_class,
           hasManualScore: manual.has(row.id),
           latestComputation: latest ? { id: latest.id, score: latest.score } : null,
@@ -94,12 +118,40 @@ export class ReviewGroupConfirmService {
     });
   }
 
-  /** Khoá các dòng của ĐÚNG phiên, theo thứ tự id — cùng thứ tự `finalizeGrades` và duyệt hàng loạt khoá, không ôm chết. */
-  private lockRows(m: EntityManager, sessionId: string, ids: string[]): Promise<LockedRow[]> {
-    return m.query(
-      `SELECT g.id, g.status, g.pipeline, g.ungradable_class
+  /**
+   * Nhóm một bài của khoá `qs:<resultId>`, đọc dưới khoá giảng viên như `loadGroupedRows` (khoá dòng là việc của
+   * `lockRows`, theo thứ tự id). Bài phải thuộc phiên (không → 400, như một bài lạ trong `resultIds`), chấm theo rubric
+   * theo câu hỏi (rubric chung → 404: bài đó thuộc nhóm lỗi của nó, không có nhóm `qs:`) và còn gắn cờ (không → 404,
+   * như nhóm đã hết bài gắn cờ). Các cửa còn lại — đường, chấm tay, không chấm được, lượt tính — để `confirmVerdict`
+   * báo thành lý do bỏ qua như với bài của mọi nhóm. Id sai dạng → `undefined` (404 như khoá nhóm lạ).
+   */
+  private async qsGroup(m: EntityManager, sessionId: string, resultId: string | null): Promise<string[] | undefined> {
+    if (resultId === null) return undefined;
+    const [row]: { id: string; status: string; rubric_kind: string }[] = await m.query(
+      `SELECT g.id, g.status, rb.kind AS rubric_kind
          FROM examcollect.grading_result g
          JOIN examcollect.submission s ON s.id = g.submission_id
+         JOIN examcollect.rubric rb ON rb.id = g.rubric_id_version
+        WHERE s.exam_session_id = $1 AND g.id = $2`,
+      [sessionId, resultId],
+    );
+    if (!row) throw new BadRequestException(NOT_IN_SESSION);
+    if (asRubricKind(row.rubric_kind) !== 'qs') {
+      throw new NotFoundException('Bài này chấm theo rubric chung — hãy xác nhận nó theo nhóm lỗi trong danh sách nhóm.');
+    }
+    return row.status === 'flagged_for_review' ? [row.id] : undefined;
+  }
+
+  /**
+   * Khoá các dòng của ĐÚNG phiên, theo thứ tự id — cùng thứ tự `finalizeGrades` và duyệt hàng loạt khoá, không ôm chết.
+   * Mang loại của rubric đã ghim cho `confirmVerdict` (bài QS chỉ thuộc nhóm `qs:` của chính nó).
+   */
+  private lockRows(m: EntityManager, sessionId: string, ids: string[]): Promise<LockedRow[]> {
+    return m.query(
+      `SELECT g.id, g.status, g.pipeline, g.ungradable_class, rb.kind AS rubric_kind
+         FROM examcollect.grading_result g
+         JOIN examcollect.submission s ON s.id = g.submission_id
+         JOIN examcollect.rubric rb ON rb.id = g.rubric_id_version
         WHERE s.exam_session_id = $1 AND g.id = ANY($2::uuid[])
         ORDER BY g.id
           FOR UPDATE OF g`,

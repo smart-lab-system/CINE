@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { caseFlagLabel, lensLabel, mergedVerdict, toolActionLabel, toolCallStatusLabel, SOURCE_LABEL, VERDICT_LABEL } from './grading-vocab';
 
 describe('SOURCE_LABEL (spec §5.8a)', () => {
-  it('dùng nhãn giảng viên và mức chắc chắn 100 / 85 / 50 %', () => {
+  it('dùng nhãn giảng viên và mức chắc chắn 100 / 80 / 50 %', () => {
     expect(SOURCE_LABEL.deterministic).toMatchObject({ label: 'Chạy bài kiểm tra', certaintyPercent: 100 });
-    expect(SOURCE_LABEL.llm_with_tools).toMatchObject({ label: 'Đọc code + chạy thử', certaintyPercent: 85 });
+    expect(SOURCE_LABEL.llm_with_tools).toMatchObject({ label: 'Đọc code + chạy thử', certaintyPercent: 80 });
     expect(SOURCE_LABEL.llm_only).toMatchObject({ label: 'Đọc code, nhận định', certaintyPercent: 50 });
   });
 
@@ -55,9 +55,26 @@ describe('caseFlagLabel', () => {
       'ruler_unverified',
       'type_auto_disabled',
       'no_error_auto_disabled',
+      'approach_ambiguous',
+      'approach_unverified',
+      'qs_auto_disabled',
     ];
     for (const code of BACKEND_CODES) {
       expect(caseFlagLabel(code, 'chi tiết')).not.toContain('chưa có tên hiển thị');
+    }
+  });
+  // Spec B (rubric theo câu hỏi chấm bằng đường điều tra): ba mã mới của `decideQs` (apps/api decision/decide-qs.ts).
+  it('ba cờ của rubric theo câu hỏi có nhãn tiếng Việt, không lộ chữ viết tắt QS/QA', () => {
+    const expected: Record<string, string> = {
+      approach_ambiguous: 'Hai cách giải gần điểm nhau - cần bạn xem bài khớp cách nào',
+      approach_unverified: 'Cách giải tốt nhất mới đạt dưới một nửa và còn cách chưa xem - có thể chọn nhầm',
+      qs_auto_disabled: 'Rubric theo câu hỏi chấm bằng điều tra chưa tự chốt - luôn do bạn duyệt',
+    };
+    for (const [code, label] of Object.entries(expected)) {
+      const shown = caseFlagLabel(code, 'a1 6,00 · a2 5,50');
+      expect(shown).toBe(label);
+      expect(shown).not.toContain('Điều kiện chưa có tên hiển thị');
+      expect(shown).not.toMatch(/\bQ[SA]\b/);
     }
   });
   it('challenge_suspected gọi tên chung, vì nguồn của nó là hai lăng kính cấp bài (gian lận và bỏ sót)', () => {
@@ -80,6 +97,10 @@ describe('lensLabel (spec §5.8a: câu hỏi của góc kiểm)', () => {
     expect(lensLabel('qua_tay')).toBe('Trừ vậy có nặng quá không?');
     expect(lensLabel('bo_sot')).toBe('Có bỏ sót lỗi nào không?');
     expect(lensLabel('gian_lan')).toBe('Có dấu hiệu gian lận không?');
+    // Rubric theo câu hỏi không có "lỗi": góc Bỏ sót hỏi về bước đã làm đúng; các góc khác giữ nhãn chung.
+    expect(lensLabel('bo_sot', true)).toBe('Có bước nào làm đúng mà bị bỏ sót không?');
+    expect(lensLabel('gian_lan', true)).toBe('Có dấu hiệu gian lận không?');
+    expect(lensLabel('khong_co', true)).toBe('khong_co');
   });
 });
 

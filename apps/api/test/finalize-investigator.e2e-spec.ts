@@ -2,16 +2,22 @@ import { Test } from '@nestjs/testing';
 import { ConflictException, INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
+import { largestProductApproaches, qsRecord, qsStoredWith } from '../src/grading/decision/testing/qs-result';
+import { GradingService } from '../src/grading/grading.service';
+import { ErrorExceptionService } from '../src/grading/review/error-exception.service';
+import { ReviewGroupConfirmService } from '../src/grading/review-group/review-group-confirm.service';
 import { PriceService } from '../src/grading/rules/price.service';
 import { ScoreService } from '../src/grading/scoring/score.service';
 import { TeacherReviewService } from '../src/grading/teacher-review.service';
-import { seedSession, SeedSession } from './helpers/grading-seed';
+import { seedResult, seedSession, SeedSession } from './helpers/grading-seed';
 import {
   assignmentId,
   rubricNameOf,
   seedInvestigatorResult,
   seedInvestigatorSession,
+  seedPinnedBundle,
   seedPrices,
+  seedQsRubric,
   seedRule,
   storedWith,
 } from './helpers/investigator-seed';
@@ -21,6 +27,7 @@ const SEEN = [
   { ruleKey: 'ten_bien', checkedBy: 'model' as const },
 ];
 const REAPPLY = 'grading_result.score_reapplied_after_finalize';
+const META = { modelUsed: 'm', tokensIn: 100, tokensOut: 20, sandboxHost: null };
 
 /**
  * Chốt điểm đường điều tra (§14.2), bảng giá ghim lúc chốt, và *"áp giá mới cho phiên đã chốt"*
@@ -228,5 +235,137 @@ describe('Áp giá mới cho phiên đã chốt — chỉ giá (e2e)', () => {
     const [{ n: after }] = await ds.query(`SELECT count(*)::int AS n FROM examcollect.score_computation`);
     expect(after).toBe(before);
     expect(await audits(ids)).toHaveLength(0);
+  });
+});
+
+/**
+ * Chốt điểm bài rubric theo câu hỏi đường điều tra (spec B §5.9, bảng consumers: `teacher-review.service.ts:120,263,292`
+ * — chứng minh). Bài QS không bao giờ tự quyết (D5) nên luôn tới tay giảng viên: còn gắn cờ thì chặn chốt; xác nhận
+ * (`qs:<id>`) hay chấm tay thì chốt được. Nhánh investigator của `finalizeGrades` đọc điểm lượt tính, không đọc lỗi.
+ */
+describe('Chốt điểm bài rubric theo câu hỏi đường điều tra (e2e)', () => {
+  let app: INestApplication;
+  let ds: DataSource;
+  let scores: ScoreService;
+  let reviews: TeacherReviewService;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    await app.init();
+    ds = app.get(DataSource);
+    scores = app.get(ScoreService);
+    reviews = app.get(TeacherReviewService);
+  }, 60_000);
+  afterAll(async () => app.close());
+
+  /** Phiên có rubric theo câu hỏi "Tích lớn nhất" (M = 7, tổng mọi bước = 28) và gói test hai ca ghim sẵn. */
+  async function qsSession(label: string) {
+    const ctx = await seedSession(ds, label);
+    const approaches = await seedQsRubric(
+      ds,
+      ctx.rubricId,
+      largestProductApproaches().map((a) => ({
+        key: a.key,
+        name: a.name,
+        steps: a.steps.map((s) => ({ description: s.description, maxPoints: s.maxPoints })),
+      })),
+    );
+    await seedPinnedBundle(ds, ctx);
+    return { ctx, approaches };
+  }
+  type QsWorld = Awaited<ReturnType<typeof qsSession>>;
+
+  /** Một bài QS qua `finishAttempt`. Mặc định Sliding Window đạt mọi bước → 7,00, `flagged_for_review`. */
+  async function qsGraded(w: QsWorld, stored = qsStoredWith({ approaches: [qsRecord(w.approaches[0], 'met')] })) {
+    const { resultId } = await seedResult(ds, w.ctx, 'investigator');
+    const [a] = await ds.query(
+      `INSERT INTO examcollect.grading_attempt (grading_result_id, attempt_no, triggered_by) VALUES ($1, 1, $2) RETURNING id`,
+      [resultId, w.ctx.teacherId],
+    );
+    await ds.query(`UPDATE examcollect.grading_result SET current_attempt_id = $2 WHERE id = $1`, [resultId, a.id]);
+    const out = await scores.finishAttempt(resultId, a.id, stored, META);
+    return { resultId, out };
+  }
+  const rowOf = async (id: string) =>
+    (
+      await ds.query(
+        `SELECT g.status, g.finalized_by, g.finalized_computation_id, c.score AS finalized_score
+           FROM examcollect.grading_result g
+           LEFT JOIN examcollect.score_computation c ON c.id = g.finalized_computation_id
+          WHERE g.id = $1`,
+        [id],
+      )
+    )[0];
+  const latestComputation = async (id: string): Promise<{ id: string; score: string | null } | undefined> =>
+    (
+      await ds.query(
+        `SELECT id, score FROM examcollect.score_computation WHERE grading_result_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`,
+        [id],
+      )
+    )[0];
+  const viewOf = async (w: QsWorld, id: string) =>
+    (await app.get(GradingService).listForSession(w.ctx.sessionId)).find((v) => v.id === id)!;
+
+  it('bài QS còn gắn cờ chặn chốt (409); xác nhận qs:<id> rồi chốt → finalized, trỏ lượt tính mang điểm, điểm công bố 7 (thang M, không 28)', async () => {
+    const w = await qsSession('fin-qs-confirm');
+    const { resultId: qs, out } = await qsGraded(w);
+    expect(out).toMatchObject({ kind: 'scored', outcome: 'flagged', scoreHundredths: 700 });
+
+    await expect(reviews.finalizeGrades(w.ctx.sessionId, w.ctx.teacherId)).rejects.toBeInstanceOf(ConflictException);
+    expect(await rowOf(qs)).toMatchObject({ status: 'flagged_for_review', finalized_computation_id: null });
+
+    expect(await app.get(ReviewGroupConfirmService).confirmGroup(w.ctx.sessionId, w.ctx.teacherId, { key: `qs:${qs}` })).toEqual({
+      confirmed: 1,
+      skipped: [],
+    });
+    const latest = await latestComputation(qs);
+
+    expect(await reviews.finalizeGrades(w.ctx.sessionId, w.ctx.teacherId)).toEqual({
+      reviewedByHand: 1,
+      acceptedAsProposed: 0,
+      finalizedDirectly: 0,
+    });
+    expect(await rowOf(qs)).toEqual({
+      status: 'finalized',
+      finalized_by: w.ctx.teacherId,
+      finalized_computation_id: latest!.id,
+      finalized_score: '7.00',
+    });
+    expect(await viewOf(w, qs)).toMatchObject({ currentScore: 7, currentScoreSource: 'finalized' });
+  });
+
+  it('chấm tay bài QS: có lượt tính mang điểm → trỏ lượt đó, điểm công bố là điểm tay; bài QS không chấm được (không lượt tính) + chấm tay → finalized_computation_id NULL', async () => {
+    const w = await qsSession('fin-qs-manual');
+    const { resultId: scored } = await qsGraded(w);
+    // Hồ sơ không có khối `qs` → không chấm được (thiếu dữ liệu bước), không dòng lượt tính nào.
+    const { resultId: ungradable, out } = await qsGraded(w, qsStoredWith({ qs: null }));
+    expect(out).toMatchObject({ kind: 'ungradable' });
+    expect(await latestComputation(ungradable)).toBeUndefined();
+
+    const exceptions = app.get(ErrorExceptionService);
+    expect(await exceptions.setManualScore(w.ctx.teacherId, scored, '5.50')).toEqual({ score: '5.50', status: 'teacher_reviewed' });
+    expect(await exceptions.setManualScore(w.ctx.teacherId, ungradable, '4.00')).toEqual({ score: '4.00', status: 'teacher_reviewed' });
+    const scoredLatest = await latestComputation(scored);
+
+    expect(await reviews.finalizeGrades(w.ctx.sessionId, w.ctx.teacherId)).toEqual({
+      reviewedByHand: 2,
+      acceptedAsProposed: 0,
+      finalizedDirectly: 0,
+    });
+    expect(await rowOf(scored)).toEqual({
+      status: 'finalized',
+      finalized_by: w.ctx.teacherId,
+      finalized_computation_id: scoredLatest!.id,
+      finalized_score: '7.00',
+    });
+    expect(await rowOf(ungradable)).toEqual({
+      status: 'finalized',
+      finalized_by: w.ctx.teacherId,
+      finalized_computation_id: null,
+      finalized_score: null,
+    });
+    expect(await viewOf(w, scored)).toMatchObject({ currentScore: 5.5, currentScoreSource: 'manual' });
+    expect(await viewOf(w, ungradable)).toMatchObject({ currentScore: 4, currentScoreSource: 'manual' });
   });
 });

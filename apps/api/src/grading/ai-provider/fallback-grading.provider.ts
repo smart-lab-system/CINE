@@ -19,13 +19,24 @@ export class FallbackGradingProvider implements AIGradingProvider {
 
   private readonly chain: TierChain<GradingRequest, GradingOutcome>;
 
-  constructor(tiers: { provider: AIGradingProvider; label: string }[]) {
+  /**
+   * `skipForQs`: bậc không nhận rubric QS (request có `qsApproaches`). Dành cho sàn keyword: nó không
+   * đặt `selectedApproachKey`, nên `resolveAndScoreQs` sẽ lặng lẽ chọn hướng max-earned. Hết bậc model
+   * thì bài QS ném `noTierAvailableError` (không thử lại) và thành ungradable cho giảng viên chấm tay.
+   */
+  constructor(tiers: { provider: AIGradingProvider; label: string; skipForQs?: boolean }[]) {
     this.chain = new TierChain(
       'FallbackGradingProvider',
       tiers.map((t) => ({
         label: t.label,
         name: t.provider.name,
         run: (request: GradingRequest) => t.provider.grade(request),
+        ...(t.skipForQs
+          ? {
+              accepts: (request: GradingRequest) => !request.qsApproaches?.length,
+              refusedBecause: `${t.label} không chọn được cách giải của rubric QS`,
+            }
+          : {}),
       })),
     );
     this.name = `fallback(${this.chain.names.join(' → ')})`;

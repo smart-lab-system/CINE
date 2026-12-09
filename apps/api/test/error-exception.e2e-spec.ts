@@ -210,6 +210,13 @@ describe('Ngoại lệ cấp lỗi và chấm tay (e2e)', () => {
     expect(await ds.query(`SELECT 1 FROM examcollect.teacher_review WHERE grading_result_id = $1`, [id])).toHaveLength(0);
   });
 
+  it('chấm tay rubric chung: trần vẫn là tổng mọi tiêu chí (10,00) như trước spec B — đúng trần nhận, hơn một phần trăm → 400 nêu trần', async () => {
+    const { ctx } = await world('ex-cap');
+    const id = await graded(ctx);
+    await expect(exceptions.setManualScore(ctx.teacherId, id, '10.01')).rejects.toThrow('Điểm vượt trần của rubric (10.00)');
+    expect(await exceptions.setManualScore(ctx.teacherId, id, '10.00')).toEqual({ score: '10.00', status: 'teacher_reviewed' });
+  });
+
   it('đường duyệt một-phát từ chối bài đường điều tra; duyệt hàng loạt bỏ qua nó', async () => {
     const { ctx } = await world('ex-oneshot-path');
     const id = await graded(ctx);

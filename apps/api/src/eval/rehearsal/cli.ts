@@ -4,21 +4,31 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { io, Socket } from 'socket.io-client';
 import { makeRunId } from '../run-writer';
-import { ActualSubmission, evaluateRun, isRehearsalSession, RehearsalScenario, renderIndex, RunRecord, scenarioRows, unitKey } from './score-run';
+import {
+  ActualQsSubmission, ActualSubmission, evaluateQsRun, evaluateRun, isQsRecord, isRehearsalSession, QsRehearsalScenario, QsRunRecord,
+  RehearsalScenario, renderIndex, RunRecord, scenarioRows, unitKey,
+} from './score-run';
 import { NGAN_XEP_V1 } from './scenarios/ngan-xep-v1';
 import { NGAN_XEP_V2 } from './scenarios/ngan-xep-v2';
 import { NGAN_XEP_3CAU } from './scenarios/ngan-xep-3cau';
+import { QS_LARGEST_PRODUCT_V1 } from './scenarios/qs-largest-product-v1';
+import { QsStatedSteps, statedStepCounts } from './qs-step-counts';
 import { HttpError, isConnectPhaseError, isNetworkError, withRetry } from './retry';
 
 /**
  * Diễn tập chấm điểm THẬT trên một bản deploy (model + sandbox thật): dựng phiên, cho từng sinh
  * viên nộp qua socket như agent thật, bấm chấm, chờ, rồi chấm lượt đó theo kỳ vọng của kịch bản
  * và ghi vào `eval/rehearsals/<lượt>/`. `--collect <sessionId>` ghi bù một phiên đã chấm trước đó.
+ * Kịch bản QS (`qs-largest-product-v1`) đi đường rubric theo câu hỏi; cần thêm `REHEARSAL_COURSE_ID` để tạo rubric.
  */
 const SCENARIOS: Record<string, RehearsalScenario> = {
   [NGAN_XEP_V1.id]: NGAN_XEP_V1,
   [NGAN_XEP_V2.id]: NGAN_XEP_V2,
   [NGAN_XEP_3CAU.id]: NGAN_XEP_3CAU,
+};
+/** Kịch bản rubric theo câu hỏi (QS): đường chấm khác (không luật, không giá), cần `REHEARSAL_COURSE_ID`. */
+const QS_SCENARIOS: Record<string, QsRehearsalScenario> = {
+  [QS_LARGEST_PRODUCT_V1.id]: QS_LARGEST_PRODUCT_V1,
 };
 const ROOT = join(__dirname, '..', '..', '..', 'eval', 'rehearsals');
 
@@ -56,7 +66,9 @@ function parseArgs(argv: string[]): Args | string {
   const note = get('--note');
   if (!deploy || !note) return 'cần --deploy <commit của bản deploy> và --note "<vì sao chạy lượt này>"';
   const scenario = get('--scenario') ?? NGAN_XEP_V1.id;
-  if (!SCENARIOS[scenario]) return `không có kịch bản "${scenario}" (có: ${Object.keys(SCENARIOS).join(', ')})`;
+  if (!SCENARIOS[scenario] && !QS_SCENARIOS[scenario]) {
+    return `không có kịch bản "${scenario}" (có: ${[...Object.keys(SCENARIOS), ...Object.keys(QS_SCENARIOS)].join(', ')})`;
+  }
   return {
     scenario,
     deploy,
@@ -291,19 +303,7 @@ async function runSession(
     await sleep(Math.max(0, startMs + 2000 - Date.now()));
   }
   await api('POST', `/exam-sessions/${session.id}/open`, {});
-  if (!multi) {
-
-  const size = Buffer.byteLength(s.question);
-  const mat = await api<{ uploadUrl: string; examMaterialId: string; storageKey: string }>('POST', `/exam-sessions/${session.id}/materials/upload-url`, { fileName: 'de-bai.txt', fileSize: size });
-  const putMat = await fetch(mat.uploadUrl, { method: 'PUT', body: s.question });
-  if (!putMat.ok) throw new Error(`material PUT ${putMat.status}`);
-  await api('POST', `/exam-sessions/${session.id}/materials`, { examMaterialId: mat.examMaterialId, storageKey: mat.storageKey, fileName: 'de-bai.txt', fileSize: size });
-  await api('PUT', `/exam-sessions/${session.id}/grading-reference`, { questionMaterialId: mat.examMaterialId });
-
-  const bundle = await api<{ id: string }>('POST', `/exam-sessions/${session.id}/test-bundles`, { cases: s.tests });
-  await api('POST', `/exam-sessions/${session.id}/test-bundles/${bundle.id}/approve`, {});
-  await api('POST', `/exam-sessions/${session.id}/test-bundles/${bundle.id}/pin`, {});
-  }
+  if (!multi) await attachSingleQuestion(session.id, s.question, s.tests);
 
   for (const sub of subs) {
     if (sub.missing) {
@@ -315,17 +315,36 @@ async function runSession(
   }
   await api('POST', `/exam-sessions/${session.id}/finalize`, {});
   await api('POST', `/exam-sessions/${session.id}/confirm-end`, {});
+  // Bài thiếu file (`missing`) không có kết quả, nên không tính vào số bài phải chờ.
+  const { doneAt, wallSec } = await startAndAwaitGrading(session.id, subs.filter((x) => !x.missing).length, timeoutMin);
+  return { sessionId: session.id, doneAt, wallSec };
+}
+
+/** Đề một câu: tải đề bài làm tài liệu, đặt làm đáp án tham chiếu, rồi gói test được duyệt và ghim. */
+async function attachSingleQuestion(sessionId: string, question: string, tests: RehearsalScenario['tests']): Promise<void> {
+  const size = Buffer.byteLength(question);
+  const mat = await api<{ uploadUrl: string; examMaterialId: string; storageKey: string }>('POST', `/exam-sessions/${sessionId}/materials/upload-url`, { fileName: 'de-bai.txt', fileSize: size });
+  const putMat = await fetch(mat.uploadUrl, { method: 'PUT', body: question });
+  if (!putMat.ok) throw new Error(`material PUT ${putMat.status}`);
+  await api('POST', `/exam-sessions/${sessionId}/materials`, { examMaterialId: mat.examMaterialId, storageKey: mat.storageKey, fileName: 'de-bai.txt', fileSize: size });
+  await api('PUT', `/exam-sessions/${sessionId}/grading-reference`, { questionMaterialId: mat.examMaterialId });
+
+  const bundle = await api<{ id: string }>('POST', `/exam-sessions/${sessionId}/test-bundles`, { cases: tests });
+  await api('POST', `/exam-sessions/${sessionId}/test-bundles/${bundle.id}/approve`, {});
+  await api('POST', `/exam-sessions/${sessionId}/test-bundles/${bundle.id}/pin`, {});
+}
+
+/** Bấm chấm rồi chờ tới khi đủ `expected` bài không còn ai_grading, hoặc hết `timeoutMin`. Dùng chung cho rubric chung và QS. */
+async function startAndAwaitGrading(sessionId: string, expected: number, timeoutMin: number) {
   const tGrade = Date.now();
-  await api('POST', `/exam-sessions/${session.id}/start-grading`, {});
+  await api('POST', `/exam-sessions/${sessionId}/start-grading`, {});
   console.log(`bắt đầu chấm; chờ tối đa ${timeoutMin} phút…`);
 
-  // Bài thiếu file (`missing`) không có kết quả, nên không tính vào số bài phải chờ.
-  const expected = subs.filter((x) => !x.missing).length;
   const doneAt = new Map<string, number>();
   for (let i = 0; Date.now() - tGrade < timeoutMin * 60_000; i++) {
     await sleep(5000);
     const rows = itemsOf<{ studentMssv: string; status: string; requiredFilename: string | null }>(
-      await api('GET', `/exam-sessions/${session.id}/grading-results`),
+      await api('GET', `/exam-sessions/${sessionId}/grading-results`),
     );
     for (const r of rows) {
       const key = unitKey(r.studentMssv, ordinalOf(r.requiredFilename));
@@ -336,7 +355,125 @@ async function runSession(
     if (rows.length >= expected && pending === 0) break;
   }
   const times = [...doneAt.values()];
-  return { sessionId: session.id, doneAt, wallSec: times.length === expected ? Math.max(...times) : null };
+  return { doneAt, wallSec: times.length === expected ? Math.max(...times) : null };
+}
+
+/** Rubric theo câu hỏi: `POST /rubrics` với `kind: 'qs'` (không luật, không giá). Mỗi lượt là một bản mới cùng tên. */
+async function saveQsRubric(s: QsRehearsalScenario): Promise<string> {
+  const saved = await api<{ id: string }>('POST', '/rubrics', {
+    name: s.qsRubric.name,
+    courseId: env('REHEARSAL_COURSE_ID'),
+    kind: 'qs',
+    approaches: s.qsRubric.approaches,
+  });
+  console.log(`  + rubric QS ${s.qsRubric.name} (${saved.id})`);
+  return saved.id;
+}
+
+/** Phiên một câu cho kịch bản QS: cùng đường với phiên một câu của rubric chung, chỉ khác rubric. */
+async function runQsSession(
+  s: QsRehearsalScenario,
+  subs: QsRehearsalScenario['submissions'],
+  classId: string,
+  timeoutMin: number,
+  room: string,
+) {
+  const rubricId = await saveQsRubric(s);
+  const now = Date.now();
+  const session = await api<SessionCreated>('POST', '/exam-sessions', {
+    name: `TEST dien tap ${s.id} - xoa sau ${now}`,
+    classId, roomName: room, semesterName: 'TEST dien tap', examType: 'TK',
+    startTime: new Date(now - 60_000).toISOString(), endTime: new Date(now + 3_600_000).toISOString(),
+    rubricId,
+    requiredFilenames: [{ filename: '{MSSV}_bai.cpp', deliverableType: 'code_project', language: 'cpp' }],
+  });
+  console.log(`phiên ${session.id} (${session.code})`);
+  await api('POST', `/exam-sessions/${session.id}/open`, {});
+  await attachSingleQuestion(session.id, s.question, s.tests);
+
+  for (const sub of subs) {
+    if (sub.missing) {
+      console.log(`  (không nộp) ${sub.mssv}`);
+      continue;
+    }
+    await submit(session.id, session.code, session.requiredDeliverables[0].id, sub);
+    console.log(`  nộp ${sub.mssv} — ${sub.label}`);
+  }
+  await api('POST', `/exam-sessions/${session.id}/finalize`, {});
+  await api('POST', `/exam-sessions/${session.id}/confirm-end`, {});
+  const { doneAt, wallSec } = await startAndAwaitGrading(session.id, subs.filter((x) => !x.missing).length, timeoutMin);
+  return { sessionId: session.id, doneAt, wallSec };
+}
+
+/** Chi tiết QS của `GET /grading-results/:id/investigation`: chỉ các trường diễn tập cần. */
+interface QsDetailResponse {
+  status: string;
+  currentScore: number | null;
+  breakdown: {
+    caseFlags: { code: string; detail?: string }[];
+    qs?: { selectedApproachKey: string; perStep: { earnedHundredths: number; evidenceKind: string }[] };
+  } | null;
+  /** Hồ sơ từng bước của `ResultDetail.qs`: chỉ phần phép đếm bước bị từ chối cần. */
+  qs: QsStatedSteps | null;
+  investigation: {
+    flags: string[];
+    usage: { inputTokens: number; outputTokens: number };
+    investigation: { budget: { forcedFinal: boolean; stopReason: string } };
+  } | null;
+}
+
+/** Một bài QS → một dòng `ActualQsSubmission`. Bằng chứng đếm theo bước, đơn vị hundredths. */
+function actualQsOf(
+  row: { studentMssv: string; modelUsed: string | null; requiredFilename: string | null },
+  d: QsDetailResponse,
+  doneAt: Map<string, number>,
+): ActualQsSubmission {
+  const ordinal = ordinalOf(row.requiredFilename);
+  const perStep = d.breakdown?.qs?.perStep ?? [];
+  // Bước bị từ chối đếm trên MỌI cách giải agent nêu, không chỉ cách được chọn (xem qs-step-counts.ts).
+  const stated = statedStepCounts(d.qs);
+  const creditOf = (kind: string) => perStep.filter((p) => p.evidenceKind === kind).reduce((a, p) => a + p.earnedHundredths, 0);
+  const usage = d.investigation?.usage;
+  const budget = d.investigation?.investigation.budget;
+  return {
+    mssv: row.studentMssv,
+    ordinal,
+    status: d.status,
+    score: d.currentScore ?? null,
+    selectedApproachKey: d.breakdown?.qs?.selectedApproachKey ?? null,
+    evidence: {
+      executedCredit: creditOf('executed'),
+      staticCredit: creditOf('static'),
+      rejectedSteps: stated.rejected,
+      mentionedSteps: stated.stated,
+    },
+    flags: [...new Set([...(d.breakdown?.caseFlags ?? []).map((f) => f.code), ...(d.investigation?.flags ?? [])])],
+    finishedAtSec: doneAt.get(unitKey(row.studentMssv, ordinal)) ?? null,
+    tokens: usage ? usage.inputTokens + usage.outputTokens : null,
+    // CLI không có bảng giá; chi phí mỗi bài đo bằng `pnpm report:attempts`, không ghi ở đây.
+    costUsd: null,
+    stopReason: budget?.stopReason ?? null,
+    forcedFinal: budget?.forcedFinal ?? null,
+    model: row.modelUsed ?? null,
+  };
+}
+
+async function collectQs(s: QsRehearsalScenario, sessionId: string, doneAt: Map<string, number>): Promise<ActualQsSubmission[]> {
+  const session = await api<{ name: string }>('GET', `/exam-sessions/${sessionId}`);
+  if (!isRehearsalSession(session.name)) {
+    console.error(`Từ chối ghi: phiên "${session.name}" không phải phiên diễn tập (tên phải bắt đầu bằng "TEST ") — bản ghi được commit vào git.`);
+    process.exit(2);
+  }
+  const mssv = new Set(s.submissions.map((x) => x.mssv));
+  const rows = itemsOf<{ id: string; studentMssv: string; modelUsed: string | null; requiredFilename: string | null }>(
+    await api('GET', `/exam-sessions/${sessionId}/grading-results`),
+  ).filter((r) => mssv.has(r.studentMssv));
+  const out: ActualQsSubmission[] = [];
+  for (const row of rows) {
+    const d = await api<QsDetailResponse>('GET', `/grading-results/${row.id}/investigation`);
+    out.push(actualQsOf(row, d, doneAt));
+  }
+  return out;
 }
 
 async function collect(scenario: RehearsalScenario, sessionId: string, doneAt: Map<string, number>): Promise<ActualSubmission[]> {
@@ -381,12 +518,12 @@ async function runDirs(): Promise<string[]> {
 }
 
 async function writeIndex(): Promise<void> {
-  const records: RunRecord[] = [];
+  const records: (RunRecord | QsRunRecord)[] = [];
   for (const dir of await runDirs()) records.push(JSON.parse(await readFile(join(dir, 'run.json'), 'utf8')));
   await writeFile(join(ROOT, 'README.md'), renderIndex(records));
 }
 
-async function writeRecord(record: RunRecord, actuals: ActualSubmission[]): Promise<string> {
+async function writeRecord(record: RunRecord | QsRunRecord, actuals: (ActualSubmission | ActualQsSubmission)[]): Promise<string> {
   let dir = join(ROOT, record.id);
   for (let i = 2; existsSync(dir); i++) dir = join(ROOT, `${record.id}-${i}`);
   await mkdir(dir, { recursive: true });
@@ -399,12 +536,14 @@ async function writeRecord(record: RunRecord, actuals: ActualSubmission[]): Prom
 /** Chấm lại MỌI lượt đã ghi từ `submissions.jsonl` thô bằng bộ chấm hiện tại — sau khi đổi định nghĩa chỉ số. */
 async function rescoreAll(): Promise<void> {
   for (const dir of await runDirs()) {
-    const record: RunRecord = JSON.parse(await readFile(join(dir, 'run.json'), 'utf8'));
-    const actuals: ActualSubmission[] = (await readFile(join(dir, 'submissions.jsonl'), 'utf8'))
+    const record: RunRecord | QsRunRecord = JSON.parse(await readFile(join(dir, 'run.json'), 'utf8'));
+    const lines: unknown[] = (await readFile(join(dir, 'submissions.jsonl'), 'utf8'))
       .split('\n')
       .filter((l) => l.trim())
       .map((l) => JSON.parse(l));
-    const { checks, summary } = evaluateRun(SCENARIOS[record.scenario], actuals);
+    const { checks, summary } = isQsRecord(record)
+      ? evaluateQsRun(QS_SCENARIOS[record.scenario], lines as ActualQsSubmission[])
+      : evaluateRun(SCENARIOS[record.scenario], lines as ActualSubmission[]);
     await writeFile(join(dir, 'run.json'), `${JSON.stringify({ ...record, checks, summary }, null, 2)}\n`);
     console.log(`${record.id}: ${JSON.stringify(summary)}`);
   }
@@ -427,6 +566,64 @@ function report(record: RunRecord): void {
   console.log(JSON.stringify(record.summary));
 }
 
+/** Điểm theo hundredths hiển thị theo điểm (hai chữ số). */
+const pts = (h: number | null) => (h === null ? '—' : (h / 100).toFixed(2));
+
+function reportQs(record: QsRunRecord): void {
+  for (const c of record.checks) {
+    const bad = [
+      c.state === 'pending' ? `chưa xong (${c.status})` : null,
+      c.state === 'done' && c.actualScoreHundredths === null ? `không có điểm (${c.status})` : null,
+      c.approachOk === false ? `cách giải ${c.selectedApproachKey ?? '—'} ≠ kỳ vọng ${c.expectedApproachKey}` : null,
+      c.scoreOk === false ? `điểm ${pts(c.actualScoreHundredths)} ≠ kỳ vọng ${pts(c.expectedScoreHundredths)}` : null,
+      c.forcedFinal ? `bị ép trả lời (dừng ${c.stopReason ?? '—'})` : null,
+    ].filter(Boolean);
+    console.log(`${bad.length ? '✗' : '✓'} ${c.mssv} (${c.label})${bad.length ? ` — ${bad.join('; ')}` : ''}`);
+  }
+  console.log(JSON.stringify(record.summary));
+}
+
+/** Lượt rubric theo câu hỏi: đường riêng (không luật, không giá), ghi cùng README và `run.json` như các lượt khác. */
+async function mainQs(args: Args): Promise<void> {
+  const scenario = QS_SCENARIOS[args.scenario];
+  const subs = scenario.submissions.filter((s) => !args.only || args.only.includes(s.mssv));
+  await connect();
+  const startedAt = args.startedAt ? new Date(args.startedAt) : new Date();
+  let sessionId: string;
+  let doneAt = new Map<string, number>();
+  let wallSec: number | null;
+  if (args.collect) {
+    sessionId = args.collect;
+    wallSec = args.wallSec;
+  } else {
+    ({ sessionId, doneAt, wallSec } = await runQsSession(scenario, subs, env('REHEARSAL_CLASS_ID'), args.timeoutMin, args.room));
+  }
+  const actuals = await collectQs(scenario, sessionId, doneAt);
+  const { checks, summary } = evaluateQsRun({ ...scenario, submissions: subs }, actuals);
+  const record: QsRunRecord = {
+    id: makeRunId(startedAt, args.deploy),
+    startedAt: startedAt.toISOString(),
+    scenario: scenario.id,
+    deploy: args.deploy.slice(0, 7),
+    note: args.note,
+    wallSec,
+    backfilled: args.collect !== null,
+    sessionId,
+    kind: 'qs',
+    checks,
+    summary,
+  };
+  reportQs(record);
+  console.log(`ghi: ${await writeRecord(record, actuals)}`);
+}
+
+/** Đăng nhập một lần; mọi lệnh gọi API sau đó dùng token này. */
+async function connect(): Promise<void> {
+  BASE = env('REHEARSAL_BASE_URL').replace(/\/$/, '');
+  const login = await api<{ accessToken: string }>('POST', '/auth/login', { email: env('REHEARSAL_EMAIL'), password: env('REHEARSAL_PASSWORD') });
+  token = login.accessToken;
+}
+
 async function main() {
   if (process.argv.includes('--rescore')) return rescoreAll();
   const args = parseArgs(process.argv.slice(2));
@@ -434,11 +631,10 @@ async function main() {
     console.error(`Từ chối chạy: ${args}`);
     process.exit(2);
   }
+  if (QS_SCENARIOS[args.scenario]) return mainQs(args);
   const scenario = SCENARIOS[args.scenario];
   const subs = scenario.submissions.filter((s) => !args.only || args.only.includes(s.mssv));
-  BASE = env('REHEARSAL_BASE_URL').replace(/\/$/, '');
-  const login = await api<{ accessToken: string }>('POST', '/auth/login', { email: env('REHEARSAL_EMAIL'), password: env('REHEARSAL_PASSWORD') });
-  token = login.accessToken;
+  await connect();
 
   const startedAt = args.startedAt ? new Date(args.startedAt) : new Date();
   let sessionId: string;

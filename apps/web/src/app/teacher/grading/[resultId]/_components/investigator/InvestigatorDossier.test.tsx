@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InvestigatorDossier } from './InvestigatorDossier';
+import { QS_D, RUBRIC, STRUCTURED, TOOL_CALLS } from './qs/qs-fixtures';
 
 let resultsMock = () => ({ data: [] as unknown[], isLoading: false, isError: false });
 let detailMock: () => { data?: unknown; isLoading: boolean; isError?: boolean; error?: Error | null } = () => ({ data: undefined, isLoading: false });
@@ -383,5 +384,79 @@ describe('InvestigatorDossier', () => {
     render(<InvestigatorDossier resultId="r1" sessionId="s1" />);
     // Chỉ có đúng 1 nút "Chấm tay bài này" (từ UngradableView, không trùng ở DossierHeader)
     expect(screen.getAllByRole('button', { name: 'Chấm tay bài này' })).toHaveLength(1);
+  });
+});
+
+describe('InvestigatorDossier - rubric theo câu hỏi (QS)', () => {
+  afterEach(() => {
+    overviewMock = () => ({ data: [] as unknown[] });
+    rubricsMock = () => ({ data: [] as unknown[] });
+  });
+
+  const qsSession = [{ id: 's1', name: 'Kiểm tra giữa kỳ', roomName: 'A201', rubricId: 'rb1', status: 'open' }];
+  const qsRubrics = [{ id: 'rb1', name: 'Rubric CTDL', version: 1, isActive: true, totalPoints: 7, criteria: [], approaches: RUBRIC }];
+  const qsResult = { ...baseResult, status: 'flagged_for_review', currentScore: 4 };
+
+  const qsDetail = (data: typeof QS_D, currentScore: number | null) => ({
+    pipeline: 'investigator',
+    currentScore,
+    currentScoreSource: 'computation',
+    status: 'flagged_for_review',
+    ungradableClass: null,
+    ungradableReason: null,
+    breakdown: { errors: [], perCriterion: [], caseFlags: [], errorFlags: [], confidence: 0.82, mismatchedRules: [], notConsidered: [], ungradable: null, qs: data.breakdown },
+    investigation: { kind: 'verdict', summary: '', flags: [], verdict: null, replay: null, investigation: { toolCalls: TOOL_CALLS, structuredResults: STRUCTURED } },
+    challengeNotes: [],
+    challengeVerdicts: [],
+    confidenceTerms: [],
+    noErrorAgreement: { n: 0, disagreements: 0, paused: false },
+    testBundle: null,
+    qs: data.qs,
+  });
+
+  const renderWith = (detail: unknown) => {
+    resultsMock = () => ({ data: [qsResult], isLoading: false, isError: false });
+    detailMock = () => ({ data: detail, isLoading: false });
+    overviewMock = () => ({ data: qsSession });
+    rubricsMock = () => ({ data: qsRubrics });
+    return render(<InvestigatorDossier resultId="r1" sessionId="s1" />);
+  };
+
+  it('d.qs có: biến thể QS - có thẻ điểm của câu, không có bảng lỗi, bảng tiêu chí, đường điều tra hay "Đặt giá"', () => {
+    renderWith(qsDetail(QS_D, 4));
+    expect(screen.getByRole('region', { name: 'Điểm của câu' })).toBeInTheDocument();
+    expect(screen.queryByText('Lỗi hệ thống tìm thấy')).toBeNull();
+    expect(screen.queryByText('Sửa quy tắc này')).toBeNull();
+    expect(screen.queryByText('Theo tiêu chí')).toBeNull();
+    expect(screen.queryByText('Các bước hệ thống đã làm')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Đặt giá' })).toBeNull();
+  });
+
+  it('DecisionBlock nhận qs: bài QS đang chờ duyệt có nút chấp nhận điểm, không chờ danh sách nhóm', () => {
+    renderWith(qsDetail(QS_D, 4));
+    expect(screen.getByRole('button', { name: 'Chấp nhận điểm 4,0' })).toBeEnabled();
+  });
+
+  it('d.qs null: giữ nguyên bố cục cũ (có đường điều tra, không có thẻ điểm của câu)', () => {
+    const classic = { ...qsDetail(QS_D, 4), qs: null, breakdown: { ...qsDetail(QS_D, 4).breakdown, qs: null } };
+    renderWith(classic);
+    expect(screen.queryByRole('region', { name: 'Điểm của câu' })).toBeNull();
+    expect(screen.getByText('Các bước hệ thống đã làm')).toBeInTheDocument();
+  });
+
+  it('d.qs có nhưng breakdown.qs vắng: rơi về bố cục cũ, không văng lỗi', () => {
+    const noBreakdownQs = { ...qsDetail(QS_D, 4), breakdown: { ...qsDetail(QS_D, 4).breakdown, qs: undefined } };
+    renderWith(noBreakdownQs);
+    expect(screen.queryByRole('region', { name: 'Điểm của câu' })).toBeNull();
+    expect(screen.getByText('Các bước hệ thống đã làm')).toBeInTheDocument();
+  });
+
+  it('hồ sơ mù (không có khoá qs): không văng lỗi, bố cục cũ', () => {
+    const blind = qsDetail(QS_D, 4);
+    const { qs: _omitted, ...noQs } = blind;
+    void _omitted;
+    renderWith(noQs);
+    expect(screen.queryByRole('region', { name: 'Điểm của câu' })).toBeNull();
+    expect(screen.getByText('Các bước hệ thống đã làm')).toBeInTheDocument();
   });
 });

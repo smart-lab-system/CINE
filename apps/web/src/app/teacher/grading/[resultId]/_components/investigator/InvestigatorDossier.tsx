@@ -19,6 +19,7 @@ import { CertaintyHero, sumAgreement } from './CertaintyHero';
 import { ConfidenceBreakdown } from './ConfidenceBreakdown';
 import { TestBundleMap } from './TestBundleMap';
 import { DecisionBlock } from './DecisionBlock';
+import { QsDossier } from './qs/QsDossier';
 import { ChallengeNotes } from './ChallengeNotes';
 import { CriteriaTable } from './CriteriaTable';
 import { CoverageSection } from './CoverageSection';
@@ -165,6 +166,9 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
   }
   const agreement = errors.length > 0 ? sumAgreement(errors.map((e) => e.agreement)) : d.noErrorAgreement;
   const toolCalls = d.investigation?.investigation.toolCalls ?? [];
+  // Bài rubric theo câu hỏi: cần CẢ hồ sơ bước lẫn số đo của máy chủ; thiếu một trong hai thì giữ bố cục cũ.
+  const qsDetail = d.qs ?? null;
+  const qsBreakdown = d.breakdown?.qs ?? null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -187,64 +191,80 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
       )}
       {/* Giữ đúng MỘT DecisionBlock trong DOM cho cả 390px và 1280px bằng `contents lg:flex` + `order-1..4`
           (đánh đổi nhẹ thứ tự Tab của CriteriaTable/CoverageSection trên < lg để không nhân đôi node hay rẽ nhánh JS). */}
-      <div className="grid gap-4 lg:grid-cols-[1fr_404px]">
-        <div className="order-1 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-1">
-          {d.breakdown && (
-            <CertaintyHero
-              confidence={d.breakdown.confidence}
-              theta={AUTO_THETA_DEFAULT}
-              terms={d.confidenceTerms}
-              agreement={agreement}
-              ruleNames={ruleNames}
+      {qsDetail && qsBreakdown ? (
+        <QsDossier
+          sessionId={sessionId}
+          resultId={resultId}
+          studentMssv={result.studentMssv}
+          studentName={result.studentName}
+          detail={d}
+          qs={qsDetail}
+          breakdownQs={qsBreakdown}
+          rubric={rubric?.approaches}
+          paused={agreement.paused}
+          onOpenManualScore={() => setOpenManual(true)}
+        />
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[1fr_404px]">
+          <div className="order-1 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-1">
+            {d.breakdown && (
+              <CertaintyHero
+                confidence={d.breakdown.confidence}
+                theta={AUTO_THETA_DEFAULT}
+                terms={d.confidenceTerms}
+                agreement={agreement}
+                ruleNames={ruleNames}
+              />
+            )}
+            <ScoreCard currentScore={d.currentScore} currentScoreSource={d.currentScoreSource} breakdown={d.breakdown} />
+          </div>
+          <div className="contents lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:flex lg:flex-col lg:gap-4 lg:self-start">
+            <DecisionBlock
+              sessionId={sessionId}
+              resultId={resultId}
+              status={d.status}
+              currentScore={d.currentScore}
+              confidence={d.breakdown?.confidence ?? null}
+              paused={agreement.paused}
+              className="order-2 lg:order-none"
+              onOpenManualScore={() => setOpenManual(true)}
+              qs={d.qs != null}
             />
-          )}
-          <ScoreCard currentScore={d.currentScore} currentScoreSource={d.currentScoreSource} breakdown={d.breakdown} />
-        </div>
-        <div className="contents lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:flex lg:flex-col lg:gap-4 lg:self-start">
-          <DecisionBlock
-            sessionId={sessionId}
-            resultId={resultId}
-            status={d.status}
-            currentScore={d.currentScore}
-            confidence={d.breakdown?.confidence ?? null}
-            paused={agreement.paused}
-            className="order-2 lg:order-none"
-            onOpenManualScore={() => setOpenManual(true)}
-          />
-          <div className="order-4 flex flex-col gap-4 lg:order-none">
-            {d.breakdown && <CriteriaTable perCriterion={d.breakdown.perCriterion} />}
-            {d.investigation && <CoverageSection investigation={d.investigation} />}
+            <div className="order-4 flex flex-col gap-4 lg:order-none">
+              {d.breakdown && <CriteriaTable perCriterion={d.breakdown.perCriterion} />}
+              {d.investigation && <CoverageSection investigation={d.investigation} />}
+            </div>
+          </div>
+          <div className="order-3 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-2">
+            {d.breakdown && (
+              <ErrorList
+                resultId={resultId}
+                sessionId={sessionId}
+                status={d.status}
+                errors={d.breakdown.errors}
+                errorFlags={d.breakdown.errorFlags}
+                verdicts={d.challengeVerdicts}
+                investigationNotes={d.investigation?.verdict?.errors ?? []}
+                toolCalls={toolCalls}
+                structuredResults={d.investigation?.investigation.structuredResults}
+                perCriterion={d.breakdown.perCriterion}
+                rulesHref={rulesHref(rubric?.name)}
+              />
+            )}
+            {d.breakdown && (
+              <ConfidenceBreakdown
+                terms={d.confidenceTerms}
+                confidence={d.breakdown.confidence}
+                theta={AUTO_THETA_DEFAULT}
+                ruleNames={ruleNames}
+              />
+            )}
+            {d.testBundle && <TestBundleMap bundle={d.testBundle} rulesHref={rulesHref(rubric?.name)} />}
+            <ChallengeNotes notes={d.challengeNotes} qs={d.qs != null} />
+            {d.investigation && <InvestigationTrail investigation={d.investigation} citedBy={citedByOf(errors)} />}
           </div>
         </div>
-        <div className="order-3 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-2">
-          {d.breakdown && (
-            <ErrorList
-              resultId={resultId}
-              sessionId={sessionId}
-              status={d.status}
-              errors={d.breakdown.errors}
-              errorFlags={d.breakdown.errorFlags}
-              verdicts={d.challengeVerdicts}
-              investigationNotes={d.investigation?.verdict?.errors ?? []}
-              toolCalls={toolCalls}
-              structuredResults={d.investigation?.investigation.structuredResults}
-              perCriterion={d.breakdown.perCriterion}
-              rulesHref={rulesHref(rubric?.name)}
-            />
-          )}
-          {d.breakdown && (
-            <ConfidenceBreakdown
-              terms={d.confidenceTerms}
-              confidence={d.breakdown.confidence}
-              theta={AUTO_THETA_DEFAULT}
-              ruleNames={ruleNames}
-            />
-          )}
-          {d.testBundle && <TestBundleMap bundle={d.testBundle} rulesHref={rulesHref(rubric?.name)} />}
-          <ChallengeNotes notes={d.challengeNotes} />
-          {d.investigation && <InvestigationTrail investigation={d.investigation} citedBy={citedByOf(errors)} />}
-        </div>
-      </div>
+      )}
       {dialog(d.currentScore, d.status)}
     </div>
   );

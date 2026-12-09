@@ -1,5 +1,7 @@
 import {
+  APPROACH_KEY_PLACEHOLDER,
   GRADER_OUTPUT_EXAMPLE,
+  GRADER_OUTPUT_EXAMPLE_QS,
   GRADER_PLACEHOLDERS,
   OpenAICompatibleProvider,
   OpenAICompatibleConfig,
@@ -22,7 +24,10 @@ function propertyNames(schema: unknown): string[] {
   walk(schema);
   return [...out];
 }
+import { AUTO_APPROVE_CONFIDENCE } from '../grading.types';
 import { GradingRequest } from './ai-grading-provider';
+import { FallbackGradingProvider } from './fallback-grading.provider';
+import { KeywordGradingProvider } from './keyword-grading.provider';
 import { classifyProviderFailure } from './provider-failure';
 
 const CONFIG: OpenAICompatibleConfig = {
@@ -38,6 +43,14 @@ const REQUEST: GradingRequest = {
   content: 'Thuật toán sắp xếp nổi bọt so sánh từng cặp phần tử kề nhau.',
   deliverableType: 'document',
   criteria: [{ id: 'c1', description: 'Trình bày thuật toán', maxPoints: 10 }],
+};
+
+const QS_REQUEST: GradingRequest = {
+  ...REQUEST,
+  qsApproaches: [
+    { key: 'bubble', name: 'Nổi bọt' },
+    { key: 'merge', name: 'Trộn' },
+  ],
 };
 
 const fetchMock = jest.fn();
@@ -73,6 +86,24 @@ function okGrading(overrides: Record<string, unknown> = {}) {
   });
 }
 
+/** Câu trả lời của một lượt chấm QS; `undefined` thì trường không có mặt trong JSON. */
+function okQsGrading(selectedApproachKey: unknown) {
+  return ok({
+    choices: [
+      {
+        finish_reason: 'stop',
+        message: {
+          content: JSON.stringify({
+            criterionResults: [{ criterionId: 'c1', verdict: 'met', evidence: 'so sánh từng cặp phần tử' }],
+            selectedApproachKey,
+          }),
+        },
+      },
+    ],
+    usage: {},
+  });
+}
+
 describe('OpenAICompatibleProvider', () => {
   beforeAll(() => {
     global.fetch = fetchMock as unknown as typeof fetch;
@@ -103,6 +134,154 @@ describe('OpenAICompatibleProvider', () => {
     for (const name of propertyNames(body.response_format.json_schema.schema)) expect(system).toContain(`"${name}"`);
     for (const verdict of ['met', 'partially_met', 'not_met']) expect(system).toContain(verdict);
     expect(system).toContain(GRADER_OUTPUT_EXAMPLE);
+  });
+
+  it('ngoài QS: schema và prompt đều không có selectedApproachKey', async () => {
+    fetchMock.mockResolvedValue(okGrading());
+    await new OpenAICompatibleProvider(CONFIG).grade(REQUEST);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(propertyNames(body.response_format.json_schema.schema)).not.toContain('selectedApproachKey');
+    expect(body.response_format.json_schema.schema.required).not.toContain('selectedApproachKey');
+    expect(body.messages[0].content).not.toContain('selectedApproachKey');
+  });
+
+  it('rubric QS: schema đòi selectedApproachKey thì prompt cũng nói trường đó và mẫu có nó', async () => {
+    // Gateway không ép json_schema cho mọi route, nên model chỉ biết trường này qua prompt.
+    fetchMock.mockResolvedValue(okQsGrading('bubble'));
+    await new OpenAICompatibleProvider(CONFIG).grade(QS_REQUEST);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    const schema = body.response_format.json_schema.schema;
+    const system: string = body.messages[0].content;
+    expect(schema.required).toContain('selectedApproachKey');
+    for (const name of propertyNames(schema)) expect(system).toContain(`"${name}"`);
+    expect(system).toContain(GRADER_OUTPUT_EXAMPLE_QS);
+    expect(system).not.toContain(GRADER_OUTPUT_EXAMPLE);
+  });
+
+  it('rubric QS: khoá cách giải model trả về đi tới kết quả', async () => {
+    fetchMock.mockResolvedValue(
+      ok({
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: {
+              content: JSON.stringify({
+                criterionResults: [{ criterionId: 'c1', verdict: 'met', evidence: 'so sánh từng cặp phần tử' }],
+                selectedApproachKey: 'bubble',
+              }),
+            },
+          },
+        ],
+        usage: {},
+      }),
+    );
+    const outcome = await new OpenAICompatibleProvider(CONFIG).grade(QS_REQUEST);
+    expect(outcome.selectedApproachKey).toBe('bubble');
+  });
+
+  it('rubric QS: chép chỗ giữ chỗ của khoá cách giải → output hỏng, không thành một cách giải tên "<key của cách giải>"', async () => {
+    fetchMock.mockResolvedValue(
+      ok({
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: {
+              content: JSON.stringify({
+                criterionResults: [{ criterionId: 'c1', verdict: 'met', evidence: 'so sánh' }],
+                selectedApproachKey: APPROACH_KEY_PLACEHOLDER,
+              }),
+            },
+          },
+        ],
+        usage: {},
+      }),
+    );
+    const error = await new OpenAICompatibleProvider(CONFIG).grade(QS_REQUEST).catch((e: unknown) => e);
+    expect(classifyProviderFailure(error)).toBe('bad_output');
+    expect(String((error as Error).message)).toMatch(/chép nguyên chỗ giữ chỗ/);
+  });
+
+  it.each([
+    ['thiếu hẳn', undefined, 'thiếu trường'],
+    ['null', null, 'thiếu trường'],
+    ['chuỗi rỗng', '', 'trường rỗng'],
+    ['toàn khoảng trắng', '   ', 'trường rỗng'],
+    ['khoá không có trong rubric', 'quick', 'khoá không có trong rubric'],
+  ])('rubric QS: khoá cách giải %s → output hỏng, không để resolver lặng lẽ chọn max-earned', async (_label, key, why) => {
+    fetchMock.mockResolvedValue(okQsGrading(key));
+    const error = await new OpenAICompatibleProvider(CONFIG).grade(QS_REQUEST).catch((e: unknown) => e);
+    expect(classifyProviderFailure(error)).toBe('bad_output');
+    const message = String((error as Error).message);
+    expect(message).toMatch(/không chọn một cách giải có trong rubric/);
+    expect(message).toContain(`(${why})`);
+    // Giá trị model trả về có thể là đoạn bài làm: không được vào message (đi vào log của chuỗi bậc).
+    if (typeof key === 'string' && key.trim()) expect(message).not.toContain(key);
+  });
+
+  it('rubric QS: khoá có khoảng trắng bao quanh vẫn nhận, và trả về bản đã trim', async () => {
+    fetchMock.mockResolvedValue(okQsGrading('  bubble '));
+    const outcome = await new OpenAICompatibleProvider(CONFIG).grade(QS_REQUEST);
+    expect(outcome.selectedApproachKey).toBe('bubble');
+  });
+
+  it('ngoài QS: không có selectedApproachKey vẫn là một lượt chấm bình thường', async () => {
+    fetchMock.mockResolvedValue(okGrading());
+    const outcome = await new OpenAICompatibleProvider(CONFIG).grade(REQUEST);
+    expect(outcome.selectedApproachKey).toBeNull();
+  });
+
+  it('rubric QS: model bỏ khoá ở MỌI bậc AI → thử lại từng bậc, KHÔNG rơi xuống sàn keyword: lỗi không-thử-lại cho giảng viên chấm tay', async () => {
+    fetchMock.mockResolvedValue(okQsGrading(undefined));
+    const floor = new KeywordGradingProvider();
+    const floorGrade = jest.spyOn(floor, 'grade');
+    const chain = new FallbackGradingProvider([
+      { provider: new OpenAICompatibleProvider(CONFIG), label: 'bậc 1' },
+      { provider: new OpenAICompatibleProvider({ ...CONFIG, tier: 'tầng 2 (b)', model: 'b' }), label: 'bậc 2' },
+      { provider: floor, label: 'sàn', skipForQs: true },
+    ]);
+
+    const error = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+
+    expect(fetchMock).toHaveBeenCalledTimes(4); // mỗi bậc AI: một lượt + một lượt thử lại
+    expect(floorGrade).not.toHaveBeenCalled();
+    expect(error).toMatchObject({ unrecoverable: true });
+    expect(String((error as Error).message)).toContain('output không dùng được');
+  });
+
+  it('ngoài QS: hết bậc AI vẫn rơi xuống sàn keyword như trước', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 403,
+      text: async () => JSON.stringify({ error: { code: 'access_denied', message: 'hết tiền' } }),
+    });
+    const chain = new FallbackGradingProvider([
+      { provider: new OpenAICompatibleProvider(CONFIG), label: 'bậc 1' },
+      { provider: new KeywordGradingProvider(), label: 'sàn', skipForQs: true },
+    ]);
+
+    const outcome = await chain.grade(REQUEST);
+
+    expect(outcome.modelUsed).toBe('keyword-match@1');
+    // Sàn không bao giờ đủ trần để tự duyệt.
+    expect(outcome.confidenceCeiling).toBeLessThan(AUTO_APPROVE_CONFIDENCE);
+  });
+
+  it('mẫu QS: thay chỗ giữ chỗ rồi parse được, và tên trường của mẫu đúng bằng tên trường của schema QS', async () => {
+    // So với CHÍNH schema, không so với hằng của mẫu: gõ sai một tên trường trong mẫu thì test này đỏ.
+    let filled = GRADER_OUTPUT_EXAMPLE_QS;
+    for (const p of GRADER_PLACEHOLDERS) filled = filled.split(p).join('c1');
+    filled = filled.split(APPROACH_KEY_PLACEHOLDER).join('bubble');
+    fetchMock.mockResolvedValue(ok({ choices: [{ finish_reason: 'stop', message: { content: filled } }], usage: {} }));
+    const outcome = await new OpenAICompatibleProvider(CONFIG).grade(QS_REQUEST);
+    expect(outcome.selectedApproachKey).toBe('bubble');
+    expect(outcome.criterionResults.map((r) => r.verdict)).toEqual(['met', 'not_met']);
+
+    const schema = JSON.parse(fetchMock.mock.calls[0][1].body).response_format.json_schema.schema;
+    const example = JSON.parse(filled);
+    expect(Object.keys(example).sort()).toEqual(Object.keys(schema.properties).sort());
+    expect(Object.keys(example.criterionResults[0]).sort()).toEqual(
+      Object.keys(schema.properties.criterionResults.items.properties).sort(),
+    );
   });
 
   it('mẫu có khung hợp lệ, gồm cả một tiêu chí not_met với evidence rỗng — không nghiêng về "met"', async () => {

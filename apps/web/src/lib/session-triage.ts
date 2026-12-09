@@ -194,9 +194,12 @@ export function reasonOf(result: GradingResult): string | null {
  * "Chờ giá" ở đây nghĩa là: lý do DUY NHẤT đang hiện ra là giá. Nó KHÔNG hứa rằng đặt giá là đủ - `decide()` giấu cờ
  * `low_confidence` khi còn cờ khác (decide.ts:188), nên sau khi đặt giá, lý do đó có thể lộ ra (đã kiểm trên API
  * thật). Lời hiển thị vì vậy nói "đang chờ", không nói "chỉ chờ".
+ *
+ * Bài rubric theo câu hỏi (`triage.qs`, spec B) không dùng bảng lỗi nên cũng không bao giờ "chờ giá": như bài tự luận,
+ * nó tính vào T và bị bỏ qua khi đếm W.
  */
 export function leverageOf(needsYou: GradingResult[]): { waiting: number; total: number; ruleKeys: string[] } | null {
-  const investigators = needsYou.filter((r) => r.pipeline !== 'one_shot');
+  const investigators = needsYou.filter((r) => r.pipeline !== 'one_shot' && r.triage?.qs !== true);
   if (investigators.some((r) => !r.triage)) return null;
 
   const ruleKeys = new Set<string>();

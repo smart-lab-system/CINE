@@ -10,7 +10,8 @@ import { StorageService } from '../../storage/storage.service';
 import { extractText } from '../extract-text';
 import { GradingReferenceService } from '../grading-reference.service';
 import { readInvestigationBudget } from '../investigator/budget';
-import type { InvestigationContext } from '../investigator/types';
+import type { InvestigationContext, QsContext } from '../investigator/types';
+import { asRubricKind, loadQsApproaches } from '../scoring/rubric-kind';
 import type { StoredInvestigation } from '../scoring/stored-investigation';
 import { loadRuleEntries } from './rule-entries';
 import { sourceFilesOf } from './source-files';
@@ -38,8 +39,8 @@ export class InvestigationContextService {
 
   async build(resultId: string): Promise<BuiltContext> {
     const [row] = await this.ds.query(
-      `SELECT s.storage_key, s.exam_session_id, es.teacher_id, g.problem_id,
-              rd.required_filename, rd.language, rb.name AS rubric_name,
+      `SELECT s.storage_key, s.exam_session_id, es.teacher_id, g.problem_id, g.rubric_id_version,
+              rd.required_filename, rd.language, rb.name AS rubric_name, rb.kind AS rubric_kind,
               (SELECT p.statement FROM examcollect.exam_problem p WHERE p.id = g.problem_id) AS problem_statement
          FROM examcollect.grading_result g
          JOIN examcollect.submission s ON s.id = g.submission_id
@@ -58,6 +59,18 @@ export class InvestigationContextService {
       ? await resolveProblemConfigByProblem(this.ds.manager, row.problem_id as string)
       : await resolveProblemConfig(this.ds.manager, row.exam_session_id as string);
     if (!cfg?.testBundleId) return system('phiên chưa ghim gói test — không có thước để chạy');
+
+    // Spec B §5.2: rubric theo câu hỏi nạp cách giải và bước của phiên bản rubric ĐÃ GHIM cho kết quả (không theo tên,
+    // không theo rubric hiện tại của câu). Không bước nào để xác minh thì không chấm được — lỗi cấu hình phía hệ thống,
+    // kiểm trước khi đọc bài nộp.
+    let qs: QsContext | null = null;
+    if (asRubricKind(row.rubric_kind) === 'qs') {
+      const approaches = await loadQsApproaches(this.ds.manager, row.rubric_id_version as string);
+      if (approaches.every((a) => a.steps.length === 0)) {
+        return system('rubric theo câu hỏi chưa có cách giải nào có bước để chấm — thêm bước cho rubric rồi chấm lại');
+      }
+      qs = { approaches };
+    }
 
     const reference = await this.references.loadForGrading(row.exam_session_id);
     // Đề của CÂU của kết quả (P1b, §5.2): `exam_problem.statement` là đề riêng từng câu. `loadForGrading` chỉ đọc
@@ -100,7 +113,10 @@ export class InvestigationContextService {
         WHERE bundle_id = $1 AND auto_dropped_reason IS NULL ORDER BY case_key`,
       [cfg.testBundleId],
     );
-    const { entries, ruleTable } = await loadRuleEntries(this.ds.manager, row.teacher_id, row.rubric_name);
+    // Rubric theo câu hỏi không có bảng lỗi: KHÔNG đọc lỗi theo tên rubric (lỗi gán nhầm vào cùng tên không lọt vào).
+    const { entries, ruleTable } = qs
+      ? { entries: [], ruleTable: [] }
+      : await loadRuleEntries(this.ds.manager, row.teacher_id, row.rubric_name);
 
     return {
       kind: 'ok',
@@ -122,6 +138,8 @@ export class InvestigationContextService {
         modelAnswerAvailable: reference.modelAnswer !== undefined,
         rules: entries,
         budget: readInvestigationBudget(process.env).budget,
+        // Vắng mặt (không phải `undefined`) với rubric chung: hình ngữ cảnh của đường bảng lỗi giữ nguyên.
+        ...(qs ? { qs } : {}),
       },
     };
   }

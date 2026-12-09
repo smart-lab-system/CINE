@@ -175,6 +175,24 @@ export function badOutputError(message: string): Error {
   return error;
 }
 
+/**
+ * Không còn bậc nào ĐƯỢC PHÉP chấm request này: mọi bậc model đã hỏng và bậc sàn từ chối nhận
+ * (sàn keyword không chọn được cách giải của rubric QS).
+ *
+ * Cố ý KHÁC `badOutputError`: không mang `status`, nên `describeError` ở processor giữ nguyên message
+ * (do ta dựng, đã sạch) thay vì cắt thành câu "HTTP 422 …" chung chung, và giảng viên đọc được vì sao
+ * bài không chấm tự động. Cờ `unrecoverable` bảo processor đừng để BullMQ chạy lại: backoff của job
+ * (5s + 10s) ngắn hơn cooldown breaker (60s) và một lượt chấm thật mất 45-60s, nên thử lại không cứu
+ * được bài mà chỉ tốn thêm lần tải và trích chữ. `ungradable(system)` là trạng thái PHỤC HỒI ĐƯỢC:
+ * `regrade.service` nhận lại bài đó khi bậc model sống lại.
+ */
+export function noTierAvailableError(message: string): Error & { unrecoverable: true } {
+  const error = new Error(message) as Error & { unrecoverable: true };
+  error.name = 'NoTierAvailableError';
+  error.unrecoverable = true;
+  return error;
+}
+
 /** Lỗi từ HTTP của một endpoint tương thích OpenAI, giữ đủ thứ để phân loại. */
 export function httpProviderError(
   status: number,

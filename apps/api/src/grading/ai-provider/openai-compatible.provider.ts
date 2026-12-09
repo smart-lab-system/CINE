@@ -98,10 +98,15 @@ function jsonSchema(requireApproachKey: boolean): Record<string, unknown> {
           },
         },
       },
-      selectedApproachKey: {
-        type: 'string',
-        description: 'UC33 QS: key của một cách giải trong <solution_approaches>.',
-      },
+      // Chỉ rubric QS có trường này; ngoài QS nó không nằm trong khuôn nên prompt cũng không nhắc.
+      ...(requireApproachKey
+        ? {
+            selectedApproachKey: {
+              type: 'string',
+              description: 'UC33 QS: key của một cách giải trong <solution_approaches>.',
+            },
+          }
+        : {}),
     },
   };
 }
@@ -152,31 +157,50 @@ const [ID_A, ID_B, QUOTE] = GRADER_PLACEHOLDERS;
  * Hai phần tử, một `met` có trích dẫn và một `not_met` với evidence rỗng: mẫu một phần tử `met`
  * nghiêng model về điểm tối đa, và làm mờ quy ước "không đề cập → chuỗi rỗng".
  */
-export const GRADER_OUTPUT_EXAMPLE =
-  `{"criterionResults":[{"criterionId":"${ID_A}","verdict":"met","evidence":"${QUOTE}"},` +
-  `{"criterionId":"${ID_B}","verdict":"not_met","evidence":""}]}`;
+const EXAMPLE_ROWS =
+  `[{"criterionId":"${ID_A}","verdict":"met","evidence":"${QUOTE}"},` +
+  `{"criterionId":"${ID_B}","verdict":"not_met","evidence":""}]`;
+export const GRADER_OUTPUT_EXAMPLE = `{"criterionResults":${EXAMPLE_ROWS}}`;
 
-const SYSTEM_RULES = [
-  'Bạn chấm bài thi theo rubric của giảng viên.',
-  '',
-  'QUY TẮC TRẢ LỜI',
-  '- Với MỖI tiêu chí, đưa ra verdict: met / partially_met / not_met.',
-  '- Với MỖI tiêu chí, trích NGUYÊN VĂN đoạn trong bài làm chứng minh cho',
-  '  verdict đó. Trích đúng từng chữ, không diễn đạt lại, không tóm tắt.',
-  '- Nếu sinh viên KHÔNG hề đề cập tiêu chí đó, để trích dẫn RỖNG. Đừng bịa',
-  '  một đoạn không có trong bài — dẫn chứng bịa bị phát hiện bằng máy.',
-  '',
-  'KHÔNG cho điểm số. Không tính tổng. Hệ thống tự tính điểm từ verdict.',
-  '',
-  'ĐỊNH DẠNG TRẢ LỜI — đúng MỘT đối tượng JSON, đúng tên trường, không đổi tên, không bọc trong trường khác:',
-  GRADER_OUTPUT_EXAMPLE,
-  '- "criterionResults": mỗi tiêu chí trong <rubric> đúng một phần tử.',
-  '- "criterionId": chép đúng thuộc tính id của thẻ <criterion>.',
-  '- "verdict": một trong met, partially_met, not_met.',
-  '- "evidence": trích nguyên văn từ bài làm; chuỗi rỗng nếu sinh viên không đề cập.',
-  '',
-  SYSTEM_DELIMITER_RULE,
-].join('\n');
+/**
+ * Rubric QS: schema đòi thêm `selectedApproachKey`, nên khuôn trong prompt cũng phải có nó. Thiếu thì
+ * model làm đúng lời prompt ("đúng tên trường, không đổi tên") và bỏ trường này: zod coi nó tuỳ chọn
+ * nên không ai thấy, bài chỉ mất cách giải đã chọn.
+ */
+export const APPROACH_KEY_PLACEHOLDER = '<key của cách giải>';
+export const GRADER_OUTPUT_EXAMPLE_QS =
+  `{"criterionResults":${EXAMPLE_ROWS},"selectedApproachKey":"${APPROACH_KEY_PLACEHOLDER}"}`;
+
+/** Quy tắc hệ thống. Chế độ thường giữ nguyên từng chữ; QS thêm khuôn và quy tắc cho `selectedApproachKey`. */
+function systemRules(qsMode: boolean): string {
+  return [
+    'Bạn chấm bài thi theo rubric của giảng viên.',
+    '',
+    'QUY TẮC TRẢ LỜI',
+    '- Với MỖI tiêu chí, đưa ra verdict: met / partially_met / not_met.',
+    '- Với MỖI tiêu chí, trích NGUYÊN VĂN đoạn trong bài làm chứng minh cho',
+    '  verdict đó. Trích đúng từng chữ, không diễn đạt lại, không tóm tắt.',
+    '- Nếu sinh viên KHÔNG hề đề cập tiêu chí đó, để trích dẫn RỖNG. Đừng bịa',
+    '  một đoạn không có trong bài — dẫn chứng bịa bị phát hiện bằng máy.',
+    '',
+    'KHÔNG cho điểm số. Không tính tổng. Hệ thống tự tính điểm từ verdict.',
+    '',
+    'ĐỊNH DẠNG TRẢ LỜI — đúng MỘT đối tượng JSON, đúng tên trường, không đổi tên, không bọc trong trường khác:',
+    qsMode ? GRADER_OUTPUT_EXAMPLE_QS : GRADER_OUTPUT_EXAMPLE,
+    '- "criterionResults": mỗi tiêu chí trong <rubric> đúng một phần tử.',
+    '- "criterionId": chép đúng thuộc tính id của thẻ <criterion>.',
+    '- "verdict": một trong met, partially_met, not_met.',
+    '- "evidence": trích nguyên văn từ bài làm; chuỗi rỗng nếu sinh viên không đề cập.',
+    ...(qsMode
+      ? [
+          '- "selectedApproachKey": chép đúng thuộc tính key của MỘT thẻ <approach> trong',
+          '  <solution_approaches> — cách giải khớp nhất với bài làm.',
+        ]
+      : []),
+    '',
+    SYSTEM_DELIMITER_RULE,
+  ].join('\n');
+}
 
 export class OpenAICompatibleProvider implements AIGradingProvider {
   readonly name: string;
@@ -245,7 +269,7 @@ export class OpenAICompatibleProvider implements AIGradingProvider {
       .join('\n\n');
 
     const { raw, usage } = await postChatJson(this.config, {
-      system: SYSTEM_RULES,
+      system: systemRules(qsMode),
       user: userContent,
       schemaName: 'grading',
       schema: jsonSchema(qsMode),
@@ -262,6 +286,25 @@ export class OpenAICompatibleProvider implements AIGradingProvider {
     const placeholders: readonly string[] = GRADER_PLACEHOLDERS;
     if (validation.data.criterionResults.some((r) => placeholders.includes(r.criterionId) || placeholders.includes(r.evidence))) {
       throw badOutputError(`${this.config.tier}: model chép nguyên chỗ giữ chỗ của mẫu`);
+    }
+    if (qsMode) {
+      // Thiếu hoặc lạ khoá cách giải thì resolver lặng lẽ chọn hướng max-earned và chỉ ghi một dòng
+      // log. Coi là output hỏng để thử lại / sang bậc, không để thành một lựa chọn ngầm. Hết bậc AI
+      // thì bài QS KHÔNG rơi xuống sàn keyword (sàn đánh dấu `skipForQs`): chuỗi ném
+      // `noTierAvailableError` và bài thành ungradable cho giảng viên chấm tay (plan, điểm lệch 14).
+      const rawKey = validation.data.selectedApproachKey;
+      const key = rawKey?.trim();
+      if (key === APPROACH_KEY_PLACEHOLDER) {
+        throw badOutputError(`${this.config.tier}: model chép nguyên chỗ giữ chỗ của mẫu (selectedApproachKey)`);
+      }
+      if (!key || !request.qsApproaches?.some((a) => a.key === key)) {
+        // Chỉ nêu PHÂN LOẠI, không chép giá trị model trả về: nó có thể là đoạn bài làm, và message này
+        // đi vào log của chuỗi bậc (cùng quy ước với test "KHÔNG nêu nội dung trả về").
+        const why = rawKey == null ? 'thiếu trường' : !key ? 'trường rỗng' : 'khoá không có trong rubric';
+        throw badOutputError(
+          `${this.config.tier}: rubric QS nhưng model không chọn một cách giải có trong rubric (${why})`,
+        );
+      }
     }
 
     if (envelope.injectionSuspected) {
@@ -280,7 +323,8 @@ export class OpenAICompatibleProvider implements AIGradingProvider {
         points: 0,
         evidence: row.evidence,
       })),
-      selectedApproachKey: validation.data.selectedApproachKey ?? null,
+      // Trả bản đã trim, cùng cái resolver sẽ so với khoá của rubric.
+      selectedApproachKey: validation.data.selectedApproachKey?.trim() || null,
       totalScore: 0,
       confidenceCeiling: this.config.ceiling,
       usage,

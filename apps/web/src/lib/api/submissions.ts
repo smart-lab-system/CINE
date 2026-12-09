@@ -14,6 +14,13 @@ export interface SessionOverviewItem {
    * `false` = chấm tay theo rubric.
    */
   usesAiGrading: boolean;
+  /**
+   * Cờ `QS_INVESTIGATION_ENABLED` của máy chủ (spec B D8): rubric theo câu hỏi chấm được bằng đường điều tra bài code.
+   * Giống nhau ở mọi phiên. Tuỳ chọn ở đây dù máy chủ luôn gửi: máy chủ cũ không có trường này, và vắng phải hiểu là
+   * TẮT (màn chuẩn bị chấm giữ dòng chặn). Route này không có khuôn trả về trong OpenAPI (`content?: never`), nên kiểu
+   * chỉ sống ở bản sao viết tay này.
+   */
+  qsInvestigationEnabled?: boolean;
   classId: string;
   className: string | null;
   roomName: string;

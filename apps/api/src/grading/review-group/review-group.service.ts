@@ -20,8 +20,9 @@ export class ReviewGroupService {
    * Nhóm bài của MỘT phiên của người gọi. Kiểm sở hữu bằng đúng hàm các route `exam-sessions/:id/*` khác dùng
    * (`findEntityForOwner`: không có phiên → 404, phiên người khác → 403), TRƯỚC mọi câu đọc bài.
    *
-   * Bài được gom và hai lớp bị để ngoài (chưa có lượt tính, dưới sàn): xem `loadGroupedRows`, câu đọc dùng chung với
-   * xác nhận hàng loạt. Các bài bị để ngoài vẫn hiện trong danh sách kết quả của phiên và được duyệt từng bài.
+   * Bài được gom và ba lớp bị để ngoài (chưa có lượt tính, dưới sàn, rubric theo câu hỏi): xem `loadGroupedRows`, câu
+   * đọc dùng chung với xác nhận hàng loạt. Các bài bị để ngoài vẫn hiện trong danh sách kết quả của phiên và được duyệt
+   * từng bài (bài rubric theo câu hỏi xác nhận bằng khoá `qs:<resultId>` của chính nó).
    */
   async listGroups(sessionId: string, teacherId: string): Promise<ReviewGroup[]> {
     const session = await this.examSessions.findEntityForOwner(sessionId, teacherId);

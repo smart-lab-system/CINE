@@ -21,6 +21,8 @@ import {
   teacherOfResult,
 } from './score-inputs';
 import { recordMissingRules } from '../rules/missing-rules';
+import { isQsRubricSql } from './rubric-kind';
+import { computeQsScore } from './score-qs-core';
 import type { StoredInvestigation } from './stored-investigation';
 
 /** Phần đo đạc của một lượt chấm, ghi vào dòng `grading_attempt` cùng lúc với kết cục. */
@@ -269,6 +271,8 @@ export class ScoreService {
     // `criterion_results` giữ `[]`: khuôn cột đó là của one_shot và calibration đọc nó; khung trừ
     // điểm của đường điều tra nằm ở `breakdown`. Lớp lý do xoá: bài được chấm lại (§2.3) giờ đã có
     // điểm, và `ck_grading_result_ungradable` cấm mang cả hai.
+    // Rubric theo câu hỏi (spec B, task 8): khoá cách giải đã chọn cũng là cột AI dưới cùng guard, nên đi CÙNG câu này;
+    // một UPDATE riêng sau đó sẽ bị trigger từ chối. Rubric chung không thêm khoá nào vào `.set`.
     const wrote = await m
       .createQueryBuilder()
       .update(GradingResultEntity)
@@ -279,6 +283,7 @@ export class ScoreService {
         modelUsed: stored.result.investigation.modelsUsed.join('+').slice(0, 100) || null,
         ungradableClass: null,
         ungradableReason: null,
+        ...(out.breakdown.qs ? { selectedApproachKey: out.breakdown.qs.selectedApproachKey } : {}),
       })
       .where('id = :id', { id: ctx.resultId })
       .andWhere("status = 'ai_grading'")
@@ -311,7 +316,9 @@ export class ScoreService {
    * gọi. `ruleId` → chỉ bài mà lượt tính mới nhất có lỗi của luật đó; `rubricId` → chỉ bài của
    * rubric đó; `rubricName` → chỉ bài của mọi phiên bản rubric mang tên đó; `noErrors` → chỉ bài mà
    * lượt tính mới nhất có `breakdown.errors` rỗng (lớp bài không lỗi của cầu dao, spec 2026-10-21 §5.3).
-   * Bài chấm tay không bao giờ tính lại (§2.2).
+   * Bài chấm tay không bao giờ tính lại (§2.2). Bài của rubric theo câu hỏi cũng không (spec B §5.9): điểm của nó theo
+   * cách giải và bước, không theo luật, giá, đánh dấu tiêu chí hay cầu dao — và `errors` luôn rỗng của nó không phải
+   * "bài không lỗi" mà phạm vi `noErrors` nhắm tới.
    */
   async recomputeForTeacher(
     m: EntityManager,
@@ -336,6 +343,7 @@ export class ScoreService {
          JOIN examcollect.grading_attempt a ON a.id = g.current_attempt_id AND a.outcome = 'graded'
         WHERE es.teacher_id = $1
           AND g.pipeline = 'investigator'
+          AND NOT ${isQsRubricSql('g')}
           AND g.status IN ('auto_approved', 'audit_pending', 'flagged_for_review', 'teacher_reviewed')
           AND NOT EXISTS (SELECT 1 FROM examcollect.teacher_review t
                            WHERE t.grading_result_id = g.id AND t.kind = 'manual_score')
@@ -491,6 +499,8 @@ export class ScoreService {
       byRule.set(p.error_rule_id, p.deduction === null ? null : parseHundredths(p.deduction));
       pricesByRubric.set(p.rubric_name, byRule);
     }
+    // Bài của rubric theo câu hỏi không vào kế hoạch (spec B §5.9): điểm đã chốt của nó theo cách giải và bước, không
+    // theo giá — `repriceBreakdown` trên nó cho tổng mọi tiêu chí của rubric (mọi bước của mọi cách), không phải điểm.
     const rows: { id: string; score: string; computation_id: string; price_id: string | null; breakdown: ScoreBreakdown }[] =
       await m.query(
         `SELECT g.id, fc.score, fc.id AS computation_id, fc.price_table_version_id AS price_id, fc.breakdown
@@ -498,6 +508,7 @@ export class ScoreService {
            JOIN examcollect.submission s ON s.id = g.submission_id
            JOIN examcollect.score_computation fc ON fc.id = g.finalized_computation_id AND fc.score IS NOT NULL
           WHERE s.exam_session_id = $1 AND g.pipeline = 'investigator'
+            AND NOT ${isQsRubricSql('g')}
             AND NOT EXISTS (SELECT 1 FROM examcollect.teacher_review t
                              WHERE t.grading_result_id = g.id AND t.kind = 'manual_score')
           ORDER BY g.id
@@ -560,6 +571,18 @@ export class ScoreService {
     transform?: (rules: RuleSnapshot[]) => RuleSnapshot[],
   ): Promise<Computed> {
     if (!ctx.stored) throw new Error(`kết quả ${ctx.resultId} không có lượt chấm graded`);
+    // Rubric theo câu hỏi (spec B, task 8): loại do rubric ĐÃ GHIM quyết (`ctx.rubricKind`), không do `pipeline`. Điểm
+    // trên thang M từ cách giải và bước của rubric đó; không đọc bảng giá, luật hay cầu dao (không có lỗi nào để trừ,
+    // và kết quả không bao giờ tự chốt — D5), nên dòng tính điểm không ghim bản giá nào.
+    if (ctx.rubricKind === 'qs') {
+      const out = computeQsScore({
+        stored: ctx.stored,
+        approaches: ctx.qsApproaches!,
+        bundleCases: ctx.bundleCases,
+        rulerTrust: ctx.rulerTrust,
+      });
+      return { ...out, priceVersionId: null };
+    }
     const price = await currentPriceVersion(m, ctx.teacherId);
     const rules = await loadRuleSnapshots(m, ctx.teacherId, ctx.rubricName, price?.id ?? null);
     const breakerKeys = await loadOpenBreakerRuleKeys(m, ctx.teacherId);

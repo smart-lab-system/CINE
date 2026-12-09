@@ -1,4 +1,6 @@
+import { isQsRubricSql } from '../scoring/rubric-kind';
 import { groupResults, MULTI_GROUP_LABEL, NONE_GROUP_LABEL, singleGroupKey } from './review-group';
+import { groupRows, loadGroupedRows } from './review-group.query';
 
 /** Phiên bản rubric và luật thật (uuid) cho các ca cần phân biệt khoá. */
 const RV1 = '0a1b2c3d-1111-4111-8111-000000000001';
@@ -179,5 +181,36 @@ describe('groupResults', () => {
     const snapshot = JSON.parse(JSON.stringify(rows));
     groupResults(rows);
     expect(rows).toEqual(snapshot);
+  });
+});
+
+/**
+ * Rubric theo câu hỏi (spec B §5.9): bài QS luôn gắn cờ, `breakdown.errors` luôn rỗng và có điểm — đúng hình của nhóm
+ * `none` ("hệ thống không tìm thấy lỗi"). Nó không có lỗi để gom, nên câu đọc chung của danh sách nhóm và xác nhận
+ * hàng loạt phải để nó ngoài; hàm gom thuần không biết loại rubric. Hành vi trên DB thật: review-group-confirm.e2e-spec.
+ */
+describe('loadGroupedRows', () => {
+  it('câu đọc loại bài của rubric theo câu hỏi bằng điều kiện dùng chung, giữ nguyên các điều kiện cũ', async () => {
+    const query = jest.fn().mockResolvedValue([]);
+    await loadGroupedRows({ query }, 'phien-1');
+    const [sql, params] = query.mock.calls[0] as [string, unknown[]];
+    expect(params).toEqual(['phien-1']);
+    expect(sql).toContain(`AND NOT ${isQsRubricSql('g')}`);
+    expect(sql).toContain("g.status = 'flagged_for_review'");
+    expect(sql).toContain("g.pipeline = 'investigator'");
+    expect(sql).toContain('g.ungradable_class IS NULL');
+    expect(sql).toContain('last.score IS NOT NULL');
+  });
+
+  it('nhóm của bài rubric chung không đổi: dòng câu đọc trả vẫn gom như cũ (errors null → none)', async () => {
+    const query = jest.fn().mockResolvedValue([
+      { resultId: 'a', rubricVersionId: RV1, errors: [{ ruleId: 'R1', ruleKey: 'r1', source: 'deterministic' }] },
+      { resultId: 'b', rubricVersionId: RV1, errors: null },
+    ]);
+    const rows = await loadGroupedRows({ query }, 'phien-1');
+    expect(groupRows(rows).map((g) => [g.key, g.resultIds])).toEqual([
+      [`${RV1}:R1`, ['a']],
+      ['none', ['b']],
+    ]);
   });
 });

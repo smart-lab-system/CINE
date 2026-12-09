@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { usesAiGrading } from '../grading/ai-grading-courses';
+import { readQsInvestigationEnabled } from '../grading/qs-investigator-guard';
 import type { MatchedStudent, SessionOverviewItem } from './submission-overview.types';
 
 /** Hàng thô từ Postgres: mọi COUNT/SUM về đây dưới dạng string. */
@@ -264,6 +265,10 @@ export class SubmissionOverviewService {
       [teacherId, toLikePattern(student)],
     );
 
+    // Đọc cờ mỗi request, không đệm (cùng nguồn với chốt chặn D10 ở grading-run.service). Cảnh báo giá trị sai đã do
+    // investigator-deps ghi lúc khởi động; ở đây chỉ cần `enabled`, không ghi log mỗi lần.
+    const qsInvestigationEnabled = readQsInvestigationEnabled(process.env).enabled;
+
     return rows.map((row) => {
       const courseCode = row.course_code ?? null;
       return {
@@ -273,6 +278,7 @@ export class SubmissionOverviewService {
         courseName: row.course_name,
         courseCode,
         usesAiGrading: usesAiGrading(courseCode),
+        qsInvestigationEnabled,
         classId: row.class_id,
         className: row.class_name,
         roomName: row.room_name,
