@@ -535,8 +535,19 @@ async function writeRecord(record: RunRecord | QsRunRecord, actuals: (ActualSubm
 }
 
 /**
+ * Lượt QS: chỉ chấm các bài có trong `checks` lúc ghi, để `--only` (smoke một bài) không kéo thêm bài khác vào.
+ * Khớp đúng với lúc ghi vì evaluateQsRun giữ cả bài pending trong `checks`.
+ */
+function rescoreQs(record: QsRunRecord, lines: ActualQsSubmission[]) {
+  const scenario = QS_SCENARIOS[record.scenario];
+  const evaluated = new Set(record.checks.map((c) => c.mssv));
+  return evaluateQsRun({ ...scenario, submissions: scenario.submissions.filter((s) => evaluated.has(s.mssv)) }, lines);
+}
+
+/**
  * Chấm lại MỌI lượt đã ghi từ `submissions.jsonl` thô bằng bộ chấm hiện tại — sau khi đổi định nghĩa chỉ số.
- * Chỉ chấm các bài đã có trong `checks` lúc ghi: lượt `--only` (ví dụ smoke một bài) không được kéo thêm bài khác vào.
+ * Lượt rubric chung vẫn chấm trên đủ kịch bản như trước: evaluateRun không đưa đơn vị thiếu kết quả vào `checks`,
+ * nên lọc theo `checks` sẽ làm mất các sinh viên như vậy. Vì thế `--only` của loại này chưa được xử lý ở đây.
  */
 async function rescoreAll(): Promise<void> {
   for (const dir of await runDirs()) {
@@ -545,16 +556,9 @@ async function rescoreAll(): Promise<void> {
       .split('\n')
       .filter((l) => l.trim())
       .map((l) => JSON.parse(l));
-    const evaluated = new Set((record.checks as { mssv: string }[]).map((c) => c.mssv));
     const { checks, summary } = isQsRecord(record)
-      ? evaluateQsRun(
-          { ...QS_SCENARIOS[record.scenario], submissions: QS_SCENARIOS[record.scenario].submissions.filter((s) => evaluated.has(s.mssv)) },
-          lines as ActualQsSubmission[],
-        )
-      : evaluateRun(
-          { ...SCENARIOS[record.scenario], submissions: SCENARIOS[record.scenario].submissions.filter((s) => evaluated.has(s.mssv)) },
-          lines as ActualSubmission[],
-        );
+      ? rescoreQs(record, lines as ActualQsSubmission[])
+      : evaluateRun(SCENARIOS[record.scenario], lines as ActualSubmission[]);
     await writeFile(join(dir, 'run.json'), `${JSON.stringify({ ...record, checks, summary }, null, 2)}\n`);
     console.log(`${record.id}: ${JSON.stringify(summary)}`);
   }

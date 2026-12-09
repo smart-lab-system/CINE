@@ -12,11 +12,14 @@ const L = (...lines: string[]) => [...lines, ''].join('\n');
  * - SW sai ca biên (vòng lặp bỏ phần tử cuối nên cửa sổ cuối không được xét): sw_logic đạt một phần (1 trên 2),
  *   sw_update đạt một phần (0,5 trên 1), các bước còn lại đạt → 550. Vùng chấp nhận ±100 vì "đạt một phần hay đạt"
  *   ở sw_logic là phán đoán chấm, không phải sự thật kỹ thuật.
- * - Không biên dịch (thiếu dấu chấm phẩy): approachKey null, điểm kỳ vọng 0 theo plan: mục Review Focus 5 (dòng 37) và
- *   Task 3 bước 1 (dòng 280) đều ghi bài sai hoàn toàn có điểm 0, là kết quả hợp lệ, có cờ. Hệ thống chấm 200, nhờ bằng
- *   chứng tĩnh của bước cấu trúc (spec 5.4).
- *   Lệch 200 là phát hiện mở cho chủ dự án. KHÔNG đổi kỳ vọng để khớp kết quả. Từng đổi sang null sau lượt 1 là sai:
- *   trích dẫn chính sách dùng để biện minh (guide §4.3) không tồn tại, và đường QS không dùng nothing_passed.
+ * - Không biên dịch (thiếu dấu chấm phẩy): approachKey null, kỳ vọng điểm 0. Đây là SUY LUẬN của người viết kịch bản,
+ *   chưa được chủ dự án chốt. Căn cứ: plan mục Review Focus 5 (dòng 37) và Task 3 bước 1 (dòng 280) cho điểm 0 khi
+ *   mọi bước đều not_met; plan dòng 692 liệt kê "không biên dịch" là nội dung kịch bản nhưng không ghi kỳ vọng điểm.
+ *   Phản đề: bảng guide dòng 163 ghi nothing_passed (gồm cả không biên dịch) phải "không tự cho 0", với trích dẫn
+ *   "(§4.3)" không có mục tương ứng. Dòng đó thuộc đường rubric chung; đường QS không dùng nothing_passed
+ *   (src/grading/decision/decide-qs.ts). Hệ thống chấm 200 nhờ bằng chứng tĩnh của bước cấu trúc (spec 5.4).
+ *   Lệch 200 là phát hiện mở, cùng câu hỏi cho chủ dự án: bài không biên dịch trong QS nên là 0, null, hay ungradable,
+ *   và có được cho điểm tĩnh không. KHÔNG đổi kỳ vọng để khớp kết quả.
  *
  * Đề không quy định dữ liệu vào và ra; kịch bản tự quy ước (dòng 1 là n và k, dòng 2 là n số) và ghi rõ trong đề.
  * Gói test không có ca n < k, vì đề không quy định đáp án cho ca đó.
