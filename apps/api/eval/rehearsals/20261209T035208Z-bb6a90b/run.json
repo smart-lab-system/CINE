@@ -84,10 +84,10 @@
       "expectedApproachKey": null,
       "selectedApproachKey": "sliding_window",
       "approachOk": null,
-      "expectedScoreHundredths": null,
+      "expectedScoreHundredths": 0,
       "actualScoreHundredths": 200,
-      "scoreDeltaHundredths": null,
-      "scoreOk": null,
+      "scoreDeltaHundredths": 200,
+      "scoreOk": false,
       "rejectedSteps": 0,
       "mentionedSteps": 11,
       "flags": [
@@ -109,8 +109,8 @@
     },
     "scoreOk": 2,
     "scoreDelta": {
-      "mean": 0.5,
-      "max": 1.5
+      "mean": 0.88,
+      "max": 2
     },
     "rejectedEvidenceRate": 0,
     "staticOnlyCreditShare": 0.5,
