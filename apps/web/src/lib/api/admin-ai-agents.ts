@@ -1,6 +1,7 @@
 import { getAccessToken } from '@/lib/auth-token';
 
 export type SpendPeriod = '7d' | '30d' | 'semester';
+export type AuditSpendSource = 'local' | 'provider';
 
 export interface InvestigationBudgetConfig {
   maxTokens: number;
@@ -50,6 +51,7 @@ export interface AiSpendAuditRecord {
   inputTokens: number;
   outputTokens: number;
   costUsd: number | null;
+  costCurrency?: string;
   toolCalls: number;
   rounds: number;
   wallSec: number;
@@ -85,24 +87,54 @@ export interface AiSpendSummary {
   unpricedCount: number;
 }
 
+export interface ProviderModelStat {
+  model: string;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  cost: number;
+}
+
+export interface ProviderBillingSnapshot {
+  provider: string;
+  configured: boolean;
+  connected: boolean;
+  errorCode: string | null;
+  errorMessage: string | null;
+  syncedAt: string | null;
+  currency: string;
+  balance: number | null;
+  withdrawableBalance: number | null;
+  usedBalance: number | null;
+  periodRequests: number;
+  periodInputTokens: number;
+  periodOutputTokens: number;
+  periodSpend: number;
+  byModel: ProviderModelStat[];
+}
+
 export interface AdminAiOverviewResponse {
   summary: AiSpendSummary;
   budget: BudgetPolicy;
   agents: AiAgentConfig[];
   dailySeries: DailySpendPoint[];
   topSessions: TopSessionSpend[];
+  providerBilling?: ProviderBillingSnapshot;
 }
 
 export interface AiSpendAuditFilter {
+  source?: AuditSpendSource;
   q?: string;
   agent?: string;
   status?: AuditSpendStatus;
   before?: string;
+  pageToken?: string;
 }
 
 export interface AiSpendAuditPage {
   items: AiSpendAuditRecord[];
   nextBefore: string | null;
+  nextPageToken?: string | null;
 }
 
 export interface UpdateAiAgentPatch {
@@ -139,8 +171,12 @@ async function adminAiFetch<T>(path: string, init: RequestInit = {}): Promise<T>
   return (await res.json()) as T;
 }
 
-export function getAdminAiOverview(period: SpendPeriod): Promise<AdminAiOverviewResponse> {
+export function getAdminAiOverview(
+  period: SpendPeriod,
+  opts?: { refresh?: boolean },
+): Promise<AdminAiOverviewResponse> {
   const params = new URLSearchParams({ period });
+  if (opts?.refresh) params.set('refresh', 'true');
   return adminAiFetch<AdminAiOverviewResponse>(`/admin/ai-agents/overview?${params.toString()}`);
 }
 
@@ -167,9 +203,11 @@ export function updateAdminAiBudget(body: BudgetPolicy): Promise<BudgetPolicy> {
 
 export function listAdminAiAuditSpend(filter: AiSpendAuditFilter): Promise<AiSpendAuditPage> {
   const params = new URLSearchParams({ limit: '50' });
+  if (filter.source) params.set('source', filter.source);
   if (filter.q) params.set('q', filter.q);
   if (filter.agent) params.set('agent', filter.agent);
   if (filter.status) params.set('status', filter.status);
   if (filter.before) params.set('before', filter.before);
+  if (filter.pageToken) params.set('pageToken', filter.pageToken);
   return adminAiFetch<AiSpendAuditPage>(`/admin/ai-agents/audit-spend?${params.toString()}`);
 }

@@ -207,4 +207,43 @@ describe('AdminAiAgentsPage (server-backed)', () => {
       expect.any(Object),
     );
   });
+
+  it('hiển thị số dư/request ViLao AI và chuyển nguồn audit sang cổng LLM (provider)', () => {
+    mockOverview.mockReturnValue({
+      data: {
+        ...SAMPLE_OVERVIEW,
+        providerBilling: {
+          provider: 'ViLao AI',
+          configured: true,
+          connected: true,
+          errorCode: null,
+          errorMessage: null,
+          syncedAt: '2026-12-10T10:00:00.000Z',
+          currency: 'VND',
+          balance: 250_000,
+          withdrawableBalance: 50_000,
+          usedBalance: 120_000,
+          periodRequests: 42,
+          periodInputTokens: 1_500_000,
+          periodOutputTokens: 300_000,
+          periodSpend: 45_000,
+          byModel: [],
+        },
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    render(<AdminAiAgentsPage />);
+    expect(screen.getByText('Đã đồng bộ API v2')).toBeInTheDocument();
+    expect(screen.getByText(/250\.000 VND/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Nhật ký Audit chi tiêu/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Theo cổng LLM (ViLao AI)' }));
+    expect(mockAuditSpend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ source: 'provider' }),
+    );
+  });
 });

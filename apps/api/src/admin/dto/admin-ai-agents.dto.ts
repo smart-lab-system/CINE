@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
@@ -15,11 +15,17 @@ import {
 
 export type SpendPeriod = '7d' | '30d' | 'semester';
 export type AuditSpendStatus = 'ok' | 'capped' | 'unpriced';
+export type AuditSpendSource = 'local' | 'provider';
 
 export class GetAiAgentsOverviewQueryDto {
   @IsOptional()
   @IsIn(['7d', '30d', 'semester'])
   period?: SpendPeriod;
+
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true' || value === '1')
+  @IsBoolean()
+  refresh?: boolean;
 }
 
 export class UpdateAiAgentDto {
@@ -87,6 +93,10 @@ export class UpdateAiBudgetDto {
 
 export class ListAiAuditSpendQueryDto {
   @IsOptional()
+  @IsIn(['local', 'provider'])
+  source?: AuditSpendSource;
+
+  @IsOptional()
   @IsString()
   @Length(1, 120)
   q?: string;
@@ -103,6 +113,11 @@ export class ListAiAuditSpendQueryDto {
   @IsOptional()
   @IsISO8601()
   before?: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 512)
+  pageToken?: string;
 
   @IsOptional()
   @Type(() => Number)

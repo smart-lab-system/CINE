@@ -227,9 +227,12 @@ export default function AdminDashboardPage() {
             <span>
               {aiOverview.isError
                 ? 'Chưa kết nối API chi tiêu AI'
-                : aiSummary
-                  ? `${aiPct}% hạn mức`
-                  : 'Đang tải…'}
+                : aiOverview.data?.providerBilling?.connected &&
+                    aiOverview.data.providerBilling.balance !== null
+                  ? `Số dư ViLao: ${aiOverview.data.providerBilling.balance.toLocaleString('vi-VN')} ${aiOverview.data.providerBilling.currency} · ${aiOverview.data.providerBilling.periodRequests.toLocaleString('vi-VN')} req`
+                  : aiSummary
+                    ? `${aiPct}% hạn mức`
+                    : 'Đang tải…'}
             </span>
             <span className="inline-flex items-center gap-0.5">
               Chi tiết
