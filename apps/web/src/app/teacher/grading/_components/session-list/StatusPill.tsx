@@ -15,8 +15,8 @@ export function StatusPill({ status }: { status: ListStatus | null }) {
   if (status === null) return <span className="text-caption text-muted-foreground">-</span>;
   const { variant, Icon } = STATUS_PILL[status];
   return (
-    <Badge variant={variant}>
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+    <Badge variant={variant} className="whitespace-nowrap">
+      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       {LIST_STATUS_LABEL[status]}
     </Badge>
   );

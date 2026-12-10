@@ -30,18 +30,18 @@ function SortHead({ label, sortKey, view, onSort, className }: { label: string; 
     <th
       scope="col"
       aria-sort={active ? (view.sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-      className={cn('sticky top-0 z-10 h-10 bg-surface-2 px-3 text-left text-caption font-semibold text-muted-foreground', active && 'text-foreground', className)}
+      className={cn('sticky top-0 z-10 h-10 whitespace-nowrap bg-surface-2 px-3 text-left text-caption font-semibold text-muted-foreground', active && 'text-foreground', className)}
     >
-      <button type="button" onClick={() => onSort(sortKey)} className="inline-flex items-center gap-1 hover:text-foreground">
+      <button type="button" onClick={() => onSort(sortKey)} className="inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground">
         {label}
-        <Icon className={cn('h-3 w-3', !active && 'opacity-50')} aria-hidden="true" />
+        <Icon className={cn('h-3 w-3 shrink-0', !active && 'opacity-50')} aria-hidden="true" />
       </button>
     </th>
   );
 }
 
 const PlainHead = ({ children, className }: { children: React.ReactNode; className?: string }) => (
-  <th scope="col" className={cn('sticky top-0 z-10 h-10 bg-surface-2 px-3 text-left text-caption font-semibold text-muted-foreground', className)}>
+  <th scope="col" className={cn('sticky top-0 z-10 h-10 whitespace-nowrap bg-surface-2 px-3 text-left text-caption font-semibold text-muted-foreground', className)}>
     {children}
   </th>
 );
@@ -74,31 +74,39 @@ function Row({ row, selected, onToggle, onStart, now }: { row: SessionRow; selec
         <span className="block">{v.date}</span>
         <span className="block text-caption text-muted-foreground">{v.time}</span>
       </td>
-      <td className="hidden px-3 py-2.5 align-middle min-[1240px]:table-cell group-data-[density=compact]:py-1.5">
-        <span className="inline-flex h-6 items-center rounded-md border border-border bg-surface-2 px-2 text-caption font-medium">{v.typeLabel}</span>
+      <td className="hidden whitespace-nowrap px-3 py-2.5 align-middle min-[1240px]:table-cell group-data-[density=compact]:py-1.5">
+        <span className="inline-flex items-center whitespace-nowrap rounded-md border border-border bg-surface-2 px-2.5 py-0.5 text-caption font-medium">
+          {v.typeLabel}
+        </span>
       </td>
       <td className="whitespace-nowrap px-3 py-2.5 align-middle tabular-nums group-data-[density=compact]:py-1.5">
         <span className="font-semibold">{v.submitted}</span>
         <span className="text-muted-foreground">{v.expected}</span>
       </td>
       <td className="px-3 py-2.5 align-middle group-data-[density=compact]:py-1.5">
-        <StatusPill status={row.status} />
-        {note && (
-          <span
-            className={cn(
-              'mt-1 flex items-center gap-1 text-caption group-data-[density=compact]:hidden',
-              note.tone === 'warn' ? 'font-medium text-warning-strong' : 'font-medium text-success-strong',
-            )}
-          >
-            {note.tone === 'warn' ? <TriangleAlert className="h-3 w-3" aria-hidden="true" /> : <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
-            {note.text}
-          </span>
-        )}
+        <div className="flex flex-col items-start gap-1">
+          <StatusPill status={row.status} />
+          {note && (
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 whitespace-nowrap text-caption group-data-[density=compact]:hidden',
+                note.tone === 'warn' ? 'font-medium text-warning-strong' : 'font-medium text-success-strong',
+              )}
+            >
+              {note.tone === 'warn' ? (
+                <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+              )}
+              {note.text}
+            </span>
+          )}
+        </div>
       </td>
       <td className="px-3 py-2.5 align-middle group-data-[density=compact]:py-1.5">
         <SessionProgress row={row} />
       </td>
-      <td className="px-3 py-2.5 text-right align-middle group-data-[density=compact]:py-1.5">
+      <td className="whitespace-nowrap px-3 py-2.5 text-right align-middle group-data-[density=compact]:py-1.5">
         {action.kind === 'link' ? (
           <Button asChild size="sm" variant={action.tone === 'primary' ? 'default' : action.tone}>
             <Link href={action.href} aria-label={v.actionLabel}>{action.label}</Link>
@@ -122,16 +130,16 @@ export function SessionTable({ groups, view, onSort, selected, onToggleRows, col
 
   return (
     <div data-density={density} className="group overflow-clip rounded-lg border border-border bg-surface shadow-sm max-[819px]:overflow-x-auto">
-      <table className="w-full table-fixed border-separate border-spacing-0 text-small max-[819px]:min-w-[780px]" aria-label="Danh sách phiên chấm">
+      <table className="w-full table-fixed border-separate border-spacing-0 text-small max-[819px]:min-w-[820px]" aria-label="Danh sách phiên chấm">
         <colgroup>
           <col className="w-10" />
           <col />
-          <col className="w-[104px]" />
-          <col className="hidden w-[92px] min-[1240px]:table-column" />
-          <col className="w-[76px]" />
-          <col className="w-[152px]" />
+          <col className="w-[112px]" />
+          <col className="hidden w-[116px] min-[1240px]:table-column" />
+          <col className="w-[88px]" />
+          <col className="w-[188px]" />
           <col className="w-[184px]" />
-          <col className="w-[140px]" />
+          <col className="w-[128px]" />
         </colgroup>
         <thead>
           <tr>
