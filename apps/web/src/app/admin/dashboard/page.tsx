@@ -23,14 +23,15 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAccounts } from '@/hooks/useAccounts';
+import { ADMIN_AI_QUERY_KEY, useAdminAiOverview } from '@/hooks/useAdminAiAgents';
 import { useCourseSections } from '@/hooks/useAdminCourseSections';
 import { useAuditLog } from '@/hooks/useAuditLog';
 import { useCurrentAccount } from '@/hooks/useCurrentAccount';
 import { useComputers, useRooms } from '@/hooks/useMasterData';
 import { actionLabel, targetLabel } from '@/lib/audit-labels';
-import { INITIAL_AI_AGENTS } from '../ai-agents/_components/ai-agents-data';
 
 interface QuickLink {
   href: string;
@@ -72,11 +73,16 @@ export default function AdminDashboardPage() {
   const rooms = useRooms({ page: 1, pageSize: 1 });
   const computers = useComputers({ page: 1, pageSize: 1 });
   const recentAudit = useAuditLog({});
+  const aiOverview = useAdminAiOverview('30d');
 
   const auditItems = (recentAudit.data?.pages.flatMap((p) => p.items) ?? []).slice(0, 5);
-  const totalAiSpend = INITIAL_AI_AGENTS.reduce((sum, a) => sum + a.spendUsd, 0);
-  const aiCapUsd = 250;
-  const aiPct = Math.min(100, Number(((totalAiSpend / aiCapUsd) * 100).toFixed(1)));
+  const aiSummary = aiOverview.data?.summary;
+  const aiAgents = aiOverview.data?.agents ?? [];
+  const activeAgentsCount = aiAgents.filter((a) => a.enabled).length;
+  const aiPct =
+    aiSummary && aiSummary.periodCapUsd > 0
+      ? Math.min(100, Number(((aiSummary.totalSpendUsd / aiSummary.periodCapUsd) * 100).toFixed(1)))
+      : 0;
   const unassignedCount = unassignedSections.data?.total ?? 0;
 
   function handleRefresh() {
@@ -85,6 +91,7 @@ export default function AdminDashboardPage() {
     void queryClient.invalidateQueries({ queryKey: ['md-rooms'] });
     void queryClient.invalidateQueries({ queryKey: ['md-computers'] });
     void queryClient.invalidateQueries({ queryKey: ['admin', 'audit-log'] });
+    void queryClient.invalidateQueries({ queryKey: ADMIN_AI_QUERY_KEY });
   }
 
   return (
@@ -200,14 +207,30 @@ export default function AdminDashboardPage() {
             </span>
           </div>
           <div className="mt-1 flex items-baseline gap-2 tabular-nums">
-            <span className="text-h2 font-bold text-foreground">${totalAiSpend.toFixed(2)}</span>
-            <span className="text-caption text-muted-foreground">/ ${aiCapUsd.toFixed(2)}</span>
+            <span className="text-h2 font-bold text-foreground">
+              {aiOverview.isLoading
+                ? '…'
+                : aiSummary
+                  ? `$${aiSummary.totalSpendUsd.toFixed(2)}`
+                  : '-'}
+            </span>
+            {aiSummary && (
+              <span className="text-caption text-muted-foreground">
+                / ${aiSummary.periodCapUsd.toFixed(2)}
+              </span>
+            )}
           </div>
           <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
             <div className="h-full rounded-full bg-accent" style={{ width: `${aiPct}%` }} />
           </div>
           <span className="flex items-center justify-between text-caption font-medium text-accent-strong">
-            <span>{aiPct}% hạn mức</span>
+            <span>
+              {aiOverview.isError
+                ? 'Chưa kết nối API chi tiêu AI'
+                : aiSummary
+                  ? `${aiPct}% hạn mức`
+                  : 'Đang tải…'}
+            </span>
             <span className="inline-flex items-center gap-0.5">
               Chi tiết
               <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -367,30 +390,50 @@ export default function AdminDashboardPage() {
                 </span>
                 <h2 className="text-small font-semibold text-foreground">Trạng thái AI Agent</h2>
               </div>
-              <Badge variant="success">{INITIAL_AI_AGENTS.length}/{INITIAL_AI_AGENTS.length} sẵn sàng</Badge>
+              {aiAgents.length > 0 && (
+                <Badge variant="success">
+                  {activeAgentsCount}/{aiAgents.length} hoạt động
+                </Badge>
+              )}
             </div>
 
-            <ul className="flex flex-col gap-2">
-              {INITIAL_AI_AGENTS.map((agent) => (
-                <li
-                  key={agent.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-2/60 px-3 py-2"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-small font-semibold text-foreground">{agent.name}</p>
-                    <p className="truncate font-mono text-caption text-muted-foreground">
-                      {agent.primaryModel}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right tabular-nums">
-                    <p className="text-small font-semibold text-foreground">
-                      ${agent.spendUsd.toFixed(2)}
-                    </p>
-                    <p className="text-caption text-muted-foreground">{agent.runs} lượt</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {aiOverview.isLoading ? (
+              <div className="flex flex-col gap-2">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <Skeleton key={i} className="h-14 w-full rounded-lg" />
+                ))}
+              </div>
+            ) : aiOverview.isError ? (
+              <p className="rounded-lg border border-dashed border-border px-3 py-4 text-caption text-muted-foreground">
+                Chưa tải được trạng thái AI Agent từ máy chủ.
+              </p>
+            ) : aiAgents.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border px-3 py-4 text-caption text-muted-foreground">
+                Chưa có AI Agent nào được cấu hình trên máy chủ.
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {aiAgents.map((agent) => (
+                  <li
+                    key={agent.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-2/60 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-small font-semibold text-foreground">{agent.name}</p>
+                      <p className="truncate font-mono text-caption text-muted-foreground">
+                        {agent.primaryModel}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right tabular-nums">
+                      <p className="text-small font-semibold text-foreground">
+                        ${agent.spendUsd.toFixed(2)}
+                      </p>
+                      <p className="text-caption text-muted-foreground">{agent.runs} lượt</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
 
             <Button asChild size="sm" className="w-full">
               <Link href="/admin/ai-agents">
@@ -430,7 +473,9 @@ export default function AdminDashboardPage() {
               <li className="flex items-start justify-between gap-2 rounded-lg border border-border border-l-4 border-l-danger bg-surface p-3">
                 <div className="min-w-0">
                   <p className="text-small font-semibold text-foreground">
-                    Kiểm tra đơn giá model LLM Tier 3
+                    {aiSummary && aiSummary.unpricedCount > 0
+                      ? `${aiSummary.unpricedCount} lượt chạy thiếu đơn giá LLM`
+                      : 'Kiểm tra đơn giá model LLM'}
                   </p>
                   <p className="text-caption text-muted-foreground">
                     Đảm bảo mọi model đều có đơn giá In/Out cho báo cáo audit

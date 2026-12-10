@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,33 +13,35 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { InvestigationBudgetConfig } from './ai-agents-data';
-
-export interface BudgetPolicyState {
-  monthlyCapUsd: number;
-  warnPct: number;
-  autoPause: boolean;
-  investigationBudget: InvestigationBudgetConfig;
-}
+import type { BudgetPolicy } from './ai-agents-data';
 
 interface BudgetModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  value: BudgetPolicyState;
-  onSave: (next: BudgetPolicyState) => void;
+  value: BudgetPolicy | null;
+  isSaving?: boolean;
+  errorMessage?: string | null;
+  onSave: (next: BudgetPolicy) => void;
 }
 
-export function BudgetModal({ open, onOpenChange, value, onSave }: BudgetModalProps) {
-  const [monthlyCapUsd, setMonthlyCapUsd] = useState(String(value.monthlyCapUsd));
-  const [warnPct, setWarnPct] = useState(String(value.warnPct));
-  const [autoPause, setAutoPause] = useState(value.autoPause);
-  const [maxTokens, setMaxTokens] = useState(String(value.investigationBudget.maxTokens));
-  const [maxToolCalls, setMaxToolCalls] = useState(String(value.investigationBudget.maxToolCalls));
-  const [maxRounds, setMaxRounds] = useState(String(value.investigationBudget.maxRounds));
-  const [maxWallMs, setMaxWallMs] = useState(String(value.investigationBudget.maxWallMs));
+export function BudgetModal({
+  open,
+  onOpenChange,
+  value,
+  isSaving = false,
+  errorMessage = null,
+  onSave,
+}: BudgetModalProps) {
+  const [monthlyCapUsd, setMonthlyCapUsd] = useState('');
+  const [warnPct, setWarnPct] = useState('');
+  const [autoPause, setAutoPause] = useState(true);
+  const [maxTokens, setMaxTokens] = useState('');
+  const [maxToolCalls, setMaxToolCalls] = useState('');
+  const [maxRounds, setMaxRounds] = useState('');
+  const [maxWallMs, setMaxWallMs] = useState('');
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !value) return;
     setMonthlyCapUsd(String(value.monthlyCapUsd));
     setWarnPct(String(value.warnPct));
     setAutoPause(value.autoPause);
@@ -50,6 +53,7 @@ export function BudgetModal({ open, onOpenChange, value, onSave }: BudgetModalPr
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!value) return;
     const positiveOr = (raw: string, fallback: number) => {
       const n = Number(raw);
       return Number.isFinite(n) && n > 0 ? n : fallback;
@@ -65,7 +69,6 @@ export function BudgetModal({ open, onOpenChange, value, onSave }: BudgetModalPr
         maxWallMs: Math.round(positiveOr(maxWallMs, value.investigationBudget.maxWallMs)),
       },
     });
-    onOpenChange(false);
   }
 
   return (
@@ -77,6 +80,12 @@ export function BudgetModal({ open, onOpenChange, value, onSave }: BudgetModalPr
             Thiết lập hạn mức chi tiêu tháng, ngưỡng cảnh báo và các trần an toàn cho mỗi lượt điều tra AI.
           </DialogDescription>
         </DialogHeader>
+
+        {errorMessage && (
+          <Alert variant="destructive">
+            <AlertDescription>{errorMessage}</AlertDescription>
+          </Alert>
+        )}
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -183,7 +192,9 @@ export function BudgetModal({ open, onOpenChange, value, onSave }: BudgetModalPr
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Huỷ
             </Button>
-            <Button type="submit">Lưu cấu hình</Button>
+            <Button type="submit" loading={isSaving} disabled={!value || isSaving}>
+              Lưu cấu hình
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

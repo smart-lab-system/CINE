@@ -8,32 +8,37 @@ import {
   ArrowRight,
   DollarSign,
   Download,
+  RefreshCw,
   Search,
   ShieldCheck,
   SlidersHorizontal,
   TrendingDown,
 } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  useAdminAiAuditSpend,
+  useAdminAiModels,
+  useAdminAiOverview,
+  useUpdateAdminAiAgent,
+  useUpdateAdminAiBudget,
+} from '@/hooks/useAdminAiAgents';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { cn } from '@/lib/utils';
 import {
   buildAuditCsv,
-  DAILY_SPEND_SERIES,
-  DEFAULT_INVESTIGATION_BUDGET,
-  INITIAL_AI_AGENTS,
-  INITIAL_AUDIT_RECORDS,
-  INITIAL_LLM_TIERS,
-  PERIOD_MULTIPLIER,
-  TOP_SPENDING_SESSIONS,
   type AiAgentConfig,
   type AiSpendAuditRecord,
   type AuditSpendStatus,
+  type BudgetPolicy,
   type SpendPeriod,
 } from './_components/ai-agents-data';
 import { AuditDetailDialog } from './_components/AuditDetailDialog';
-import { BudgetModal, type BudgetPolicyState } from './_components/BudgetModal';
+import { BudgetModal } from './_components/BudgetModal';
 import { SpendCharts } from './_components/SpendCharts';
 
 type AgentTab = 'fleet' | 'analytics' | 'audit';
@@ -41,87 +46,96 @@ type AgentTab = 'fleet' | 'analytics' | 'audit';
 export default function AdminAiAgentsPage() {
   const [activeTab, setActiveTab] = useState<AgentTab>('fleet');
   const [period, setPeriod] = useState<SpendPeriod>('30d');
-  const [agents, setAgents] = useState<AiAgentConfig[]>(INITIAL_AI_AGENTS);
-  const [policy, setPolicy] = useState<BudgetPolicyState>({
-    monthlyCapUsd: 250,
-    warnPct: 80,
-    autoPause: true,
-    investigationBudget: DEFAULT_INVESTIGATION_BUDGET,
-  });
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
   const [selectedAudit, setSelectedAudit] = useState<AiSpendAuditRecord | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Audit filters
+  // Server-backed audit filters
   const [auditQuery, setAuditQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(auditQuery, 250);
   const [auditAgentFilter, setAuditAgentFilter] = useState<string>('all');
   const [auditStatusFilter, setAuditStatusFilter] = useState<'all' | AuditSpendStatus>('all');
 
+  const overviewQuery = useAdminAiOverview(period);
+  const modelsQuery = useAdminAiModels();
+  const auditFilter = useMemo(
+    () => ({
+      q: debouncedQuery.trim() || undefined,
+      agent: auditAgentFilter !== 'all' ? auditAgentFilter : undefined,
+      status: auditStatusFilter !== 'all' ? auditStatusFilter : undefined,
+    }),
+    [debouncedQuery, auditAgentFilter, auditStatusFilter],
+  );
+  const auditQueryResult = useAdminAiAuditSpend(auditFilter);
+
+  const updateAgentMutation = useUpdateAdminAiAgent();
+  const updateBudgetMutation = useUpdateAdminAiBudget();
+
+  const overview = overviewQuery.data;
+  const models = modelsQuery.data ?? [];
+  const agents = overview?.agents ?? [];
+  const summary = overview?.summary;
+  const policy = overview?.budget ?? null;
+  const auditRecords = useMemo(
+    () => auditQueryResult.data?.pages.flatMap((p) => p.items) ?? [],
+    [auditQueryResult.data],
+  );
+
   const tiersByModel = useMemo(
-    () => new Map(INITIAL_LLM_TIERS.map((t) => [t.model, t])),
-    [],
+    () => new Map(models.map((t) => [t.model, t])),
+    [models],
   );
 
-  const periodMult = PERIOD_MULTIPLIER[period];
-  const baseTotalSpend = useMemo(
-    () => agents.reduce((sum, a) => sum + a.spendUsd, 0),
-    [agents],
-  );
-  const totalSpend = Number((baseTotalSpend * periodMult).toFixed(2));
-  const periodCap = period === 'semester' ? policy.monthlyCapUsd * 3 : policy.monthlyCapUsd;
-  const spendPct = Math.min(100, Number(((totalSpend / Math.max(1, periodCap)) * 100).toFixed(1)));
-  const totalRuns = Math.round(agents.reduce((sum, a) => sum + a.runs, 0) * periodMult);
-  const totalTokensM = Number((38.4 * periodMult).toFixed(1));
-  const avgPerRun = totalRuns > 0 ? totalSpend / totalRuns : 0;
+  const spendPct =
+    summary && summary.periodCapUsd > 0
+      ? Math.min(100, Number(((summary.totalSpendUsd / summary.periodCapUsd) * 100).toFixed(1)))
+      : 0;
+  const totalTokensM = summary
+    ? (summary.totalInputTokens + summary.totalOutputTokens) / 1_000_000
+    : 0;
 
-  const alertCount = useMemo(
-    () => INITIAL_AUDIT_RECORDS.filter((r) => r.status !== 'ok').length,
-    [],
-  );
-
-  const filteredAuditRecords = useMemo(() => {
-    const q = auditQuery.trim().toLowerCase();
-    return INITIAL_AUDIT_RECORDS.filter((r) => {
-      if (auditAgentFilter !== 'all' && r.agent !== auditAgentFilter) return false;
-      if (auditStatusFilter !== 'all' && r.status !== auditStatusFilter) return false;
-      if (
-        q &&
-        !`${r.id} ${r.targetLabel} ${r.model} ${r.agent}`.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [auditQuery, auditAgentFilter, auditStatusFilter]);
-
-  function toggleAgent(agentId: string) {
-    setAgents((prev) =>
-      prev.map((a) => {
-        if (a.id !== agentId) return a;
-        const nextEnabled = !a.enabled;
-        setNotice(`${a.name}: ${nextEnabled ? 'Đã kích hoạt lại' : 'Đã tạm dừng'}.`);
-        return { ...a, enabled: nextEnabled };
-      }),
+  function handleToggleAgent(agent: AiAgentConfig) {
+    const nextEnabled = !agent.enabled;
+    updateAgentMutation.mutate(
+      { agentId: agent.id, body: { enabled: nextEnabled } },
+      {
+        onSuccess: () => {
+          setNotice(`${agent.name}: ${nextEnabled ? 'Đã kích hoạt lại' : 'Đã tạm dừng'}.`);
+        },
+      },
     );
   }
 
-  function updateAgentModel(
-    agentId: string,
+  function handleUpdateAgentModel(
+    agent: AiAgentConfig,
     field: 'primaryModel' | 'fallbackModel',
     nextModel: string,
   ) {
-    setAgents((prev) =>
-      prev.map((a) => {
-        if (a.id !== agentId) return a;
-        const roleLabel = field === 'primaryModel' ? 'Model chính' : 'Model dự phòng';
-        setNotice(`Đã đổi ${roleLabel} của ${a.name} sang ${nextModel}.`);
-        return { ...a, [field]: nextModel };
-      }),
+    const roleLabel = field === 'primaryModel' ? 'Model chính' : 'Model dự phòng';
+    updateAgentMutation.mutate(
+      { agentId: agent.id, body: { [field]: nextModel } },
+      {
+        onSuccess: () => {
+          setNotice(`Đã đổi ${roleLabel} của ${agent.name} sang ${nextModel}.`);
+        },
+      },
     );
   }
 
+  function handleSaveBudget(next: BudgetPolicy) {
+    updateBudgetMutation.mutate(next, {
+      onSuccess: () => {
+        setBudgetModalOpen(false);
+        setNotice(
+          `Đã cập nhật hạn mức tháng $${next.monthlyCapUsd} và trần maxTokens=${next.investigationBudget.maxTokens.toLocaleString('vi-VN')}.`,
+        );
+      },
+    });
+  }
+
   function handleExportCsv() {
-    const csv = buildAuditCsv(filteredAuditRecords);
+    if (auditRecords.length === 0) return;
+    const csv = buildAuditCsv(auditRecords);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -129,8 +143,20 @@ export default function AdminAiAgentsPage() {
     link.download = `cine-ai-audit-spend-${period}.csv`;
     link.click();
     URL.revokeObjectURL(url);
-    setNotice(`Đã xuất ${filteredAuditRecords.length} bản ghi chi tiêu AI ra file CSV.`);
+    setNotice(`Đã xuất ${auditRecords.length} bản ghi chi tiêu AI ra file CSV.`);
   }
+
+  function handleRefreshAll() {
+    void overviewQuery.refetch();
+    void modelsQuery.refetch();
+    void auditQueryResult.refetch();
+  }
+
+  const mutationError = updateAgentMutation.isError
+    ? updateAgentMutation.error.message
+    : updateBudgetMutation.isError
+      ? updateBudgetMutation.error.message
+      : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -143,12 +169,11 @@ export default function AdminAiAgentsPage() {
             </Link>
             <span className="text-muted-foreground" aria-hidden="true">/</span>
             <span className="font-semibold text-primary">AI Agent &amp; Chi tiêu Audit</span>
-            <Badge variant="info">Dữ liệu mô phỏng cục bộ</Badge>
           </nav>
           <h1 className="text-h1 text-foreground">Quản lý AI Agent &amp; Chi tiêu Audit</h1>
           <p className="text-body text-muted-foreground">
             Điều phối pipeline chấm thi AI, chọn model LLM theo tier, đặt trần{' '}
-            <code className="font-mono text-small">InvestigationBudget</code> và kiểm toán chi phí token.
+            <code className="font-mono text-small">InvestigationBudget</code> và kiểm toán chi phí token từ máy chủ.
           </p>
         </div>
 
@@ -163,11 +188,26 @@ export default function AdminAiAgentsPage() {
             <option value="30d">30 ngày qua</option>
             <option value="semester">Học kỳ hiện tại</option>
           </select>
-          <Button type="button" variant="outline" size="sm" onClick={handleExportCsv}>
+          <Button type="button" variant="outline" size="sm" onClick={handleRefreshAll}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Làm mới
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={auditRecords.length === 0}
+            onClick={handleExportCsv}
+          >
             <Download className="h-4 w-4" aria-hidden="true" />
             Xuất CSV
           </Button>
-          <Button type="button" size="sm" onClick={() => setBudgetModalOpen(true)}>
+          <Button
+            type="button"
+            size="sm"
+            disabled={!policy}
+            onClick={() => setBudgetModalOpen(true)}
+          >
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
             Cấu hình ngân sách
           </Button>
@@ -190,81 +230,124 @@ export default function AdminAiAgentsPage() {
         </div>
       )}
 
+      {(overviewQuery.isError || modelsQuery.isError || mutationError) && (
+        <Alert variant="destructive">
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {mutationError ??
+                overviewQuery.error?.message ??
+                modelsQuery.error?.message ??
+                'Không thể tải dữ liệu AI Agent từ máy chủ.'}
+            </span>
+            <Button type="button" variant="outline" size="sm" onClick={handleRefreshAll}>
+              Thử lại
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* 4-Card KPI Strip */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="flex flex-col gap-1 rounded-xl border border-border border-l-4 border-l-primary bg-surface p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
-              Tổng chi tiêu kỳ này
-            </span>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary-subtle text-primary">
-              <DollarSign className="h-4 w-4" aria-hidden="true" />
-            </span>
-          </div>
-          <div className="mt-1 flex items-baseline gap-2 tabular-nums">
-            <span className="text-h2 font-bold text-foreground">${totalSpend.toFixed(2)}</span>
-            <span className="text-caption text-muted-foreground">/ ${periodCap.toFixed(2)}</span>
-          </div>
-          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-            <div
-              className={cn(
-                'h-full rounded-full transition-all',
-                spendPct >= policy.warnPct ? 'bg-warning' : 'bg-primary',
+      {overviewQuery.isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Đang tải chỉ số AI Agent">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-28 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="flex flex-col gap-1 rounded-xl border border-border border-l-4 border-l-primary bg-surface p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+                Tổng chi tiêu kỳ này
+              </span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary-subtle text-primary">
+                <DollarSign className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="mt-1 flex items-baseline gap-2 tabular-nums">
+              <span className="text-h2 font-bold text-foreground">
+                {summary ? `$${summary.totalSpendUsd.toFixed(2)}` : '-'}
+              </span>
+              {summary && (
+                <span className="text-caption text-muted-foreground">
+                  / ${summary.periodCapUsd.toFixed(2)}
+                </span>
               )}
-              style={{ width: `${spendPct}%` }}
-            />
+            </div>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+              <div
+                className={cn(
+                  'h-full rounded-full transition-all',
+                  policy && spendPct >= policy.warnPct ? 'bg-warning' : 'bg-primary',
+                )}
+                style={{ width: `${spendPct}%` }}
+              />
+            </div>
+            <span className="text-caption tabular-nums text-muted-foreground">
+              {summary && policy
+                ? `${spendPct}% hạn mức · Cảnh báo ở ${policy.warnPct}%`
+                : 'Chưa có dữ liệu từ máy chủ'}
+            </span>
           </div>
-          <span className="text-caption tabular-nums text-muted-foreground">
-            {spendPct}% hạn mức · Cảnh báo ở {policy.warnPct}%
-          </span>
-        </div>
 
-        <div className="flex flex-col gap-1 rounded-xl border border-border border-l-4 border-l-info bg-surface p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
-              Lượt chạy &amp; Token
+          <div className="flex flex-col gap-1 rounded-xl border border-border border-l-4 border-l-info bg-surface p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+                Lượt chạy &amp; Token
+              </span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-info-subtle text-info-strong">
+                <Activity className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+            <span className="mt-1 text-h2 font-bold tabular-nums text-foreground">
+              {summary ? `${totalTokensM.toFixed(1)}M` : '-'}
             </span>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-info-subtle text-info-strong">
-              <Activity className="h-4 w-4" aria-hidden="true" />
+            <span className="text-caption tabular-nums text-muted-foreground">
+              {summary
+                ? `${summary.totalRuns.toLocaleString('vi-VN')} lượt · ${(summary.totalInputTokens / 1_000_000).toFixed(1)}M in / ${(summary.totalOutputTokens / 1_000_000).toFixed(1)}M out`
+                : 'Chưa có dữ liệu từ máy chủ'}
             </span>
           </div>
-          <span className="mt-1 text-h2 font-bold tabular-nums text-foreground">{totalTokensM}M</span>
-          <span className="text-caption tabular-nums text-muted-foreground">
-            {totalRuns.toLocaleString('vi-VN')} lượt · {(totalTokensM * 0.81).toFixed(1)}M in /{' '}
-            {(totalTokensM * 0.19).toFixed(1)}M out
-          </span>
-        </div>
 
-        <div className="flex flex-col gap-1 rounded-xl border border-border border-l-4 border-l-success bg-surface p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
-              Chi phí TB / lượt
+          <div className="flex flex-col gap-1 rounded-xl border border-border border-l-4 border-l-success bg-surface p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+                Chi phí TB / lượt
+              </span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-success-subtle text-success-strong">
+                <TrendingDown className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+            <span className="mt-1 text-h2 font-bold tabular-nums text-foreground">
+              {summary ? `$${summary.avgCostPerRunUsd.toFixed(4)}` : '-'}
             </span>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-success-subtle text-success-strong">
-              <TrendingDown className="h-4 w-4" aria-hidden="true" />
+            <span className="text-caption font-medium text-success-strong">
+              {policy
+                ? `Trần token: ${policy.investigationBudget.maxTokens.toLocaleString('vi-VN')}`
+                : 'Chưa tải được trần thực thi'}
             </span>
           </div>
-          <span className="mt-1 text-h2 font-bold tabular-nums text-foreground">${avgPerRun.toFixed(4)}</span>
-          <span className="text-caption font-medium text-success-strong">
-            Trần token: {policy.investigationBudget.maxTokens.toLocaleString('vi-VN')}
-          </span>
-        </div>
 
-        <div className="flex flex-col gap-1 rounded-xl border border-border border-l-4 border-l-warning bg-surface p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
-              Cảnh báo Audit
+          <div className="flex flex-col gap-1 rounded-xl border border-border border-l-4 border-l-warning bg-surface p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+                Cảnh báo Audit
+              </span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-warning-subtle text-warning-strong">
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+            <span className="mt-1 text-h2 font-bold tabular-nums text-foreground">
+              {summary ? `${summary.alertCount} mục` : '-'}
             </span>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-warning-subtle text-warning-strong">
-              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+            <span className="text-caption font-medium text-warning-strong">
+              {summary
+                ? `${summary.cappedCount} vượt trần · ${summary.unpricedCount} thiếu bảng giá`
+                : 'Chưa có dữ liệu từ máy chủ'}
             </span>
           </div>
-          <span className="mt-1 text-h2 font-bold tabular-nums text-foreground">{alertCount} mục</span>
-          <span className="text-caption font-medium text-warning-strong">
-            1 vượt trần token · 1 thiếu bảng giá
-          </span>
         </div>
-      </div>
+      )}
 
       {/* Tabs Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
@@ -314,9 +397,11 @@ export default function AdminAiAgentsPage() {
             )}
           >
             <span>Nhật ký Audit chi tiêu</span>
-            <Badge variant="warning" className="tabular-nums">
-              {alertCount}
-            </Badge>
+            {summary && summary.alertCount > 0 && (
+              <Badge variant="warning" className="tabular-nums">
+                {summary.alertCount}
+              </Badge>
+            )}
           </button>
         </div>
 
@@ -325,7 +410,7 @@ export default function AdminAiAgentsPage() {
           <span>
             Auto-pause khi vượt trần:{' '}
             <strong className="font-semibold text-foreground">
-              {policy.autoPause ? 'Bật' : 'Tắt'}
+              {policy ? (policy.autoPause ? 'Bật' : 'Tắt') : '-'}
             </strong>
           </span>
         </span>
@@ -334,139 +419,167 @@ export default function AdminAiAgentsPage() {
       {/* TAB 1: AGENT FLEET & LLM MODEL SWITCHER */}
       {activeTab === 'fleet' && (
         <div className="flex flex-col gap-6">
-          <div className="grid gap-4 md:grid-cols-2">
-            {agents.map((agent) => {
-              const primaryTier = tiersByModel.get(agent.primaryModel);
-              const unpricedPrimary =
-                primaryTier !== undefined &&
-                (primaryTier.inPerMTok === null || primaryTier.outPerMTok === null);
-              const duplicateModels = agent.primaryModel === agent.fallbackModel;
+          {overviewQuery.isLoading ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-52 w-full rounded-xl" />
+              ))}
+            </div>
+          ) : agents.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-border bg-surface px-4 py-8 text-center text-small text-muted-foreground">
+              Chưa có cấu hình AI Agent nào được máy chủ trả về.
+            </p>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {agents.map((agent) => {
+                const primaryTier = tiersByModel.get(agent.primaryModel);
+                const unpricedPrimary =
+                  primaryTier !== undefined &&
+                  (primaryTier.inPerMTok === null || primaryTier.outPerMTok === null);
+                const duplicateModels = agent.primaryModel === agent.fallbackModel;
+                const modelList =
+                  models.length > 0
+                    ? models
+                    : [
+                        {
+                          tier: 'Hiện hành',
+                          model: agent.primaryModel,
+                          provider: '',
+                          inPerMTok: null,
+                          outPerMTok: null,
+                        },
+                      ];
 
-              return (
-                <article
-                  key={agent.id}
-                  className={cn(
-                    'flex flex-col justify-between gap-4 rounded-xl border border-border border-l-4 bg-surface p-5 shadow-sm',
-                    agent.enabled ? 'border-l-accent' : 'border-l-border opacity-80',
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-body font-semibold text-foreground">{agent.name}</h2>
-                        <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-caption text-muted-foreground">
-                          {agent.pipeline}
+                return (
+                  <article
+                    key={agent.id}
+                    className={cn(
+                      'flex flex-col justify-between gap-4 rounded-xl border border-border border-l-4 bg-surface p-5 shadow-sm',
+                      agent.enabled ? 'border-l-accent' : 'border-l-border opacity-80',
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-body font-semibold text-foreground">{agent.name}</h2>
+                          <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-caption text-muted-foreground">
+                            {agent.pipeline}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-caption text-muted-foreground">{agent.role}</p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={agent.enabled ? 'outline' : 'default'}
+                        aria-pressed={agent.enabled}
+                        disabled={updateAgentMutation.isPending}
+                        onClick={() => handleToggleAgent(agent)}
+                      >
+                        {agent.enabled ? 'Đang chạy' : 'Đã dừng'}
+                      </Button>
+                    </div>
+
+                    {/* LLM Model Switcher */}
+                    <div className="flex flex-col gap-2.5 rounded-lg border border-border bg-surface-2/60 p-3">
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="flex flex-col gap-1">
+                          <label
+                            htmlFor={`primary-model-${agent.id}`}
+                            className="text-caption font-semibold text-muted-foreground"
+                          >
+                            Model chính (LLM)
+                          </label>
+                          <select
+                            id={`primary-model-${agent.id}`}
+                            aria-label={`Model chính của ${agent.name}`}
+                            value={agent.primaryModel}
+                            disabled={updateAgentMutation.isPending || modelsQuery.isLoading}
+                            onChange={(e) =>
+                              handleUpdateAgentModel(agent, 'primaryModel', e.target.value)
+                            }
+                            className="h-9 w-full rounded-md border border-border bg-surface px-2.5 font-mono text-caption font-semibold text-foreground focus:border-accent focus:outline-none disabled:opacity-60"
+                          >
+                            {modelList.map((tier) => (
+                              <option key={tier.model} value={tier.model}>
+                                {tier.model} (
+                                {tier.inPerMTok !== null && tier.outPerMTok !== null
+                                  ? `$${tier.inPerMTok.toFixed(2)}/$${tier.outPerMTok.toFixed(2)}`
+                                  : 'Thiếu giá'}
+                                )
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="flex flex-col gap-1">
+                          <label
+                            htmlFor={`fallback-model-${agent.id}`}
+                            className="text-caption font-semibold text-muted-foreground"
+                          >
+                            Model dự phòng (Fallback)
+                          </label>
+                          <select
+                            id={`fallback-model-${agent.id}`}
+                            aria-label={`Model dự phòng của ${agent.name}`}
+                            value={agent.fallbackModel}
+                            disabled={updateAgentMutation.isPending || modelsQuery.isLoading}
+                            onChange={(e) =>
+                              handleUpdateAgentModel(agent, 'fallbackModel', e.target.value)
+                            }
+                            className="h-9 w-full rounded-md border border-border bg-surface px-2.5 font-mono text-caption font-medium text-foreground focus:border-accent focus:outline-none disabled:opacity-60"
+                          >
+                            {modelList.map((tier) => (
+                              <option key={tier.model} value={tier.model}>
+                                {tier.model} (
+                                {tier.inPerMTok !== null && tier.outPerMTok !== null
+                                  ? `$${tier.inPerMTok.toFixed(2)}/$${tier.outPerMTok.toFixed(2)}`
+                                  : 'Thiếu giá'}
+                                )
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {unpricedPrimary && (
+                        <p className="rounded-md bg-danger-subtle px-2.5 py-1.5 text-caption font-medium text-danger-strong">
+                          Cảnh báo: {agent.primaryModel} chưa khai báo đơn giá — báo cáo chi phí sẽ trả về null.
+                        </p>
+                      )}
+
+                      {duplicateModels && (
+                        <p className="rounded-md bg-warning-subtle px-2.5 py-1.5 text-caption font-medium text-warning-strong">
+                          Lưu ý: Model chính và dự phòng đang trùng nhau — nên chọn khác tier để dự phòng lỗi.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-caption">
+                      <div className="flex flex-wrap items-center gap-3 tabular-nums">
+                        <span>
+                          <strong className="text-foreground">{agent.runs}</strong>{' '}
+                          <span className="text-muted-foreground">lượt</span>
                         </span>
+                        <span className="font-semibold text-foreground">${agent.spendUsd.toFixed(2)}</span>
+                        <span className="text-muted-foreground">TB {agent.avgLatencySec}s</span>
+                        <span className="font-semibold text-success-strong">{agent.successRatePct}%</span>
                       </div>
-                      <p className="mt-1 text-caption text-muted-foreground">{agent.role}</p>
+                      <button
+                        type="button"
+                        disabled={!policy}
+                        onClick={() => setBudgetModalOpen(true)}
+                        className="inline-flex items-center gap-1 font-semibold text-accent-strong hover:underline disabled:opacity-50"
+                      >
+                        Trần thực thi
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
                     </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={agent.enabled ? 'outline' : 'default'}
-                      aria-pressed={agent.enabled}
-                      onClick={() => toggleAgent(agent.id)}
-                    >
-                      {agent.enabled ? 'Đang chạy' : 'Đã dừng'}
-                    </Button>
-                  </div>
-
-                  {/* LLM Model Switcher */}
-                  <div className="flex flex-col gap-2.5 rounded-lg border border-border bg-surface-2/60 p-3">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="flex flex-col gap-1">
-                        <label
-                          htmlFor={`primary-model-${agent.id}`}
-                          className="text-caption font-semibold text-muted-foreground"
-                        >
-                          Model chính (LLM)
-                        </label>
-                        <select
-                          id={`primary-model-${agent.id}`}
-                          aria-label={`Model chính của ${agent.name}`}
-                          value={agent.primaryModel}
-                          onChange={(e) =>
-                            updateAgentModel(agent.id, 'primaryModel', e.target.value)
-                          }
-                          className="h-9 w-full rounded-md border border-border bg-surface px-2.5 font-mono text-caption font-semibold text-foreground focus:border-accent focus:outline-none"
-                        >
-                          {INITIAL_LLM_TIERS.map((tier) => (
-                            <option key={tier.model} value={tier.model}>
-                              {tier.model} (
-                              {tier.inPerMTok !== null && tier.outPerMTok !== null
-                                ? `$${tier.inPerMTok.toFixed(2)}/$${tier.outPerMTok.toFixed(2)}`
-                                : 'Thiếu giá'}
-                              )
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="flex flex-col gap-1">
-                        <label
-                          htmlFor={`fallback-model-${agent.id}`}
-                          className="text-caption font-semibold text-muted-foreground"
-                        >
-                          Model dự phòng (Fallback)
-                        </label>
-                        <select
-                          id={`fallback-model-${agent.id}`}
-                          aria-label={`Model dự phòng của ${agent.name}`}
-                          value={agent.fallbackModel}
-                          onChange={(e) =>
-                            updateAgentModel(agent.id, 'fallbackModel', e.target.value)
-                          }
-                          className="h-9 w-full rounded-md border border-border bg-surface px-2.5 font-mono text-caption font-medium text-foreground focus:border-accent focus:outline-none"
-                        >
-                          {INITIAL_LLM_TIERS.map((tier) => (
-                            <option key={tier.model} value={tier.model}>
-                              {tier.model} (
-                              {tier.inPerMTok !== null && tier.outPerMTok !== null
-                                ? `$${tier.inPerMTok.toFixed(2)}/$${tier.outPerMTok.toFixed(2)}`
-                                : 'Thiếu giá'}
-                              )
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    {unpricedPrimary && (
-                      <p className="rounded-md bg-danger-subtle px-2.5 py-1.5 text-caption font-medium text-danger-strong">
-                        Cảnh báo: {agent.primaryModel} chưa khai báo đơn giá — báo cáo chi phí sẽ trả về null.
-                      </p>
-                    )}
-
-                    {duplicateModels && (
-                      <p className="rounded-md bg-warning-subtle px-2.5 py-1.5 text-caption font-medium text-warning-strong">
-                        Lưu ý: Model chính và dự phòng đang trùng nhau — nên chọn khác tier để dự phòng lỗi.
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-caption">
-                    <div className="flex flex-wrap items-center gap-3 tabular-nums">
-                      <span>
-                        <strong className="text-foreground">{agent.runs}</strong>{' '}
-                        <span className="text-muted-foreground">lượt</span>
-                      </span>
-                      <span className="font-semibold text-foreground">${agent.spendUsd.toFixed(2)}</span>
-                      <span className="text-muted-foreground">TB {agent.avgLatencySec}s</span>
-                      <span className="font-semibold text-success-strong">{agent.successRatePct}%</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setBudgetModalOpen(true)}
-                      className="inline-flex items-center gap-1 font-semibold text-accent-strong hover:underline"
-                    >
-                      Trần thực thi
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
 
           {/* LLM Tier Pricing Table */}
           <section className="rounded-xl border border-border bg-surface p-5 shadow-sm">
@@ -476,74 +589,82 @@ export default function AdminAiAgentsPage() {
                   Danh mục LLM hiện có &amp; Bảng giá theo Tier
                 </h2>
                 <p className="text-caption text-muted-foreground">
-                  Đơn giá USD / 1 triệu token. Model thiếu đơn giá In hoặc Out sẽ trả về{' '}
-                  <code className="font-mono">cost = null</code> để tránh báo cáo thấp hơn thực tế.
+                  Đơn giá USD / 1 triệu token cấu hình trên máy chủ. Model thiếu đơn giá In hoặc Out sẽ trả về{' '}
+                  <code className="font-mono">cost = null</code>.
                 </p>
               </div>
               <Badge variant="default" className="font-mono">
-                pricing.ts · costOf()
+                GET /admin/ai-agents/models
               </Badge>
             </div>
 
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Tier</TableHead>
-                    <TableHead>Model ID</TableHead>
-                    <TableHead>Provider</TableHead>
-                    <TableHead className="text-right">Giá Input (/1M)</TableHead>
-                    <TableHead className="text-right">Giá Output (/1M)</TableHead>
-                    <TableHead>Agent đang dùng</TableHead>
-                    <TableHead>Trạng thái</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {INITIAL_LLM_TIERS.map((tier) => {
-                    const primaryCount = agents.filter((a) => a.primaryModel === tier.model).length;
-                    const fallbackCount = agents.filter((a) => a.fallbackModel === tier.model).length;
-                    const hasPrice = tier.inPerMTok !== null && tier.outPerMTok !== null;
+            {modelsQuery.isLoading ? (
+              <Skeleton className="h-44 w-full rounded-lg" />
+            ) : models.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-small text-muted-foreground">
+                Chưa có danh mục LLM nào được trả về từ máy chủ.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Tier</TableHead>
+                      <TableHead>Model ID</TableHead>
+                      <TableHead>Provider</TableHead>
+                      <TableHead className="text-right">Giá Input (/1M)</TableHead>
+                      <TableHead className="text-right">Giá Output (/1M)</TableHead>
+                      <TableHead>Agent đang dùng</TableHead>
+                      <TableHead>Trạng thái</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {models.map((tier) => {
+                      const primaryCount = agents.filter((a) => a.primaryModel === tier.model).length;
+                      const fallbackCount = agents.filter((a) => a.fallbackModel === tier.model).length;
+                      const hasPrice = tier.inPerMTok !== null && tier.outPerMTok !== null;
 
-                    return (
-                      <TableRow key={tier.model}>
-                        <TableCell className="font-semibold text-foreground">{tier.tier}</TableCell>
-                        <TableCell className="font-mono text-foreground">{tier.model}</TableCell>
-                        <TableCell className="text-muted-foreground">{tier.provider}</TableCell>
-                        <TableCell className="text-right font-mono tabular-nums">
-                          {tier.inPerMTok !== null ? (
-                            `$${tier.inPerMTok.toFixed(2)}`
-                          ) : (
-                            <span className="text-danger-strong">Chưa đặt</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right font-mono tabular-nums">
-                          {tier.outPerMTok !== null ? (
-                            `$${tier.outPerMTok.toFixed(2)}`
-                          ) : (
-                            <span className="text-danger-strong">Chưa đặt</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="tabular-nums text-caption">
-                          {primaryCount + fallbackCount === 0 ? (
-                            <span className="text-muted-foreground">Chưa gán</span>
-                          ) : (
-                            <span>
-                              <strong className="font-semibold text-foreground">{primaryCount} chính</strong>
-                              <span className="text-muted-foreground"> · {fallbackCount} dự phòng</span>
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={hasPrice ? 'success' : 'destructive'}>
-                            {hasPrice ? 'Đủ đơn giá' : 'Thiếu giá (cost=null)'}
-                          </Badge>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
+                      return (
+                        <TableRow key={tier.model}>
+                          <TableCell className="font-semibold text-foreground">{tier.tier}</TableCell>
+                          <TableCell className="font-mono text-foreground">{tier.model}</TableCell>
+                          <TableCell className="text-muted-foreground">{tier.provider}</TableCell>
+                          <TableCell className="text-right font-mono tabular-nums">
+                            {tier.inPerMTok !== null ? (
+                              `$${tier.inPerMTok.toFixed(2)}`
+                            ) : (
+                              <span className="text-danger-strong">Chưa đặt</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right font-mono tabular-nums">
+                            {tier.outPerMTok !== null ? (
+                              `$${tier.outPerMTok.toFixed(2)}`
+                            ) : (
+                              <span className="text-danger-strong">Chưa đặt</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="tabular-nums text-caption">
+                            {primaryCount + fallbackCount === 0 ? (
+                              <span className="text-muted-foreground">Chưa gán</span>
+                            ) : (
+                              <span>
+                                <strong className="font-semibold text-foreground">{primaryCount} chính</strong>
+                                <span className="text-muted-foreground"> · {fallbackCount} dự phòng</span>
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={hasPrice ? 'success' : 'destructive'}>
+                              {hasPrice ? 'Đủ đơn giá' : 'Thiếu giá (cost=null)'}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
           </section>
         </div>
       )}
@@ -551,9 +672,9 @@ export default function AdminAiAgentsPage() {
       {/* TAB 2: COST ANALYTICS */}
       {activeTab === 'analytics' && (
         <SpendCharts
-          dailySeries={DAILY_SPEND_SERIES}
+          dailySeries={overview?.dailySeries ?? []}
           agents={agents}
-          topSessions={TOP_SPENDING_SESSIONS}
+          topSessions={overview?.topSessions ?? []}
         />
       )}
 
@@ -602,88 +723,113 @@ export default function AdminAiAgentsPage() {
             </select>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-border bg-surface shadow-sm">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Thời điểm</TableHead>
-                  <TableHead>Phiên / Đối tượng</TableHead>
-                  <TableHead>Agent</TableHead>
-                  <TableHead>Model</TableHead>
-                  <TableHead className="text-right">In / Out Tokens</TableHead>
-                  <TableHead className="text-right">Chi phí (USD)</TableHead>
-                  <TableHead>Trần thực thi</TableHead>
-                  <TableHead>Trạng thái</TableHead>
-                  <TableHead className="text-right">Kiểm toán</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredAuditRecords.length === 0 ? (
+          {auditQueryResult.isError && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {auditQueryResult.error.message || 'Không tải được nhật ký audit chi tiêu AI.'}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {auditQueryResult.isLoading ? (
+            <Skeleton className="h-64 w-full rounded-xl" />
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-border bg-surface shadow-sm">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
-                      Không có bản ghi audit nào khớp bộ lọc.
-                    </TableCell>
+                    <TableHead>Thời điểm</TableHead>
+                    <TableHead>Phiên / Đối tượng</TableHead>
+                    <TableHead>Agent</TableHead>
+                    <TableHead>Model</TableHead>
+                    <TableHead className="text-right">In / Out Tokens</TableHead>
+                    <TableHead className="text-right">Chi phí (USD)</TableHead>
+                    <TableHead>Trần thực thi</TableHead>
+                    <TableHead>Trạng thái</TableHead>
+                    <TableHead className="text-right">Kiểm toán</TableHead>
                   </TableRow>
-                ) : (
-                  filteredAuditRecords.map((record) => (
-                    <TableRow key={record.id}>
-                      <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
-                        {record.occurredAt}
-                      </TableCell>
-                      <TableCell className="font-medium text-foreground">{record.targetLabel}</TableCell>
-                      <TableCell>
-                        <Badge variant="primary">{record.agent}</Badge>
-                      </TableCell>
-                      <TableCell className="font-mono text-caption text-muted-foreground">
-                        {record.model}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-right font-mono text-caption tabular-nums">
-                        {(record.inputTokens / 1000).toFixed(1)}k / {(record.outputTokens / 1000).toFixed(1)}k
-                      </TableCell>
-                      <TableCell
-                        className={cn(
-                          'whitespace-nowrap text-right font-mono font-semibold tabular-nums',
-                          record.costUsd === null ? 'text-danger-strong' : 'text-foreground',
-                        )}
-                      >
-                        {record.costUsd === null ? 'null' : `$${record.costUsd.toFixed(4)}`}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap font-mono text-caption tabular-nums text-muted-foreground">
-                        {record.toolCalls} tools · {record.rounds}r · {record.wallSec}s
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <Badge
-                          variant={
-                            record.status === 'ok'
-                              ? 'success'
-                              : record.status === 'capped'
-                                ? 'warning'
-                                : 'destructive'
-                          }
-                        >
-                          {record.status === 'ok'
-                            ? 'Hợp lệ'
-                            : record.status === 'capped'
-                              ? 'Vượt trần'
-                              : 'Thiếu giá'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setSelectedAudit(record)}
-                        >
-                          Chi tiết
-                        </Button>
+                </TableHeader>
+                <TableBody>
+                  {auditRecords.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
+                        Chưa có bản ghi audit chi tiêu AI nào khớp bộ lọc.
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                  ) : (
+                    auditRecords.map((record) => (
+                      <TableRow key={record.id}>
+                        <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
+                          {record.occurredAt}
+                        </TableCell>
+                        <TableCell className="font-medium text-foreground">{record.targetLabel}</TableCell>
+                        <TableCell>
+                          <Badge variant="primary">{record.agent}</Badge>
+                        </TableCell>
+                        <TableCell className="font-mono text-caption text-muted-foreground">
+                          {record.model}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-right font-mono text-caption tabular-nums">
+                          {(record.inputTokens / 1000).toFixed(1)}k / {(record.outputTokens / 1000).toFixed(1)}k
+                        </TableCell>
+                        <TableCell
+                          className={cn(
+                            'whitespace-nowrap text-right font-mono font-semibold tabular-nums',
+                            record.costUsd === null ? 'text-danger-strong' : 'text-foreground',
+                          )}
+                        >
+                          {record.costUsd === null ? 'null' : `$${record.costUsd.toFixed(4)}`}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap font-mono text-caption tabular-nums text-muted-foreground">
+                          {record.toolCalls} tools · {record.rounds}r · {record.wallSec}s
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <Badge
+                            variant={
+                              record.status === 'ok'
+                                ? 'success'
+                                : record.status === 'capped'
+                                  ? 'warning'
+                                  : 'destructive'
+                            }
+                          >
+                            {record.status === 'ok'
+                              ? 'Hợp lệ'
+                              : record.status === 'capped'
+                                ? 'Vượt trần'
+                                : 'Thiếu giá'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setSelectedAudit(record)}
+                          >
+                            Chi tiết
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+
+          {auditQueryResult.hasNextPage && (
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                loading={auditQueryResult.isFetchingNextPage}
+                onClick={() => void auditQueryResult.fetchNextPage()}
+              >
+                Tải thêm
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -691,19 +837,18 @@ export default function AdminAiAgentsPage() {
         open={budgetModalOpen}
         onOpenChange={setBudgetModalOpen}
         value={policy}
-        onSave={(next) => {
-          setPolicy(next);
-          setNotice(
-            `Đã cập nhật hạn mức tháng $${next.monthlyCapUsd} và trần maxTokens=${next.investigationBudget.maxTokens.toLocaleString('vi-VN')}.`,
-          );
-        }}
+        isSaving={updateBudgetMutation.isPending}
+        errorMessage={updateBudgetMutation.isError ? updateBudgetMutation.error.message : null}
+        onSave={handleSaveBudget}
       />
 
-      <AuditDetailDialog
-        record={selectedAudit}
-        budget={policy.investigationBudget}
-        onClose={() => setSelectedAudit(null)}
-      />
+      {policy && (
+        <AuditDetailDialog
+          record={selectedAudit}
+          budget={policy.investigationBudget}
+          onClose={() => setSelectedAudit(null)}
+        />
+      )}
     </div>
   );
 }
