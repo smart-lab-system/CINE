@@ -1,0 +1,285 @@
+import { NotFoundException } from '@nestjs/common';
+import { AiAgentsService } from './ai-agents.service';
+
+function makeQueryBuilderMock(rawRows: unknown[]) {
+  const qb: Record<string, jest.Mock> = {
+    leftJoin: jest.fn(),
+    select: jest.fn(),
+    where: jest.fn(),
+    andWhere: jest.fn(),
+    orderBy: jest.fn(),
+    addOrderBy: jest.fn(),
+    limit: jest.fn(),
+    getRawMany: jest.fn().mockResolvedValue(rawRows),
+  };
+  for (const key of Object.keys(qb)) {
+    if (key !== 'getRawMany') qb[key].mockReturnValue(qb);
+  }
+  return qb;
+}
+
+describe('AiAgentsService', () => {
+  const envBackup = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...envBackup };
+    jest.restoreAllMocks();
+  });
+
+  function buildService(opts?: {
+    attemptRows?: unknown[];
+    usedModelRows?: { modelUsed: string }[];
+    pipelineConfigs?: unknown[];
+    budgetRow?: unknown;
+    auditLogs?: unknown[];
+  }) {
+    const budgets = {
+      findOne: jest.fn().mockResolvedValue(opts?.budgetRow ?? null),
+      create: jest.fn((v: unknown) => ({ id: 'budget-uuid-1', ...(v as object) })),
+      save: jest.fn(async (v: unknown) => ({ id: 'budget-uuid-1', ...(v as object) })),
+    };
+
+    const pipelineConfigs = {
+      find: jest.fn().mockResolvedValue(opts?.pipelineConfigs ?? []),
+      findOne: jest.fn().mockResolvedValue(null),
+      create: jest.fn((v: unknown) => ({ id: 'cfg-uuid-1', ...(v as object) })),
+      save: jest.fn(async (v: unknown) => ({ id: 'cfg-uuid-1', ...(v as object) })),
+    };
+
+    const attemptsQb = makeQueryBuilderMock(opts?.attemptRows ?? []);
+    const distinctQb = makeQueryBuilderMock(opts?.usedModelRows ?? []);
+    let qbCall = 0;
+    const attempts = {
+      createQueryBuilder: jest.fn(() => {
+        qbCall += 1;
+        return opts?.usedModelRows && qbCall === 2 ? distinctQb : attemptsQb;
+      }),
+    };
+
+    const auditLogs = {
+      findOne: jest.fn().mockResolvedValue(null),
+      find: jest.fn().mockResolvedValue(opts?.auditLogs ?? []),
+    };
+
+    const auditLogService = {
+      recordUserAction: jest.fn().mockResolvedValue(undefined),
+    };
+
+    const service = new AiAgentsService(
+      budgets as never,
+      pipelineConfigs as never,
+      attempts as never,
+      auditLogs as never,
+      auditLogService as never,
+    );
+
+    return { service, budgets, pipelineConfigs, attempts, auditLogs, auditLogService };
+  }
+
+  it('listModels đọc tier từ env kèm giá hoặc null nếu chưa khai báo giá', async () => {
+    process.env.GRADING_TIER1_BASE_URL = 'https://openrouter.ai/api/v1';
+    process.env.GRADING_TIER1_MODEL = 'qwen/qwen3-coder';
+    process.env.GRADING_TIER1_API_KEY = 'sk-test-1';
+    process.env.GRADING_TIER1_PRICE_IN_PER_MTOK = '0.35';
+    process.env.GRADING_TIER1_PRICE_OUT_PER_MTOK = '1.4';
+
+    process.env.GRADING_TIER2_BASE_URL = 'https://api.openai.com/v1';
+    process.env.GRADING_TIER2_MODEL = 'gpt-5-mini';
+    process.env.GRADING_TIER2_API_KEY = 'sk-test-2';
+    delete process.env.GRADING_TIER2_PRICE_IN_PER_MTOK;
+    delete process.env.GRADING_TIER2_PRICE_OUT_PER_MTOK;
+    delete process.env.ANTHROPIC_API_KEY;
+
+    const { service } = buildService({
+      attemptRows: [{ modelUsed: 'legacy-model' }],
+    });
+
+    const models = await service.listModels();
+    expect(models).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          tier: 'Tầng 1',
+          model: 'qwen/qwen3-coder',
+          provider: 'OpenRouter',
+          inPerMTok: 0.35,
+          outPerMTok: 1.4,
+        }),
+        expect.objectContaining({
+          tier: 'Tầng 2',
+          model: 'gpt-5-mini',
+          provider: 'OpenAI',
+          inPerMTok: null,
+          outPerMTok: null,
+        }),
+      ]),
+    );
+  });
+
+  it('getOverview tổng hợp đúng chi tiêu, cảnh báo capped/unpriced, chuỗi ngày và top phiên thi', async () => {
+    const started = new Date('2026-12-09T10:00:00.000Z');
+    const finished = new Date('2026-12-09T10:00:12.000Z');
+
+    const { service } = buildService({
+      budgetRow: {
+        id: 'budget-uuid-1',
+        monthlyLimitUsd: '300.00',
+      },
+      attemptRows: [
+        {
+          id: 'att-1',
+          outcome: 'graded',
+          ungradableReason: null,
+          investigation: { toolCalls: ['a', 'b'], rounds: 3, stopReason: 'completed' },
+          challenge: null,
+          modelUsed: 'qwen/qwen3-coder',
+          tokensIn: 10_000,
+          tokensOut: 2_000,
+          costUsd: '0.1250',
+          startedAt: started,
+          finishedAt: finished,
+          studentMssv: '21100001',
+          sessionName: 'GK Java OOP',
+          courseName: 'Lập trình Java',
+          teacherName: 'GV Nguyễn A',
+        },
+        {
+          id: 'att-2',
+          outcome: 'ungradable',
+          ungradableReason: 'budget_exceeded',
+          investigation: { toolCalls: ['a'], rounds: 12, stopReason: 'max_rounds_limit' },
+          challenge: null,
+          modelUsed: 'gpt-5-mini',
+          tokensIn: 20_000,
+          tokensOut: 1_000,
+          costUsd: null,
+          startedAt: started,
+          finishedAt: finished,
+          studentMssv: '21100002',
+          sessionName: 'GK Java OOP',
+          courseName: 'Lập trình Java',
+          teacherName: 'GV Nguyễn A',
+        },
+      ],
+      usedModelRows: [{ modelUsed: 'qwen/qwen3-coder' }],
+    });
+
+    const overview = await service.getOverview('30d');
+    expect(overview.summary.totalRuns).toBe(2);
+    expect(overview.summary.totalSpendUsd).toBe(0.125);
+    expect(overview.summary.periodCapUsd).toBe(300);
+    expect(overview.summary.cappedCount).toBe(1);
+    expect(overview.summary.unpricedCount).toBe(1);
+    expect(overview.summary.alertCount).toBe(2);
+    expect(overview.dailySeries).toHaveLength(1);
+    expect(overview.dailySeries[0].investigator).toBe(0.125);
+    expect(overview.topSessions[0]).toMatchObject({
+      sessionName: 'GK Java OOP',
+      submissions: 2,
+      totalCostUsd: 0.125,
+    });
+  });
+
+  it('updateAgent lưu GradingPipelineConfig, ghi audit log và từ chối agentId không hợp lệ', async () => {
+    const { service, pipelineConfigs, auditLogService } = buildService();
+
+    await expect(
+      service.updateAgent('unknown-agent', { enabled: false }, 'admin-uuid-1'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    const updated = await service.updateAgent(
+      'investigator',
+      { enabled: false, primaryModel: 'qwen/qwen3-coder', fallbackModel: 'gpt-5-mini' },
+      'admin-uuid-1',
+    );
+
+    expect(pipelineConfigs.save).toHaveBeenCalledTimes(1);
+    expect(auditLogService.recordUserAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: 'admin-uuid-1',
+        action: 'ai_agent.updated',
+        targetType: 'grading_pipeline_config',
+      }),
+    );
+    expect(updated.id).toBe('investigator');
+    expect(updated.primaryModel).toBe('qwen/qwen3-coder');
+  });
+
+  it('updateBudget upsert CostBudgetEntity và ghi audit log', async () => {
+    const { service, budgets, auditLogService } = buildService();
+
+    const saved = await service.updateBudget(
+      {
+        monthlyCapUsd: 420,
+        warnPct: 85,
+        autoPause: true,
+        investigationBudget: {
+          maxTokens: 180_000,
+          maxToolCalls: 30,
+          maxRounds: 15,
+          maxWallMs: 360_000,
+        },
+      },
+      'admin-uuid-1',
+    );
+
+    expect(budgets.save).toHaveBeenCalledTimes(1);
+    expect(auditLogService.recordUserAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: 'admin-uuid-1',
+        action: 'ai_budget.updated',
+        targetType: 'cost_budget',
+      }),
+    );
+    expect(saved.monthlyCapUsd).toBe(420);
+    expect(saved.autoPause).toBe(true);
+  });
+
+  it('listAuditSpend lọc theo status, từ khóa và phân trang cursor nextBefore', async () => {
+    const t1 = new Date('2026-12-09T12:00:00.000Z');
+    const t2 = new Date('2026-12-09T11:00:00.000Z');
+    const { service } = buildService({
+      attemptRows: [
+        {
+          id: 'att-1',
+          outcome: 'graded',
+          ungradableReason: null,
+          investigation: { toolCalls: ['read'], rounds: 2, stopReason: 'completed' },
+          challenge: null,
+          modelUsed: 'qwen/qwen3-coder',
+          tokensIn: 5000,
+          tokensOut: 1000,
+          costUsd: '0.0500',
+          startedAt: t1,
+          finishedAt: new Date(t1.getTime() + 4000),
+          studentMssv: '21100001',
+          sessionName: 'GK Java',
+          courseName: 'Java',
+          teacherName: 'GV A',
+        },
+        {
+          id: 'att-2',
+          outcome: 'graded',
+          ungradableReason: null,
+          investigation: { toolCalls: ['read'], rounds: 2, stopReason: 'completed' },
+          challenge: null,
+          modelUsed: 'qwen/qwen3-coder',
+          tokensIn: 5000,
+          tokensOut: 1000,
+          costUsd: '0.0400',
+          startedAt: t2,
+          finishedAt: new Date(t2.getTime() + 3000),
+          studentMssv: '21100002',
+          sessionName: 'GK Java',
+          courseName: 'Java',
+          teacherName: 'GV A',
+        },
+      ],
+    });
+
+    const page = await service.listAuditSpend({ status: 'ok', q: '211000', limit: 1 });
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0].id).toBe('att-1');
+    expect(page.items[0].wallSec).toBe(4);
+    expect(page.nextBefore).toBe(t1.toISOString());
+  });
+});
