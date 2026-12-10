@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
+import { ListTree } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useGradingResults, useResultInvestigation, useRubrics } from '@/hooks/useGrading';
@@ -40,8 +41,23 @@ function citedByOf(errors: ResultDetailError[]): Record<string, string[]> {
  * `UngradableView`, cả `CaseFlagsBanner` chỉ gọi `setOpenManual(true)`,
  * không component con nào tự giữ hộp thoại của riêng nó.
  */
+type WorkbenchTab = 'errors' | 'confidence' | 'testmap' | 'trail';
+
 export function InvestigatorDossier({ resultId, sessionId }: { resultId: string; sessionId: string }) {
   const [openManual, setOpenManual] = useState(false);
+  const [activeTab, setActiveTab] = useState<WorkbenchTab>('errors');
+  const [showAllSections, setShowAllSections] = useState(false);
+
+  useEffect(() => {
+    const syncHash = () => {
+      if (typeof window !== 'undefined' && window.location.hash.startsWith('#tc-')) {
+        setActiveTab('trail');
+      }
+    };
+    syncHash();
+    window.addEventListener('hashchange', syncHash);
+    return () => window.removeEventListener('hashchange', syncHash);
+  }, []);
   const results = useGradingResults(sessionId || undefined);
   const detail = useResultInvestigation(resultId);
   const overview = useSessionOverview();
@@ -170,6 +186,30 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
   const qsDetail = d.qs ?? null;
   const qsBreakdown = d.breakdown?.qs ?? null;
 
+  const availableTabs: WorkbenchTab[] = [
+    ...(d.breakdown ? (['errors', 'confidence'] as const) : []),
+    ...(d.testBundle ? (['testmap'] as const) : []),
+    ...(d.investigation ? (['trail'] as const) : []),
+  ];
+  const effectiveTab: WorkbenchTab | null = availableTabs.includes(activeTab)
+    ? activeTab
+    : (availableTabs[0] ?? null);
+
+  const handleWorkbenchClick = (e: MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    const anchor = target?.closest('a[href^="#tc-"]');
+    const href = anchor?.getAttribute('href');
+    if (!href || !d.investigation) return;
+    if (!showAllSections && effectiveTab !== 'trail') {
+      e.preventDefault();
+      setActiveTab('trail');
+      const targetId = href.slice(1);
+      requestAnimationFrame(() => {
+        document.getElementById(targetId)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      });
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4">
       {header(d.status, d.ungradableReason, false)}
@@ -205,8 +245,9 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
           onOpenManualScore={() => setOpenManual(true)}
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_404px]">
-          <div className="order-1 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-1">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="order-1 grid gap-4 md:grid-cols-2 lg:order-none lg:col-start-1 lg:row-start-1">
+            <ScoreCard currentScore={d.currentScore} currentScoreSource={d.currentScoreSource} breakdown={d.breakdown} />
             {d.breakdown && (
               <CertaintyHero
                 confidence={d.breakdown.confidence}
@@ -216,7 +257,6 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
                 ruleNames={ruleNames}
               />
             )}
-            <ScoreCard currentScore={d.currentScore} currentScoreSource={d.currentScoreSource} breakdown={d.breakdown} />
           </div>
           <div className="contents lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:flex lg:flex-col lg:gap-4 lg:self-start">
             <DecisionBlock
@@ -235,33 +275,151 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
               {d.investigation && <CoverageSection investigation={d.investigation} />}
             </div>
           </div>
-          <div className="order-3 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-2">
+          <div
+            onClick={handleWorkbenchClick}
+            className="order-3 flex flex-col gap-4 lg:order-none lg:col-start-1 lg:row-start-2"
+          >
+            {/* Thanh tab bàn làm việc: chuyển nhanh giữa 4 khu vực hoặc mở gộp tất cả (giữ 100% thành phần trong DOM). */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-1.5 shadow-sm">
+              <div role="tablist" aria-label="Phân khu hồ sơ chấm bài" className="flex flex-wrap items-center gap-1">
+                {d.breakdown && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!showAllSections && effectiveTab === 'errors'}
+                    onClick={() => {
+                      setShowAllSections(false);
+                      setActiveTab('errors');
+                    }}
+                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-small font-semibold transition-colors ${
+                      !showAllSections && effectiveTab === 'errors'
+                        ? 'bg-accent-subtle text-accent-strong'
+                        : 'text-muted-foreground hover:bg-surface-2 hover:text-foreground'
+                    }`}
+                  >
+                    <span>Lỗi &amp; Phản biện</span>
+                    <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-caption tabular-nums text-foreground">
+                      {errors.length}
+                    </span>
+                  </button>
+                )}
+                {d.breakdown && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!showAllSections && effectiveTab === 'confidence'}
+                    onClick={() => {
+                      setShowAllSections(false);
+                      setActiveTab('confidence');
+                    }}
+                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-small font-semibold transition-colors ${
+                      !showAllSections && effectiveTab === 'confidence'
+                        ? 'bg-accent-subtle text-accent-strong'
+                        : 'text-muted-foreground hover:bg-surface-2 hover:text-foreground'
+                    }`}
+                  >
+                    <span>Tính độ chắc chắn</span>
+                  </button>
+                )}
+                {d.testBundle && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!showAllSections && effectiveTab === 'testmap'}
+                    onClick={() => {
+                      setShowAllSections(false);
+                      setActiveTab('testmap');
+                    }}
+                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-small font-semibold transition-colors ${
+                      !showAllSections && effectiveTab === 'testmap'
+                        ? 'bg-accent-subtle text-accent-strong'
+                        : 'text-muted-foreground hover:bg-surface-2 hover:text-foreground'
+                    }`}
+                  >
+                    <span>Gói test</span>
+                    <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-caption tabular-nums text-foreground">
+                      {d.testBundle.caseCount}
+                    </span>
+                  </button>
+                )}
+                {d.investigation && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!showAllSections && effectiveTab === 'trail'}
+                    onClick={() => {
+                      setShowAllSections(false);
+                      setActiveTab('trail');
+                    }}
+                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-small font-semibold transition-colors ${
+                      !showAllSections && effectiveTab === 'trail'
+                        ? 'bg-accent-subtle text-accent-strong'
+                        : 'text-muted-foreground hover:bg-surface-2 hover:text-foreground'
+                    }`}
+                  >
+                    <span>Nhật ký điều tra</span>
+                    <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-caption tabular-nums text-foreground">
+                      {toolCalls.length}
+                    </span>
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-pressed={showAllSections}
+                onClick={() => setShowAllSections((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-caption font-semibold transition-colors ${
+                  showAllSections
+                    ? 'border-primary/40 bg-primary-subtle text-primary'
+                    : 'border-border bg-surface-2 text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <ListTree className="h-3.5 w-3.5" aria-hidden="true" />
+                Xem gộp tất cả
+              </button>
+            </div>
+
+            <div className={`flex flex-col gap-4 ${showAllSections || effectiveTab === 'errors' ? '' : 'hidden'}`}>
+              {d.breakdown && (
+                <ErrorList
+                  resultId={resultId}
+                  sessionId={sessionId}
+                  status={d.status}
+                  errors={d.breakdown.errors}
+                  errorFlags={d.breakdown.errorFlags}
+                  verdicts={d.challengeVerdicts}
+                  investigationNotes={d.investigation?.verdict?.errors ?? []}
+                  toolCalls={toolCalls}
+                  structuredResults={d.investigation?.investigation.structuredResults}
+                  perCriterion={d.breakdown.perCriterion}
+                  rulesHref={rulesHref(rubric?.name)}
+                />
+              )}
+              <ChallengeNotes notes={d.challengeNotes} qs={d.qs != null} />
+            </div>
+
             {d.breakdown && (
-              <ErrorList
-                resultId={resultId}
-                sessionId={sessionId}
-                status={d.status}
-                errors={d.breakdown.errors}
-                errorFlags={d.breakdown.errorFlags}
-                verdicts={d.challengeVerdicts}
-                investigationNotes={d.investigation?.verdict?.errors ?? []}
-                toolCalls={toolCalls}
-                structuredResults={d.investigation?.investigation.structuredResults}
-                perCriterion={d.breakdown.perCriterion}
-                rulesHref={rulesHref(rubric?.name)}
-              />
+              <div className={showAllSections || effectiveTab === 'confidence' ? '' : 'hidden'}>
+                <ConfidenceBreakdown
+                  terms={d.confidenceTerms}
+                  confidence={d.breakdown.confidence}
+                  theta={AUTO_THETA_DEFAULT}
+                  ruleNames={ruleNames}
+                />
+              </div>
             )}
-            {d.breakdown && (
-              <ConfidenceBreakdown
-                terms={d.confidenceTerms}
-                confidence={d.breakdown.confidence}
-                theta={AUTO_THETA_DEFAULT}
-                ruleNames={ruleNames}
-              />
+
+            {d.testBundle && (
+              <div className={showAllSections || effectiveTab === 'testmap' ? '' : 'hidden'}>
+                <TestBundleMap bundle={d.testBundle} rulesHref={rulesHref(rubric?.name)} />
+              </div>
             )}
-            {d.testBundle && <TestBundleMap bundle={d.testBundle} rulesHref={rulesHref(rubric?.name)} />}
-            <ChallengeNotes notes={d.challengeNotes} qs={d.qs != null} />
-            {d.investigation && <InvestigationTrail investigation={d.investigation} citedBy={citedByOf(errors)} />}
+
+            {d.investigation && (
+              <div className={showAllSections || effectiveTab === 'trail' ? '' : 'hidden'}>
+                <InvestigationTrail investigation={d.investigation} citedBy={citedByOf(errors)} />
+              </div>
+            )}
           </div>
         </div>
       )}

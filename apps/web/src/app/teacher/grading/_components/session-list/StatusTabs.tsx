@@ -21,27 +21,34 @@ export function StatusTabs({
 }) {
   if (counts === null) return null;
   return (
-    <div role="group" aria-label="Lọc theo trạng thái chấm" className="flex gap-0.5 overflow-x-auto border-b border-border">
+    <div role="group" aria-label="Lọc theo trạng thái chấm" className="flex flex-wrap gap-1.5">
       {TABS.map((tab) => {
         const Icon = tab === 'all' ? null : STATUS_PILL[tab].Icon;
         const label = tab === 'all' ? 'Tất cả' : LIST_STATUS_LABEL[tab];
+        const active = value === tab;
         return (
           <button
             key={tab}
             type="button"
-            aria-pressed={value === tab}
+            aria-pressed={active}
             onClick={() => onChange(tab)}
             className={cn(
-              '-mb-px inline-flex h-10 items-center gap-2 whitespace-nowrap border-b-2 border-transparent px-3 text-small font-semibold text-muted-foreground hover:text-foreground',
-              value === tab && 'border-primary text-foreground',
+              'inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-small font-medium transition-colors',
+              active
+                ? 'border-accent bg-accent-subtle font-semibold text-accent-strong shadow-sm'
+                : 'border-border bg-surface text-muted-foreground hover:bg-surface-2 hover:text-foreground',
             )}
           >
-            {Icon && <Icon className="h-4 w-4" aria-hidden="true" />}
+            {Icon && <Icon className="h-3.5 w-3.5" aria-hidden="true" />}
             {label}
             <span
               className={cn(
-                'grid h-5 min-w-6 place-items-center rounded-full px-1.5 text-caption tabular-nums',
-                tab === 'attention' && counts[tab] > 0 ? 'bg-warning-subtle text-warning-strong' : 'bg-surface-2 text-foreground',
+                'grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-caption font-semibold tabular-nums',
+                active
+                  ? 'bg-accent-strong text-accent-foreground'
+                  : tab === 'attention' && counts[tab] > 0
+                    ? 'bg-warning-subtle text-warning-strong'
+                    : 'bg-surface-2 text-foreground',
               )}
             >
               {counts[tab]}

@@ -28,28 +28,32 @@ export function UngradableView({
   const touchedCalls = investigation?.investigation.toolCalls.length ?? 0;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_404px]">
-      <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-7">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-caption font-semibold text-muted-foreground">Điểm</span>
-          <span className="text-3xl font-semibold tabular-nums text-muted-foreground">
-            - <span className="text-body font-medium">chưa có điểm nào cho bài này</span>
-          </span>
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+      <section className="flex flex-col gap-4 rounded-xl border border-border border-l-4 border-l-danger bg-surface p-6 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex flex-col gap-1">
+            <span className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">Điểm</span>
+            <span className="text-3xl font-bold tabular-nums text-muted-foreground">
+              - <span className="text-body font-medium">chưa có điểm nào cho bài này</span>
+            </span>
+          </div>
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-danger-subtle px-3 py-1 text-caption font-semibold text-danger-strong">
+            <CircleMinus className="h-3.5 w-3.5" aria-hidden="true" />
+            Không chấm được
+          </div>
         </div>
-        <div className="flex items-center gap-2 text-small font-semibold">
-          <CircleMinus className="h-4 w-4" aria-hidden="true" />
-          Không chấm được
+        <div className="rounded-lg border border-danger/30 bg-danger-subtle px-3.5 py-2.5 text-small font-medium text-danger-strong">
+          {ungradableReason}
         </div>
-        <p className="max-w-[640px] text-small text-muted-foreground">{ungradableReason}</p>
-        <div className="max-w-[680px] rounded-md bg-surface-2 p-3.5 text-small">
+        <div className="rounded-lg border border-border bg-surface-2 p-4 text-small">
           <strong>Vì sao không cho điểm, thay vì cho một điểm tạm.</strong> Một cuộc điều tra không chạy được gì thì
           không có căn cứ để chấm. Chấm theo kiểu trừ lỗi, không tìm ra lỗi nào nên bài ra <strong>điểm tối đa</strong>;
           chấm theo bước của cách giải, nếu cứ tính thì không xác minh được bước nào nên bài ra <strong>0 điểm</strong>. Cả hai đều là
           điểm không có căn cứ: "không tìm thấy lỗi" không có nghĩa là "không có lỗi", và "chưa xác minh được" không có
           nghĩa là "làm sai".
         </div>
-        <div className="flex flex-col gap-2">
-          <span className="text-small font-semibold">Bạn có thể</span>
+        <div className="flex flex-col gap-2.5 pt-1">
+          <span className="text-caption font-semibold uppercase tracking-wider text-foreground">Bạn có thể</span>
           <div className="flex flex-wrap gap-2">
             {ungradableClass === 'system' && (
               <>
@@ -79,10 +83,12 @@ export function UngradableView({
           </p>
         </div>
       </section>
-      <section className="rounded-lg border border-border bg-surface p-4">
-        <div className="mb-2 flex items-baseline justify-between">
+      <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
+        <div className="mb-3 flex items-baseline justify-between">
           <h2 className="section-label">Những gì đã chạy</h2>
-          <span className="text-caption text-muted-foreground">{touchedCalls} lượt kiểm tra</span>
+          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-caption font-semibold tabular-nums text-muted-foreground">
+            {touchedCalls} lượt kiểm tra
+          </span>
         </div>
         {investigation ? (
           <InvestigationTrail investigation={investigation} />

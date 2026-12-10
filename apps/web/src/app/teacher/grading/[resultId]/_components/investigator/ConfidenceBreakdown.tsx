@@ -39,52 +39,77 @@ export function ConfidenceBreakdown({
   const average = weightedConfidence(terms);
   const lowerBy = confidence !== null && average !== null && Math.abs(average - confidence) > EPSILON ? confidence : null;
 
+  const lowestCap = terms.reduce<number | null>((min, t) => (min === null || t.cap < min ? t.cap : min), null);
+
   return (
-    <section aria-label="Mức chắc chắn tính từ đâu" className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
-      <h3 className="section-label">Mức chắc chắn tính từ đâu</h3>
+    <section aria-label="Mức chắc chắn tính từ đâu" className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="section-label">Mức chắc chắn tính từ đâu</h3>
+        <span className="text-caption tabular-nums text-muted-foreground">Ngưỡng tự chốt: {percentOf(theta)}</span>
+      </div>
       {terms.length === 0 ? (
-        <p className="text-small text-muted-foreground">Không có lỗi nào có điểm để đo, nên mức chắc chắn không lấy từ lỗi nào mà lấy từ mức kiểm tra bài: kiểm tra đủ thì bài có mức cao nhất; chưa đủ thì bài bị gắn cờ cho bạn xem.</p>
+        <p className="rounded-lg border border-border bg-surface-2 p-3 text-small text-muted-foreground">Không có lỗi nào có điểm để đo, nên mức chắc chắn không lấy từ lỗi nào mà lấy từ mức kiểm tra bài: kiểm tra đủ thì bài có mức cao nhất; chưa đủ thì bài bị gắn cờ cho bạn xem.</p>
       ) : (
-        <Table className="text-small">
-          <thead>
-            <tr className="text-left text-caption text-muted-foreground">
-              <th className="py-1 font-medium">Lỗi</th>
-              <th className="py-1 font-medium">Cách hệ thống tìm ra lỗi</th>
-              <th className="py-1 text-right font-medium">Trần</th>
-              <th className="py-1 text-right font-medium">Điểm bị trừ</th>
-            </tr>
-          </thead>
-          <tbody>
-            {terms.map((t) => {
-              const name = ruleNames?.[t.ruleKey]?.trim() || t.ruleKey;
-              return (
-                <tr key={t.ruleKey} className="border-t border-border">
-                  <td className="py-1.5">
-                    <span className="font-medium">{name}</span>
-                    {name !== t.ruleKey && (
-                      <span className="ml-1.5 font-mono text-caption text-muted-foreground">{t.ruleKey}</span>
-                    )}
-                  </td>
-                  <td className="py-1.5">
-                    <Badge variant={SOURCE_LABEL[t.source].variant}>{SOURCE_LABEL[t.source].label}</Badge>
-                  </td>
-                  <td className="py-1.5 text-right tabular-nums">{percentOf(t.cap)}</td>
-                  <td className="py-1.5 text-right tabular-nums">{formatVnPoints(-t.deductionHundredths / 100)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </Table>
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <Table className="text-small">
+            <thead>
+              <tr className="bg-surface-2 text-left text-caption text-muted-foreground">
+                <th className="px-3 py-2 font-semibold">Lỗi</th>
+                <th className="px-3 py-2 font-semibold">Cách hệ thống tìm ra lỗi</th>
+                <th className="px-3 py-2 text-right font-semibold">Trần</th>
+                <th className="px-3 py-2 text-right font-semibold">Điểm bị trừ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {terms.map((t) => {
+                const name = ruleNames?.[t.ruleKey]?.trim() || t.ruleKey;
+                const isLowest = lowestCap !== null && t.cap === lowestCap && t.cap < theta;
+                const pct = Math.max(0, Math.min(100, Math.round(t.cap * 100)));
+                return (
+                  <tr key={t.ruleKey} className={`border-t border-border ${isLowest ? 'bg-warning-subtle/60' : ''}`}>
+                    <td className="px-3 py-2.5">
+                      <span className="font-medium text-foreground">{name}</span>
+                      {name !== t.ruleKey && (
+                        <span className="ml-1.5 font-mono text-caption text-muted-foreground">{t.ruleKey}</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <Badge variant={SOURCE_LABEL[t.source].variant}>{SOURCE_LABEL[t.source].label}</Badge>
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      <div className="flex flex-col items-end gap-1">
+                        <span className={isLowest ? 'font-semibold text-warning-strong' : 'font-medium'}>
+                          {percentOf(t.cap)}
+                        </span>
+                        <div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface-2">
+                          <div
+                            className={`h-full rounded-full ${isLowest ? 'bg-warning' : 'bg-success'}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
+                      {formatVnPoints(-t.deductionHundredths / 100)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        </div>
       )}
-      {average !== null && (
-        <p className="text-small">
-          Trung bình có trọng số theo điểm bị trừ: <span className="font-semibold tabular-nums">{percentOf(average)}</span>
-        </p>
-      )}
-      {lowerBy !== null && (
-        <p className="text-caption text-muted-foreground">giới hạn khác kéo xuống {percentOf(lowerBy)}</p>
-      )}
-      <p className="text-caption text-muted-foreground">Cần từ {percentOf(theta)} mới tự chốt.</p>
+      <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-2.5">
+        {average !== null && (
+          <p className="text-small">
+            Trung bình có trọng số theo điểm bị trừ: <span className="font-semibold tabular-nums">{percentOf(average)}</span>
+          </p>
+        )}
+        {lowerBy !== null && (
+          <p className="text-caption font-medium text-warning-strong">giới hạn khác kéo xuống {percentOf(lowerBy)}</p>
+        )}
+        <p className="text-caption text-muted-foreground">Cần từ {percentOf(theta)} mới tự chốt.</p>
+      </div>
     </section>
   );
 }

@@ -128,6 +128,13 @@ function SessionScreen({
   const showPrepareLink = !loading && !showReview && !editablePrepare;
   // Khi `RunningPanel` hiện, chính nó vẽ thông báo sự cố (lỗi dịch vụ AI cùng bài kẹt, bài dừng): không vẽ lần hai ở đây.
   const runningPanelShown = !loading && !showReview && running;
+  const headerPhase = loading
+    ? 'list'
+    : running
+      ? 'running'
+      : editablePrepare
+        ? 'prepare'
+        : 'list';
   const listHref = gradingSessionHref(sessionId, { state: initialState });
   const prepareHref = gradingSessionHref(sessionId, { view: 'prepare', state: initialState });
 
@@ -152,6 +159,7 @@ function SessionScreen({
         allFinalized={allFinalized}
         stuck={progress.data ? stuckCountOf(progress.data, online, progress.isError ? progress.error : null) : 0}
         prepareReviewHref={showPrepareLink ? prepareHref : null}
+        phase={headerPhase}
       />
       <RulerOriginNote sessionId={sessionId} />
 

@@ -66,12 +66,20 @@ export function QsScoreCard({
       : 'Điểm tạm tính';
 
   return (
-    <section aria-label="Điểm của câu" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
-      <h2 className="section-label">{title}</h2>
-
-      <div className="flex flex-wrap items-baseline gap-2">
-        <span className="text-3xl font-semibold tabular-nums">{formatVnPoints(shownScore)}</span>
-        <span className="text-small text-muted-foreground tabular-nums">/ {pointsText(scale)} điểm câu</span>
+    <section aria-label="Điểm của câu" className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <h2 className="section-label">{title}</h2>
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="text-[40px] font-bold leading-none tracking-tight tabular-nums">{formatVnPoints(shownScore)}</span>
+            <span className="text-body font-semibold text-muted-foreground tabular-nums">/ {pointsText(scale)} điểm câu</span>
+          </div>
+        </div>
+        {!manual && (
+          <span className="rounded-full bg-accent-subtle px-3 py-1 text-caption font-semibold text-accent-strong">
+            Cách chọn: {selected.name}
+          </span>
+        )}
       </div>
 
       {manual && (
@@ -170,17 +178,28 @@ function ComparisonRow({ approach, selectedEarned }: { approach: QsApproachView;
     : approach.earnedHundredths === selectedEarned
       ? 'Bằng điểm, xếp sau theo thứ tự rubric'
       : `Thấp hơn ${pointsText(selectedEarned - approach.earnedHundredths)} điểm`;
+  const ratio = approach.maxHundredths > 0
+    ? Math.max(0, Math.min(100, (approach.earnedHundredths / approach.maxHundredths) * 100))
+    : 0;
   return (
     <li
-      className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-small ${
-        approach.selected ? 'border-primary bg-primary-subtle' : 'border-border'
+      className={`flex flex-col gap-1.5 rounded-lg border px-3.5 py-2.5 text-small ${
+        approach.selected ? 'border-primary/50 bg-primary-subtle' : 'border-border bg-surface-2/50'
       }`}
     >
-      <b className="min-w-0 break-words">{approach.name}</b>
-      <span className="font-semibold tabular-nums">
-        {pointsText(approach.earnedHundredths)} / {pointsText(approach.maxHundredths)}
-      </span>
-      <span className="ml-auto text-caption text-muted-foreground">{tail}</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <b className="min-w-0 break-words">{approach.name}</b>
+        <span className="font-semibold tabular-nums">
+          {pointsText(approach.earnedHundredths)} / {pointsText(approach.maxHundredths)}
+        </span>
+        <span className="ml-auto text-caption text-muted-foreground">{tail}</span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+        <div
+          className={`h-full rounded-full ${approach.selected ? 'bg-primary' : 'bg-muted-foreground/50'}`}
+          style={{ width: `${ratio}%` }}
+        />
+      </div>
     </li>
   );
 }

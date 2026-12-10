@@ -21,6 +21,8 @@ function regradeLabel(systemFailed: number, stuck: number): string {
   return `Chấm lại ${systemFailed + stuck} bài lỗi hoặc bị kẹt`;
 }
 
+export type SessionHeaderPhase = 'list' | 'running' | 'prepare';
+
 /**
  * Đầu trang của một phiên (spec §3.3): tên phiên + *Đổi phiên* · lớp, phòng, số bài nộp · *Chốt điểm phiên* (trang
  * riêng, mục 3.10) · *Chấm lại N bài lỗi hệ thống* (chỉ đếm bài lớp system, có hộp xác nhận, §2.3). Không có nút *Xuất điểm* ở
@@ -35,6 +37,7 @@ export function SessionHeader({
   allFinalized = false,
   stuck = 0,
   prepareReviewHref = null,
+  phase = 'list',
 }: {
   session: SessionOverviewItem;
   sessionId: string;
@@ -49,36 +52,36 @@ export function SessionHeader({
   stuck?: number;
   /** Có địa chỉ thì hiện lối xem lại bước chuẩn bị. Màn chuẩn bị sửa được và màn đang xem lại thì để null. */
   prepareReviewHref?: string | null;
+  /** Trạng thái màn hiện tại: chỉ hiện nút của đúng trạng thái đó. */
+  phase?: SessionHeaderPhase;
 }) {
+  const showFinalize = phase === 'list' && resultCount > 0;
+
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-sm sm:flex-row sm:items-start sm:justify-between">
       <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+          <BackToListLink />
+          {session.className && (
+            <span className="rounded-full border border-border bg-surface-2 px-2.5 py-0.5 font-medium text-foreground">
+              {[session.className, session.roomName].filter(Boolean).join(' · ')}
+            </span>
+          )}
+          {!session.className && session.roomName && (
+            <span className="rounded-full border border-border bg-surface-2 px-2.5 py-0.5 font-medium text-foreground">
+              {session.roomName}
+            </span>
+          )}
+        </div>
         <h1 className="text-h1 text-foreground">{session.name}</h1>
-        <p className="text-small text-muted-foreground">
-          {[session.className, session.roomName].filter(Boolean).join(' · ')}
-        </p>
-        <p className="text-small font-medium tabular-nums">{submittedLabel(session)}</p>
+        <p className="text-small font-medium tabular-nums text-muted-foreground">{submittedLabel(session)}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <BackToListLink />
-        {prepareReviewHref && (
+
+      {/* items-start để toàn bộ nút luôn thẳng hàng mép trên (không bị lệch khi có dòng phụ dưới nút Chốt điểm phiên). */}
+      <div className="flex flex-wrap items-start gap-2">
+        {phase !== 'prepare' && prepareReviewHref && (
           <Button asChild variant="outline">
             <Link href={prepareReviewHref}>Xem bước chuẩn bị</Link>
-          </Button>
-        )}
-        {resultCount > 0 ? (
-          // Chỉ là CTA chính khi thật sự sẵn sàng chốt (remaining = 0 và chưa chốt hết).
-          <div className="flex flex-col items-end gap-1">
-            <Button asChild variant={remaining > 0 || allFinalized ? 'outline' : 'default'}>
-              <Link href={`/teacher/grading/finalize?sessionId=${sessionId}`}>Chốt điểm phiên</Link>
-            </Button>
-            {remaining > 0 && (
-              <span className="text-caption text-muted-foreground">Còn {remaining} bài chưa xong</span>
-            )}
-          </div>
-        ) : (
-          <Button type="button" disabled title="Chưa chấm bài nào - chưa có gì để chốt.">
-            Chốt điểm phiên
           </Button>
         )}
         {systemFailed + stuck > 0 && (
@@ -86,6 +89,22 @@ export function SessionHeader({
             scope={{ kind: 'session', sessionId, reason: null, count: systemFailed, ...(stuck > 0 ? { stuck } : {}) }}
             label={regradeLabel(systemFailed, stuck)}
           />
+        )}
+        {showFinalize && (
+          // Chỉ là CTA chính khi thật sự sẵn sàng chốt (remaining = 0 và chưa chốt hết).
+          <div className="flex flex-col items-end gap-1">
+            <Button asChild variant={remaining > 0 || allFinalized ? 'outline' : 'default'}>
+              <Link href={`/teacher/grading/finalize?sessionId=${sessionId}`}>Chốt điểm phiên</Link>
+            </Button>
+            {remaining > 0 && (
+              <span className="text-caption tabular-nums text-muted-foreground">Còn {remaining} bài chưa xong</span>
+            )}
+          </div>
+        )}
+        {phase === 'prepare' && systemFailed + stuck === 0 && (
+          <span className="inline-flex h-9 items-center rounded-lg border border-border bg-surface-2 px-3 text-caption font-medium text-muted-foreground">
+            Chưa bắt đầu chấm
+          </span>
         )}
       </div>
     </div>

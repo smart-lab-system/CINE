@@ -459,4 +459,34 @@ describe('InvestigatorDossier - rubric theo câu hỏi (QS)', () => {
     expect(screen.queryByRole('region', { name: 'Điểm của câu' })).toBeNull();
     expect(screen.getByText('Các bước hệ thống đã làm')).toBeInTheDocument();
   });
+
+  it('bàn làm việc QA chuyển tab và bật chế độ Xem gộp tất cả mà vẫn giữ nguyên mọi phần trong DOM', () => {
+    const classic = { ...qsDetail(QS_D, 4), qs: null, breakdown: { ...qsDetail(QS_D, 4).breakdown, qs: null } };
+    renderWith(classic);
+
+    const errorsTab = screen.getByRole('tab', { name: /Lỗi & Phản biện/ });
+    const trailTab = screen.getByRole('tab', { name: /Nhật ký điều tra/ });
+    const showAllBtn = screen.getByRole('button', { name: 'Xem gộp tất cả' });
+
+    expect(errorsTab).toHaveAttribute('aria-selected', 'true');
+    expect(trailTab).toHaveAttribute('aria-selected', 'false');
+    expect(showAllBtn).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(trailTab);
+    expect(trailTab).toHaveAttribute('aria-selected', 'true');
+    expect(errorsTab).toHaveAttribute('aria-selected', 'false');
+
+    fireEvent.click(showAllBtn);
+    expect(showAllBtn).toHaveAttribute('aria-pressed', 'true');
+    // Nút "Xem gộp tất cả" nằm ngoài role="tablist"
+    const tablist = screen.getByRole('tablist', { name: 'Phân khu hồ sơ chấm bài' });
+    expect(tablist).not.toContainElement(showAllBtn);
+  });
+
+  it('khi breakdown null nhưng có investigation: tự fallback sang tab Nhật ký điều tra', () => {
+    const onlyInvestigation = { ...qsDetail(QS_D, 4), qs: null, breakdown: null };
+    renderWith(onlyInvestigation);
+    const trailTab = screen.getByRole('tab', { name: /Nhật ký điều tra/ });
+    expect(trailTab).toHaveAttribute('aria-selected', 'true');
+  });
 });

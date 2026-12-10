@@ -72,55 +72,81 @@ export function CertaintyHero({
   const agreed = agreement.n - agreement.disagreements;
 
   return (
-    <section aria-label="Mức chắc chắn của bài" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        {unmeasured ? (
-          <span className="text-h2 font-semibold text-muted-foreground">Chưa đo được</span>
-        ) : (
-          <span className="text-[56px] font-semibold leading-none tabular-nums">{percentOf(confidence!)}</span>
-        )}
+    <section
+      aria-label="Mức chắc chắn của bài"
+      className="flex flex-col justify-between gap-3.5 rounded-xl border border-border bg-surface p-5 shadow-sm"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <span className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">
+            Mức chắc chắn của bài
+          </span>
+          {unmeasured ? (
+            <span className="text-h2 font-semibold text-muted-foreground">Chưa đo được</span>
+          ) : (
+            <span className="text-[44px] font-bold leading-none tracking-tight tabular-nums text-foreground">
+              {percentOf(confidence!)}
+            </span>
+          )}
+        </div>
         <Badge variant={chip.variant}>
           {chip.label}
           {shortBy !== null && ` · thiếu ${shortBy} điểm phần trăm`}
         </Badge>
       </div>
 
-      <div
-        role="img"
-        aria-label={unmeasured ? 'Chưa đo được' : `Mức chắc chắn ${percentOf(confidence!)}, ngưỡng ${percentOf(theta)}`}
-        className={`relative h-3 w-full rounded-full ${unmeasured ? 'border border-dashed border-border' : 'bg-muted'}`}
-      >
+      <div className="relative pt-5">
         {!unmeasured && (
-          <div className="h-full rounded-full bg-accent" style={{ width: `${Math.round(confidence! * 100)}%` }} />
-        )}
-        {!unmeasured && (
-          <div
+          <span
             aria-hidden="true"
-            data-testid="threshold-marker"
-            className="absolute top-[-4px] h-5 w-0.5 bg-foreground"
+            className="absolute top-0 -translate-x-1/2 whitespace-nowrap rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground"
             style={{ left: `${Math.round(theta * 100)}%` }}
-          />
+          >
+            Ngưỡng {percentOf(theta)}
+          </span>
         )}
+        <div
+          role="img"
+          aria-label={unmeasured ? 'Chưa đo được' : `Mức chắc chắn ${percentOf(confidence!)}, ngưỡng ${percentOf(theta)}`}
+          className={`relative h-3 w-full rounded-full ${unmeasured ? 'border border-dashed border-border' : 'bg-surface-2'}`}
+        >
+          {!unmeasured && (
+            <div
+              className={`h-full rounded-full ${state === 'below' ? 'bg-warning' : 'bg-accent'}`}
+              style={{ width: `${Math.round(confidence! * 100)}%` }}
+            />
+          )}
+          {!unmeasured && (
+            <div
+              aria-hidden="true"
+              data-testid="threshold-marker"
+              className="absolute top-[-4px] h-5 w-0.5 rounded-full bg-foreground"
+              style={{ left: `${Math.round(theta * 100)}%` }}
+            />
+          )}
+        </div>
       </div>
 
-      {terms.length === 0 && !unmeasured && (
-        <p className="text-small text-muted-foreground">
-          Bài không có lỗi nào: mức này đến từ mức kiểm tra bài (độ phủ), không phải từ một lỗi cụ thể.
+      <div className="flex flex-col gap-2">
+        {terms.length === 0 && !unmeasured && (
+          <p className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-caption text-muted-foreground">
+            Bài không có lỗi nào: mức này đến từ mức kiểm tra bài (độ phủ), không phải từ một lỗi cụ thể.
+          </p>
+        )}
+        {lowest && lowestName && !unmeasured && (
+          <p className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-caption text-muted-foreground">
+            Lỗi kéo mức thấp nhất: <span className="font-medium text-foreground">{lowestName}</span>
+            {lowestName !== lowest.ruleKey && (
+              <span className="ml-1 font-mono text-caption text-muted-foreground">{lowest.ruleKey}</span>
+            )}{' '}
+            ({SOURCE_LABEL[lowest.source].label}, trần {percentOf(lowest.cap)})
+          </p>
+        )}
+        <p className="text-caption text-muted-foreground">
+          <span className="font-semibold text-foreground">Độ khớp với bạn: </span>
+          {agreement.n === 0 ? 'chưa có bài kiểm tra ngẫu nhiên nào' : `bạn đồng ý ${agreed}/${agreement.n} lần`}
         </p>
-      )}
-      {lowest && lowestName && !unmeasured && (
-        <p className="text-small text-muted-foreground">
-          Lỗi kéo mức thấp nhất: <span className="font-medium text-foreground">{lowestName}</span>
-          {lowestName !== lowest.ruleKey && (
-            <span className="ml-1 font-mono text-caption text-muted-foreground">{lowest.ruleKey}</span>
-          )}{' '}
-          ({SOURCE_LABEL[lowest.source].label}, trần {percentOf(lowest.cap)})
-        </p>
-      )}
-      <p className="text-small">
-        <span className="font-medium">Độ khớp với bạn: </span>
-        {agreement.n === 0 ? 'chưa có bài kiểm tra ngẫu nhiên nào' : `bạn đồng ý ${agreed}/${agreement.n} lần`}
-      </p>
+      </div>
     </section>
   );
 }

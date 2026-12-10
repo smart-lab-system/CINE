@@ -103,13 +103,22 @@ export function PreparePanel({
         </Alert>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="flex flex-col gap-6">
-          <RubricRow sessionId={sessionId} rubricId={session.rubricId} readOnly={review} />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+        <div className="flex flex-col gap-5">
+          <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+            <div className="flex items-center gap-2.5 border-b border-border bg-surface-2 px-4 py-2.5">
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-subtle text-caption font-bold text-accent-strong">1</span>
+              <span className="text-small font-semibold text-foreground">Thang chấm (Rubric)</span>
+            </div>
+            <div className="p-4">
+              <RubricRow sessionId={sessionId} rubricId={session.rubricId} readOnly={review} />
+            </div>
+          </div>
+
           {isQsRubric(rubric) && (rubric?.approaches?.length ?? 0) > 0 ? (
             <section
               aria-label="Cấu trúc cách giải"
-              className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
+              className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-sm"
             >
               <div>
                 <h2 className="text-h3">Cách giải (QS)</h2>
@@ -120,30 +129,54 @@ export function PreparePanel({
               <QsStructurePanels approaches={rubric!.approaches!} />
             </section>
           ) : null}
-          <ReferenceForm
-            sessionId={sessionId}
-            readiness={readiness.data}
-            onDirtyChange={setDirty}
-            hasPinnedBundle={Boolean(detail.data?.testBundleId)}
-            readOnly={review}
-          />
-          <DeliverableLanguages sessionId={sessionId} deliverables={deliverables} hasResults={allUngradable} readOnly={review} />
+
+          <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+            <div className="flex items-center gap-2.5 border-b border-border bg-surface-2 px-4 py-2.5">
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-subtle text-caption font-bold text-accent-strong">2</span>
+              <span className="text-small font-semibold text-foreground">Đề bài &amp; Đáp án mẫu</span>
+            </div>
+            <div className="p-4">
+              <ReferenceForm
+                sessionId={sessionId}
+                readiness={readiness.data}
+                onDirtyChange={setDirty}
+                hasPinnedBundle={Boolean(detail.data?.testBundleId)}
+                readOnly={review}
+              />
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+            <div className="flex items-center gap-2.5 border-b border-border bg-surface-2 px-4 py-2.5">
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-subtle text-caption font-bold text-accent-strong">3</span>
+              <span className="text-small font-semibold text-foreground">Bài nộp &amp; Ngôn ngữ thực thi</span>
+            </div>
+            <div className="p-4">
+              <DeliverableLanguages sessionId={sessionId} deliverables={deliverables} hasResults={allUngradable} readOnly={review} />
+            </div>
+          </div>
 
           {hasCode && (
-            <section aria-label="Gói test" className="flex flex-col gap-3">
-              {review ? (
-                <TestBundleReview sessionId={sessionId} pinnedBundleId={detail.data?.testBundleId ?? null} />
-              ) : (
-                <TestBundleCard sessionId={sessionId} pinnedBundleId={detail.data?.testBundleId ?? null} />
-              )}
+            <section aria-label="Gói test" className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+              <div className="flex items-center gap-2.5 border-b border-border bg-surface-2 px-4 py-2.5">
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-subtle text-caption font-bold text-accent-strong">4</span>
+                <span className="text-small font-semibold text-foreground">Gói test tự động</span>
+              </div>
+              <div className="p-4">
+                {review ? (
+                  <TestBundleReview sessionId={sessionId} pinnedBundleId={detail.data?.testBundleId ?? null} />
+                ) : (
+                  <TestBundleCard sessionId={sessionId} pinnedBundleId={detail.data?.testBundleId ?? null} />
+                )}
+              </div>
             </section>
           )}
         </div>
 
-        <aside className="flex flex-col gap-4">
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-6">
           <PreflightColumn rows={preflight.rows} label={review ? 'Đã dùng để chấm' : 'Trước khi bắt đầu'} />
 
-          {!review && <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
+          {!review && <div className="flex flex-col gap-3 rounded-xl border border-accent/40 bg-surface p-4 shadow-sm">
             {needsBlueprint && !blueprintConfirmed && (
               <>
                 <Button
