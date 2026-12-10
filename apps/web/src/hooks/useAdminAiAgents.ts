@@ -37,9 +37,12 @@ export function useAdminAiAuditSpend(filter: AiSpendAuditFilter) {
   return useInfiniteQuery({
     queryKey: [...ADMIN_AI_QUERY_KEY, 'audit-spend', filter],
     queryFn: ({ pageParam }) =>
-      listAdminAiAuditSpend({ ...filter, before: pageParam ?? undefined }),
+      filter.source === 'provider'
+        ? listAdminAiAuditSpend({ ...filter, pageToken: pageParam ?? undefined })
+        : listAdminAiAuditSpend({ ...filter, before: pageParam ?? undefined }),
     initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextBefore,
+    getNextPageParam: (last) =>
+      filter.source === 'provider' ? (last.nextPageToken ?? null) : last.nextBefore,
     staleTime: 30_000,
     retry: false,
   });

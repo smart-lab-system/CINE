@@ -17,6 +17,11 @@ import {
 import { AuditLogEntity } from './entities/audit-log.entity';
 import { CostBudgetEntity } from './entities/cost-budget.entity';
 import { GradingPipelineConfigEntity } from './entities/grading-pipeline-config.entity';
+import {
+  VilaoApiError,
+  VilaoClientService,
+  VilaoModelStat,
+} from './vilao/vilao-client.service';
 
 export interface InvestigationBudgetConfig {
   maxTokens: number;
@@ -64,6 +69,7 @@ export interface AiSpendAuditRecord {
   inputTokens: number;
   outputTokens: number;
   costUsd: number | null;
+  costCurrency?: string;
   toolCalls: number;
   rounds: number;
   wallSec: number;
@@ -99,17 +105,37 @@ export interface AiSpendSummary {
   unpricedCount: number;
 }
 
+export interface ProviderBillingSnapshot {
+  provider: string;
+  configured: boolean;
+  connected: boolean;
+  errorCode: string | null;
+  errorMessage: string | null;
+  syncedAt: string | null;
+  currency: string;
+  balance: number | null;
+  withdrawableBalance: number | null;
+  usedBalance: number | null;
+  periodRequests: number;
+  periodInputTokens: number;
+  periodOutputTokens: number;
+  periodSpend: number;
+  byModel: VilaoModelStat[];
+}
+
 export interface AdminAiOverviewResponse {
   summary: AiSpendSummary;
   budget: BudgetPolicy;
   agents: AiAgentConfig[];
   dailySeries: DailySpendPoint[];
   topSessions: TopSessionSpend[];
+  providerBilling: ProviderBillingSnapshot;
 }
 
 export interface AiSpendAuditPage {
   items: AiSpendAuditRecord[];
   nextBefore: string | null;
+  nextPageToken?: string | null;
 }
 
 interface AgentDescriptor {
@@ -172,9 +198,12 @@ function currentYearMonth(now: Date = new Date()): string {
   return `${y}-${m}`;
 }
 
+function periodDays(period: SpendPeriod): number {
+  return period === '7d' ? 7 : period === 'semester' ? 120 : 30;
+}
+
 function periodStartDate(period: SpendPeriod, now: Date = new Date()): Date {
-  const days = period === '7d' ? 7 : period === 'semester' ? 120 : 30;
-  return new Date(now.getTime() - days * 86_400_000);
+  return new Date(now.getTime() - periodDays(period) * 86_400_000);
 }
 
 function formatDayLabel(date: Date): string {
@@ -186,6 +215,7 @@ function formatDayLabel(date: Date): string {
 function inferProviderFromUrl(baseUrl: string): string {
   try {
     const host = new URL(baseUrl).hostname.toLowerCase();
+    if (host.includes('vilao')) return 'ViLao AI';
     if (host.includes('openrouter')) return 'OpenRouter';
     if (host.includes('anthropic')) return 'Anthropic';
     if (host.includes('googleapis') || host.includes('gemini')) return 'Google';
@@ -257,50 +287,74 @@ export class AiAgentsService {
     @InjectRepository(AuditLogEntity)
     private readonly auditLogs: Repository<AuditLogEntity>,
     private readonly auditLogService: AuditLogService,
+    private readonly vilao: VilaoClientService,
   ) {}
 
   async listModels(): Promise<LlmModelTier[]> {
     const models: LlmModelTier[] = [];
-    const seen = new Set<string>();
+    const seen = new Map<string, LlmModelTier>();
 
     for (let index = 1; index <= MAX_TIERS; index++) {
       const cfg = readTier(index);
       if (!cfg) continue;
       const price = readPrice(process.env, index);
-      seen.add(cfg.model);
-      models.push({
+      const entry: LlmModelTier = {
         tier: `Tầng ${index}`,
         model: cfg.model,
         provider: inferProviderFromUrl(cfg.baseUrl),
         inPerMTok: price ? price.inPerMTok : null,
         outPerMTok: price ? price.outPerMTok : null,
         breakerState: 'closed',
-      });
+      };
+      seen.set(cfg.model, entry);
+      models.push(entry);
     }
 
     if (process.env.ANTHROPIC_API_KEY?.trim()) {
       const claudeModel = process.env.CLAUDE_MODEL?.trim() || 'claude-sonnet-4-5';
       if (!seen.has(claudeModel)) {
-        seen.add(claudeModel);
-        models.push({
+        const entry: LlmModelTier = {
           tier: 'Tầng Claude',
           model: claudeModel,
-          provider: 'Anthropic',
+          provider: process.env.ANTHROPIC_BASE_URL?.includes('vilao') ? 'ViLao AI' : 'Anthropic',
           inPerMTok: null,
           outPerMTok: null,
           breakerState: 'closed',
-        });
+        };
+        seen.set(claudeModel, entry);
+        models.push(entry);
       }
     }
 
-    const [configs, usedRows] = await Promise.all([
+    const [configs, usedRows, vilaoModels, healthMap] = await Promise.all([
       this.pipelineConfigs.find({ where: { scopeType: 'global' } }),
       this.attempts
         .createQueryBuilder('a')
         .select('DISTINCT a.model_used', 'modelUsed')
         .where('a.model_used IS NOT NULL')
         .getRawMany<{ modelUsed: string }>(),
+      this.vilao.isConfigured() ? this.vilao.listSubscribedOrMarketplaceModels() : Promise.resolve([]),
+      this.vilao.isConfigured() ? this.vilao.getMonitorHealth() : Promise.resolve(new Map()),
     ]);
+
+    for (const vm of vilaoModels) {
+      const existing = seen.get(vm.model);
+      if (existing) {
+        existing.inPerMTok ??= vm.inPerMTok;
+        existing.outPerMTok ??= vm.outPerMTok;
+      } else {
+        const entry: LlmModelTier = {
+          tier: 'ViLao AI',
+          model: vm.model,
+          provider: vm.provider,
+          inPerMTok: vm.inPerMTok,
+          outPerMTok: vm.outPerMTok,
+          breakerState: healthMap.get(vm.model) ?? 'closed',
+        };
+        seen.set(vm.model, entry);
+        models.push(entry);
+      }
+    }
 
     const extras = new Set<string>();
     for (const c of configs) {
@@ -313,30 +367,40 @@ export class AiAgentsService {
 
     for (const model of extras) {
       if (seen.has(model)) continue;
-      seen.add(model);
-      models.push({
+      const entry: LlmModelTier = {
         tier: 'Đã dùng',
         model,
         provider: 'Cấu hình / Lịch sử',
         inPerMTok: null,
         outPerMTok: null,
-        breakerState: 'closed',
-      });
+        breakerState: healthMap.get(model) ?? 'closed',
+      };
+      seen.set(model, entry);
+      models.push(entry);
+    }
+
+    for (const m of models) {
+      const health = healthMap.get(m.model);
+      if (health) m.breakerState = health;
     }
 
     return models;
   }
 
-  async getOverview(period: SpendPeriod = '30d'): Promise<AdminAiOverviewResponse> {
+  async getOverview(
+    period: SpendPeriod = '30d',
+    opts?: { refresh?: boolean },
+  ): Promise<AdminAiOverviewResponse> {
     const now = new Date();
     const from = periodStartDate(period, now);
 
-    const [budget, configs, enabledMap, rows, models] = await Promise.all([
+    const [budget, configs, enabledMap, rows, models, providerBilling] = await Promise.all([
       this.readBudgetPolicy(now),
       this.pipelineConfigs.find({ where: { scopeType: 'global' } }),
       this.readAgentEnabledMap(),
       this.queryAttempts({ from }),
       this.listModels(),
+      this.readProviderBilling(period, Boolean(opts?.refresh)),
     ]);
 
     const defaultPrimary = models[0]?.model ?? '';
@@ -501,6 +565,7 @@ export class AiAgentsService {
       agents,
       dailySeries,
       topSessions,
+      providerBilling,
     };
   }
 
@@ -634,6 +699,10 @@ export class AiAgentsService {
   }
 
   async listAuditSpend(query: ListAiAuditSpendQueryDto): Promise<AiSpendAuditPage> {
+    if (query.source === 'provider') {
+      return this.listProviderAuditSpend(query);
+    }
+
     const limit = query.limit ?? 50;
     const before = query.before ? new Date(query.before) : undefined;
     const rawRows = await this.queryAttempts({ before, limit: Math.min(limit * 3, 400) });
@@ -677,6 +746,7 @@ export class AiAgentsService {
         inputTokens: Number(row.tokensIn ?? 0),
         outputTokens: Number(row.tokensOut ?? 0),
         costUsd: costNum,
+        costCurrency: 'USD',
         toolCalls: meta.toolCalls,
         rounds: meta.rounds,
         wallSec,
@@ -692,7 +762,172 @@ export class AiAgentsService {
     return {
       items,
       nextBefore: hasMore && items.length > 0 ? items[items.length - 1].occurredAt : null,
+      nextPageToken: null,
     };
+  }
+
+  private async listProviderAuditSpend(query: ListAiAuditSpendQueryDto): Promise<AiSpendAuditPage> {
+    if (!this.vilao.isConfigured()) {
+      return { items: [], nextBefore: null, nextPageToken: null };
+    }
+
+    const page = await this.vilao.getUsagePage({
+      days: 30,
+      pageSize: query.limit ?? 50,
+      pageToken: query.pageToken,
+    });
+
+    const q = query.q?.trim().toLowerCase();
+    const items: AiSpendAuditRecord[] = [];
+
+    for (const item of page.items) {
+      const normalizedStatus: AuditSpendStatus =
+        item.cost === null
+          ? 'unpriced'
+          : item.status.toLowerCase().includes('cap') || item.status.toLowerCase().includes('limit')
+            ? 'capped'
+            : 'ok';
+
+      if (query.status && normalizedStatus !== query.status) continue;
+      if (query.agent && item.provider !== query.agent && item.model !== query.agent) continue;
+
+      const targetLabel = item.keyName ? `${item.keyName} · ${item.provider}` : item.provider;
+      if (q) {
+        const hay = `${targetLabel} ${item.model} ${item.id} ${item.status}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+
+      items.push({
+        id: item.id,
+        occurredAt: item.occurredAt,
+        targetLabel,
+        agent: 'ViLao AI Gateway',
+        model: item.model,
+        inputTokens: item.inputTokens,
+        outputTokens: item.outputTokens,
+        costUsd: item.cost,
+        costCurrency: item.currency,
+        toolCalls: 0,
+        rounds: 1,
+        wallSec: item.latencySec,
+        status: normalizedStatus,
+        stopReason: item.status,
+      });
+    }
+
+    return {
+      items,
+      nextBefore: null,
+      nextPageToken: page.nextPageToken,
+    };
+  }
+
+  private async readProviderBilling(
+    period: SpendPeriod,
+    refresh: boolean,
+  ): Promise<ProviderBillingSnapshot> {
+    if (!this.vilao.isConfigured()) {
+      return {
+        provider: 'ViLao AI',
+        configured: false,
+        connected: false,
+        errorCode: 'auth/missing-token',
+        errorMessage: 'Chưa cấu hình VILAO_PAT_TOKEN trên máy chủ API.',
+        syncedAt: null,
+        currency: 'VND',
+        balance: null,
+        withdrawableBalance: null,
+        usedBalance: null,
+        periodRequests: 0,
+        periodInputTokens: 0,
+        periodOutputTokens: 0,
+        periodSpend: 0,
+        byModel: [],
+      };
+    }
+
+    try {
+      const days = periodDays(period);
+      const [balance, summary, byModel, firstUsagePage] = await Promise.all([
+        this.vilao.getBalance({ bypassCache: refresh }),
+        this.vilao.getLlmSummary({ bypassCache: refresh }).catch(() => null),
+        this.vilao.getUsageModels({ bypassCache: refresh }).catch(() => []),
+        this.vilao.getUsagePage({ days, pageSize: 100, bypassCache: refresh }).catch(() => ({
+          items: [],
+          nextPageToken: null,
+          totalCount: 0,
+        })),
+      ]);
+
+      let periodRequests = 0;
+      let periodInputTokens = 0;
+      let periodOutputTokens = 0;
+      let periodSpend = 0;
+
+      if (firstUsagePage.items.length > 0) {
+        periodRequests = firstUsagePage.totalCount ?? firstUsagePage.items.length;
+        for (const u of firstUsagePage.items) {
+          periodInputTokens += u.inputTokens;
+          periodOutputTokens += u.outputTokens;
+          if (u.cost !== null) periodSpend += u.cost;
+        }
+      } else if (byModel.length > 0) {
+        for (const m of byModel) {
+          periodRequests += m.requests;
+          periodInputTokens += m.inputTokens;
+          periodOutputTokens += m.outputTokens;
+          periodSpend += m.cost;
+        }
+      } else if (summary) {
+        periodRequests = summary.requests;
+        periodInputTokens = summary.inputTokens;
+        periodOutputTokens = summary.outputTokens;
+        periodSpend = summary.cost;
+      }
+
+      return {
+        provider: 'ViLao AI',
+        configured: true,
+        connected: true,
+        errorCode: null,
+        errorMessage: null,
+        syncedAt: new Date().toISOString(),
+        currency: balance.currency,
+        balance: balance.balance,
+        withdrawableBalance: balance.withdrawableBalance,
+        usedBalance: balance.usedBalance,
+        periodRequests,
+        periodInputTokens,
+        periodOutputTokens,
+        periodSpend: round2(periodSpend),
+        byModel,
+      };
+    } catch (err) {
+      const code = err instanceof VilaoApiError ? err.code : 'provider/unreachable';
+      const message =
+        err instanceof VilaoApiError
+          ? err.retryAfterSec
+            ? `${err.message} (thử lại sau ${err.retryAfterSec}s)`
+            : err.message
+          : (err as Error).message || 'Không thể kết nối tới ViLao AI API v2.';
+      return {
+        provider: 'ViLao AI',
+        configured: true,
+        connected: false,
+        errorCode: code,
+        errorMessage: message,
+        syncedAt: null,
+        currency: 'VND',
+        balance: null,
+        withdrawableBalance: null,
+        usedBalance: null,
+        periodRequests: 0,
+        periodInputTokens: 0,
+        periodOutputTokens: 0,
+        periodSpend: 0,
+        byModel: [],
+      };
+    }
   }
 
   private async readBudgetPolicy(now: Date = new Date()): Promise<BudgetPolicy> {
@@ -722,7 +957,9 @@ export class AiAgentsService {
         : DEFAULT_MONTHLY_CAP_USD;
 
     return {
-      monthlyCapUsd: Number.isFinite(monthlyCapUsd) ? round2(monthlyCapUsd) : DEFAULT_MONTHLY_CAP_USD,
+      monthlyCapUsd: Number.isFinite(monthlyCapUsd)
+        ? round2(monthlyCapUsd)
+        : DEFAULT_MONTHLY_CAP_USD,
       warnPct: typeof stored.warnPct === 'number' ? stored.warnPct : DEFAULT_WARN_PCT,
       autoPause: typeof stored.autoPause === 'boolean' ? stored.autoPause : false,
       investigationBudget: {

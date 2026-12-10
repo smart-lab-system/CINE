@@ -13,7 +13,7 @@ import {
 
 /**
  * Quản lý AI Agent, đổi model LLM theo tier, cấu hình ngân sách InvestigationBudget
- * và kiểm toán chi tiêu token — chỉ dành cho quản trị viên (`admin`).
+ * và kiểm toán chi tiêu token (Postgres + ViLao AI v2) — chỉ dành cho quản trị viên (`admin`).
  */
 @Controller('admin/ai-agents')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -23,7 +23,9 @@ export class AiAgentsController {
 
   @Get('overview')
   overview(@Query() query: GetAiAgentsOverviewQueryDto) {
-    return this.aiAgents.getOverview(query.period ?? '30d');
+    return this.aiAgents.getOverview(query.period ?? '30d', {
+      refresh: Boolean(query.refresh),
+    });
   }
 
   @Get('models')

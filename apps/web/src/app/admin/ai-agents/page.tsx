@@ -33,6 +33,7 @@ import {
   buildAuditCsv,
   type AiAgentConfig,
   type AiSpendAuditRecord,
+  type AuditSpendSource,
   type AuditSpendStatus,
   type BudgetPolicy,
   type SpendPeriod,
@@ -51,6 +52,7 @@ export default function AdminAiAgentsPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   // Server-backed audit filters
+  const [auditSource, setAuditSource] = useState<AuditSpendSource>('local');
   const [auditQuery, setAuditQuery] = useState('');
   const debouncedQuery = useDebouncedValue(auditQuery, 250);
   const [auditAgentFilter, setAuditAgentFilter] = useState<string>('all');
@@ -60,11 +62,12 @@ export default function AdminAiAgentsPage() {
   const modelsQuery = useAdminAiModels();
   const auditFilter = useMemo(
     () => ({
+      source: auditSource,
       q: debouncedQuery.trim() || undefined,
       agent: auditAgentFilter !== 'all' ? auditAgentFilter : undefined,
       status: auditStatusFilter !== 'all' ? auditStatusFilter : undefined,
     }),
-    [debouncedQuery, auditAgentFilter, auditStatusFilter],
+    [auditSource, debouncedQuery, auditAgentFilter, auditStatusFilter],
   );
   const auditQueryResult = useAdminAiAuditSpend(auditFilter);
 
@@ -72,6 +75,7 @@ export default function AdminAiAgentsPage() {
   const updateBudgetMutation = useUpdateAdminAiBudget();
 
   const overview = overviewQuery.data;
+  const providerBilling = overview?.providerBilling;
   const models = modelsQuery.data ?? [];
   const agents = overview?.agents ?? [];
   const summary = overview?.summary;
@@ -347,6 +351,74 @@ export default function AdminAiAgentsPage() {
             </span>
           </div>
         </div>
+      )}
+
+      {/* Provider Billing Banner (ViLao AI API v2) */}
+      {providerBilling && (
+        <section
+          aria-label="Số liệu thực tế từ cổng LLM ViLao AI"
+          className="rounded-xl border border-border bg-surface p-4 shadow-sm"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-small font-semibold text-foreground">
+                Cổng LLM bên thứ 3 ({providerBilling.provider})
+              </h2>
+              <Badge variant={providerBilling.connected ? 'success' : 'warning'}>
+                {providerBilling.connected
+                  ? 'Đã đồng bộ API v2'
+                  : providerBilling.configured
+                    ? `Lỗi kết nối (${providerBilling.errorCode ?? 'unknown'})`
+                    : 'Chưa cấu hình PAT'}
+              </Badge>
+            </div>
+            {providerBilling.syncedAt && (
+              <span className="text-caption tabular-nums text-muted-foreground">
+                Đồng bộ lúc {new Date(providerBilling.syncedAt).toLocaleTimeString('vi-VN')}
+              </span>
+            )}
+          </div>
+
+          {providerBilling.connected ? (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-lg border border-border bg-surface-2/60 p-3">
+                <p className="text-caption text-muted-foreground">Số dư khả dụng</p>
+                <p className="mt-0.5 text-body font-bold tabular-nums text-foreground">
+                  {providerBilling.balance !== null
+                    ? `${providerBilling.balance.toLocaleString('vi-VN')} ${providerBilling.currency}`
+                    : '-'}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-surface-2/60 p-3">
+                <p className="text-caption text-muted-foreground">Tổng đã sử dụng (ví)</p>
+                <p className="mt-0.5 text-body font-bold tabular-nums text-foreground">
+                  {providerBilling.usedBalance !== null
+                    ? `${providerBilling.usedBalance.toLocaleString('vi-VN')} ${providerBilling.currency}`
+                    : '-'}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-surface-2/60 p-3">
+                <p className="text-caption text-muted-foreground">Request &amp; Chi phí kỳ này</p>
+                <p className="mt-0.5 text-body font-bold tabular-nums text-foreground">
+                  {providerBilling.periodRequests.toLocaleString('vi-VN')} req ·{' '}
+                  {providerBilling.periodSpend.toLocaleString('vi-VN')} {providerBilling.currency}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-surface-2/60 p-3">
+                <p className="text-caption text-muted-foreground">Token thực tế kỳ này (In / Out)</p>
+                <p className="mt-0.5 font-mono text-small font-semibold tabular-nums text-foreground">
+                  {(providerBilling.periodInputTokens / 1_000_000).toFixed(2)}M /{' '}
+                  {(providerBilling.periodOutputTokens / 1_000_000).toFixed(2)}M
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="mt-2 text-caption text-muted-foreground">
+              {providerBilling.errorMessage ??
+                'Cấu hình biến môi trường VILAO_PAT_TOKEN (scope account:read, llm:read) trên máy chủ API để tự động lấy số dư, lượng request và token thực tế.'}
+            </p>
+          )}
+        </section>
       )}
 
       {/* Tabs Bar */}
@@ -682,6 +754,39 @@ export default function AdminAiAgentsPage() {
       {activeTab === 'audit' && (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface p-4 shadow-sm">
+            <div
+              role="group"
+              aria-label="Nguồn dữ liệu audit chi tiêu"
+              className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={auditSource === 'local'}
+                onClick={() => setAuditSource('local')}
+                className={cn(
+                  'rounded-md px-3 py-1.5 text-caption transition-colors',
+                  auditSource === 'local'
+                    ? 'bg-surface font-semibold text-foreground shadow-sm'
+                    : 'font-medium text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Theo bài chấm (CINE)
+              </button>
+              <button
+                type="button"
+                aria-pressed={auditSource === 'provider'}
+                onClick={() => setAuditSource('provider')}
+                className={cn(
+                  'rounded-md px-3 py-1.5 text-caption transition-colors',
+                  auditSource === 'provider'
+                    ? 'bg-surface font-semibold text-foreground shadow-sm'
+                    : 'font-medium text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Theo cổng LLM (ViLao AI)
+              </button>
+            </div>
+
             <div className="relative min-w-[14rem] flex-1">
               <Search
                 className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground"
@@ -743,7 +848,9 @@ export default function AdminAiAgentsPage() {
                     <TableHead>Agent</TableHead>
                     <TableHead>Model</TableHead>
                     <TableHead className="text-right">In / Out Tokens</TableHead>
-                    <TableHead className="text-right">Chi phí (USD)</TableHead>
+                    <TableHead className="text-right">
+                      {auditSource === 'provider' ? 'Chi phí (ViLao)' : 'Chi phí (USD)'}
+                    </TableHead>
                     <TableHead>Trần thực thi</TableHead>
                     <TableHead>Trạng thái</TableHead>
                     <TableHead className="text-right">Kiểm toán</TableHead>
@@ -778,7 +885,11 @@ export default function AdminAiAgentsPage() {
                             record.costUsd === null ? 'text-danger-strong' : 'text-foreground',
                           )}
                         >
-                          {record.costUsd === null ? 'null' : `$${record.costUsd.toFixed(4)}`}
+                          {record.costUsd === null
+                            ? 'null'
+                            : record.costCurrency && record.costCurrency !== 'USD'
+                              ? `${record.costUsd.toLocaleString('vi-VN')} ${record.costCurrency}`
+                              : `$${record.costUsd.toFixed(4)}`}
                         </TableCell>
                         <TableCell className="whitespace-nowrap font-mono text-caption tabular-nums text-muted-foreground">
                           {record.toolCalls} tools · {record.rounds}r · {record.wallSec}s
