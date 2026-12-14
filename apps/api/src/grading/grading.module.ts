@@ -70,6 +70,15 @@ import { ExamSessionEntity } from '../exam-session/entities/exam-session.entity'
 import { GradingPipelineConfigEntity } from '../admin/entities/grading-pipeline-config.entity';
 import { TeacherAiAgentsController } from './ai-agents/teacher-ai-agents.controller';
 import { TeacherAiAgentsService } from './ai-agents/teacher-ai-agents.service';
+import { GradingSandboxCaptureEntity } from './entities/grading-sandbox-capture.entity';
+import { GradingSourceSnapshotEntity } from './entities/grading-source-snapshot.entity';
+import {
+  GradingEvidenceFlagEntity,
+  GradingReconcileDecisionEntity,
+} from './entities/grading-evidence-flag.entity';
+import { SandboxCaptureService } from './evidence/sandbox-capture.service';
+import { GradingEvidenceService } from './evidence/grading-evidence.service';
+import { GradingEvidenceController } from './evidence/grading-evidence.controller';
 import { AdminModule } from '../admin/admin.module';
 import { GradingController } from './grading.controller';
 import { AI_GRADING_PROVIDER } from './ai-provider/ai-grading-provider';
@@ -159,6 +168,10 @@ export function selectAdvocateProvider(claude: ClaudeAdvocateProvider): Advocate
       TeacherAiAgentEntity,
       ExamSessionEntity,
       GradingPipelineConfigEntity,
+      GradingSandboxCaptureEntity,
+      GradingSourceSnapshotEntity,
+      GradingEvidenceFlagEntity,
+      GradingReconcileDecisionEntity,
     ]),
     StorageModule,
     ExamSessionModule,
@@ -178,10 +191,13 @@ export function selectAdvocateProvider(claude: ClaudeAdvocateProvider): Advocate
     AuditReviewController,
     RegradeController,
     TeacherAiAgentsController,
+    GradingEvidenceController,
   ],
   providers: [
     GradingService,
     TeacherAiAgentsService,
+    SandboxCaptureService,
+    GradingEvidenceService,
     TestBundleService,
     TestRunService,
     TestRunStore,

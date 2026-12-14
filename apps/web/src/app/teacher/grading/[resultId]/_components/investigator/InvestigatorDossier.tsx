@@ -19,6 +19,7 @@ import { ErrorList } from './ErrorList';
 import { CertaintyHero, sumAgreement } from './CertaintyHero';
 import { ConfidenceBreakdown } from './ConfidenceBreakdown';
 import { TestBundleMap } from './TestBundleMap';
+import { SandboxEvidenceInspector } from '../evidence/SandboxEvidenceInspector';
 import { DecisionBlock } from './DecisionBlock';
 import { QsDossier } from './qs/QsDossier';
 import { ChallengeNotes } from './ChallengeNotes';
@@ -410,7 +411,8 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
             )}
 
             {d.testBundle && (
-              <div className={showAllSections || effectiveTab === 'testmap' ? '' : 'hidden'}>
+              <div className={`flex flex-col gap-5 ${showAllSections || effectiveTab === 'testmap' ? '' : 'hidden'}`}>
+                {(showAllSections || effectiveTab === 'testmap') && <SandboxEvidenceInspector resultId={resultId} />}
                 <TestBundleMap bundle={d.testBundle} rulesHref={rulesHref(rubric?.name)} />
               </div>
             )}

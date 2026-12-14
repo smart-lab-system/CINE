@@ -1,6 +1,7 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { SandboxCaptureService } from '../evidence/sandbox-capture.service';
 import { ChallengePhaseResult, runChallengePhase } from '../investigator/challenge-phase';
 import { costOf } from '../investigator/pricing';
 import { promptVersionOf } from '../investigator/prompt-version';
@@ -38,6 +39,7 @@ export class InvestigatorRunService {
     private readonly contexts: InvestigationContextService,
     private readonly scores: ScoreService,
     @Inject(INVESTIGATOR_DEPS) private readonly deps: InvestigatorDeps,
+    @Optional() private readonly sandboxCapture?: SandboxCaptureService,
   ) {}
 
   async run(resultId: string): Promise<void> {
@@ -105,6 +107,7 @@ export class InvestigatorRunService {
       costUsd: resumed ? null : costOf(mergeUsage(investigationUsage, phase.usageByModel), (model) => this.deps.priceOf?.(model)),
     });
     if (out.kind === 'ungradable') this.logger.warn(`kết quả ${resultId}: không chấm được (${out.class}) — ${out.reason}`);
+    await this.recordSandboxEvidence(resultId, attemptId, built.ctx, result);
   }
 
   /**
@@ -152,6 +155,45 @@ export class InvestigatorRunService {
           : costOf(mergeUsage(investigationUsage, phase.usageByModel), (model) => this.deps.priceOf?.(model)),
     });
     if (out.kind === 'ungradable') this.logger.warn(`kết quả ${resultId}: không chấm được (${out.class}) — ${out.reason}`);
+    await this.recordSandboxEvidence(resultId, attemptId, ctx, result);
+  }
+
+  /**
+   * Ghi nhận bằng chứng console nguyên bản và bản chụp mã nguồn sau khi lượt chấm hoàn tất.
+   * Lỗi ghi bằng chứng được ghi log nhưng không làm hỏng kết quả chấm chính.
+   */
+  private async recordSandboxEvidence(
+    resultId: string,
+    attemptId: string,
+    ctx: InvestigationContext,
+    result: InvestigationResult,
+  ): Promise<void> {
+    if (!this.sandboxCapture) return;
+    try {
+      const [meta] = await this.ds.query(
+        `SELECT s.exam_session_id,
+                COALESCE(s.student_name_input, s.student_mssv) AS student_label,
+                s.student_mssv AS student_mssv
+           FROM examcollect.grading_result g
+           JOIN examcollect.submission s ON s.id = g.submission_id
+          WHERE g.id = $1`,
+        [resultId],
+      );
+      if (!meta?.exam_session_id) return;
+      await this.sandboxCapture.recordAttemptEvidence({
+        examSessionId: meta.exam_session_id as string,
+        gradingResultId: resultId,
+        gradingAttemptId: attemptId,
+        studentLabel: (meta.student_label as string) || 'Sinh viên',
+        studentMssv: (meta.student_mssv as string) || '',
+        ctx,
+        result,
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Không thể lưu bằng chứng sandbox cho kết quả ${resultId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   /**
