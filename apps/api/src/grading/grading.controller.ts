@@ -47,6 +47,8 @@ import { ReviewGroupService } from './review-group/review-group.service';
 import type { ReviewGroup } from './review-group/review-group.types';
 import { ReviewGroupConfirmService, type ConfirmOutcome } from './review-group/review-group-confirm.service';
 import { ConfirmReviewGroupDto } from './review-group/dto/confirm-review-group.dto';
+import { TeacherAiAgentsService } from './ai-agents/teacher-ai-agents.service';
+import { SetSessionAiAgentDto } from './ai-agents/teacher-ai-agents.dto';
 
 /**
  * The grading side of the API.
@@ -76,6 +78,7 @@ export class GradingController {
     private readonly autoBreakers: AutoBreakerService,
     private readonly reviewGroups: ReviewGroupService,
     private readonly reviewGroupConfirms: ReviewGroupConfirmService,
+    private readonly teacherAiAgents: TeacherAiAgentsService,
     @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
@@ -181,6 +184,27 @@ export class GradingController {
       throw new ConflictException(`${GRADING_LOCKED_MESSAGE} — không đổi được rubric nữa.`);
     }
     return this.examSessions.setRubric(session, dto.rubricId);
+  }
+
+  /**
+   * Gắn hoặc gỡ AI Agent tùy chỉnh cho một phiên thi trước khi bắt đầu chấm.
+   * Áp dụng đúng luật khoá 409 giống `PATCH .../rubric`.
+   */
+  @Patch('exam-sessions/:id/ai-agent')
+  @Roles('teacher')
+  async setSessionAiAgent(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SetSessionAiAgentDto,
+    @Req() req: Request,
+  ) {
+    const session = await this.examSessions.findEntityForOwner(id, req.user!.sub);
+    if (await this.grading.isGradingLocked(session.id)) {
+      throw new ConflictException(`${GRADING_LOCKED_MESSAGE} — không đổi được AI Agent nữa.`);
+    }
+    if (dto.aiAgentId) {
+      await this.teacherAiAgents.verifyOwnedEnabledAgent(dto.aiAgentId, req.user!.sub);
+    }
+    return this.examSessions.setAiAgent(session, dto.aiAgentId ?? null);
   }
 
   /**

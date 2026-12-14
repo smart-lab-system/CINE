@@ -12,6 +12,7 @@ import type { SessionOverviewItem } from '@/lib/api/submissions';
 import { QsStructurePanels } from '@/app/teacher/rules/_components/QsStructurePanels';
 import { isQsRubric } from '@/lib/qs-rubric-display';
 import { DeliverableLanguages } from './DeliverableLanguages';
+import { AiAgentSelectorCard } from './AiAgentSelectorCard';
 import { PreflightColumn } from './PreflightColumn';
 import { ReferenceForm } from './ReferenceForm';
 import { RubricRow } from './RubricRow';
@@ -155,6 +156,14 @@ export function PreparePanel({
               <DeliverableLanguages sessionId={sessionId} deliverables={deliverables} hasResults={allUngradable} readOnly={review} />
             </div>
           </div>
+
+          {usesAi && (
+            <AiAgentSelectorCard
+              sessionId={sessionId}
+              aiAgentId={detail.data?.aiAgentId ?? null}
+              readOnly={review}
+            />
+          )}
 
           {hasCode && (
             <section aria-label="Gói test" className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">

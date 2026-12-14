@@ -433,6 +433,33 @@ export class ExamSessionService {
     );
   }
 
+  async setAiAgent(
+    session: ExamSessionEntity,
+    aiAgentId: string | null,
+  ): Promise<ExamSessionResponseDto> {
+    if (session.status === 'missed') {
+      throw new ConflictException(
+        'Phiên không diễn ra — không gắn AI Agent được. Có thể huỷ phiên.',
+      );
+    }
+    await this.sessions.update({ id: session.id }, { aiAgentId });
+    const [deliverables, rubric] = await Promise.all([
+      this.listRequiredDeliverables(session.id),
+      session.rubricId
+        ? this.rubrics.findOne({ where: { id: session.rubricId }, select: { version: true } })
+        : Promise.resolve(null),
+    ]);
+    const entriesByDeliverable = await this.loadEntriesByDeliverable(
+      deliverables.map((d) => d.id),
+    );
+    return this.toResponseDto(
+      { ...session, aiAgentId },
+      deliverables,
+      rubric?.version ?? null,
+      entriesByDeliverable,
+    );
+  }
+
   /**
    * Sửa loại thi / phòng / khung giờ trước khi mở phiên (`scheduled` / `not_ready`),
    * kể cả khi giảng viên đã tùy chỉnh `session_roster` trên hub.
@@ -1222,6 +1249,7 @@ export class ExamSessionService {
     dto.rubricId = session.rubricId;
     dto.rubricVersion = rubricVersion;
     dto.testBundleId = session.testBundleId;
+    dto.aiAgentId = session.aiAgentId ?? null;
     dto.blueprintConfirmedAt = session.blueprintConfirmedAt ?? null;
     dto.requiredDeliverables = deliverables.map((deliverable) => {
       const view = new RequiredDeliverableResponseDto();

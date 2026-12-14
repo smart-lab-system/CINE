@@ -26,6 +26,6 @@ import { VilaoClientService } from './vilao/vilao-client.service';
   ],
   controllers: [AuditLogController, AiAgentsController],
   providers: [AuditLogService, VilaoClientService, AiAgentsService],
-  exports: [AuditLogService],
+  exports: [AuditLogService, AiAgentsService],
 })
 export class AdminModule {}

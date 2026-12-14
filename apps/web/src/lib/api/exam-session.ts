@@ -121,6 +121,8 @@ export interface ExamSessionResponse {
   rubricVersion?: number | null;
   /** Gói test đã ghim cho đường điều tra (§14.1) - null nếu chưa ghim. */
   testBundleId: string | null;
+  /** AI Agent tùy chỉnh gắn cho phiên chấm - null nếu dùng mặc định hệ thống. */
+  aiAgentId?: string | null;
   /**
    * Thời điểm xác nhận đề cương. Null hoặc thiếu = chưa xác nhận.
    * File đề và đáp án mẫu không đặt cờ này.

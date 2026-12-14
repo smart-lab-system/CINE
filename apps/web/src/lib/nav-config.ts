@@ -122,6 +122,7 @@ export const TEACHER_NAV: NavEntry[] = [
     children: [
       { label: 'Rubric theo câu hỏi', href: '/teacher/rubrics', icon: BookOpen },
       { label: 'Bảng lỗi', href: '/teacher/rules', icon: ScrollText },
+      { label: 'AI Agent chấm bài', href: '/teacher/ai-agents', icon: Bot },
     ],
   },
   {
