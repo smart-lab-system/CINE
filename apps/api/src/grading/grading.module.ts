@@ -65,6 +65,11 @@ import { InvestigationContextService } from './pipeline/investigation-context.se
 import { buildInvestigatorDeps, INVESTIGATOR_DEPS, InvestigatorDepsLifecycle } from './pipeline/investigator-deps';
 import { InvestigatorRunService } from './pipeline/investigator-run.service';
 import { TeacherReviewEntity } from './entities/teacher-review.entity';
+import { TeacherAiAgentEntity } from './entities/teacher-ai-agent.entity';
+import { ExamSessionEntity } from '../exam-session/entities/exam-session.entity';
+import { GradingPipelineConfigEntity } from '../admin/entities/grading-pipeline-config.entity';
+import { TeacherAiAgentsController } from './ai-agents/teacher-ai-agents.controller';
+import { TeacherAiAgentsService } from './ai-agents/teacher-ai-agents.service';
 import { AdminModule } from '../admin/admin.module';
 import { GradingController } from './grading.controller';
 import { AI_GRADING_PROVIDER } from './ai-provider/ai-grading-provider';
@@ -151,6 +156,9 @@ export function selectAdvocateProvider(claude: ClaudeAdvocateProvider): Advocate
       RubricErrorEntity,
       RubricErrorPriceEntity,
       ErrorRuleSightingEntity,
+      TeacherAiAgentEntity,
+      ExamSessionEntity,
+      GradingPipelineConfigEntity,
     ]),
     StorageModule,
     ExamSessionModule,
@@ -169,9 +177,11 @@ export function selectAdvocateProvider(claude: ClaudeAdvocateProvider): Advocate
     ProblemController,
     AuditReviewController,
     RegradeController,
+    TeacherAiAgentsController,
   ],
   providers: [
     GradingService,
+    TeacherAiAgentsService,
     TestBundleService,
     TestRunService,
     TestRunStore,

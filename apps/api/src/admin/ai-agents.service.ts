@@ -290,6 +290,11 @@ export class AiAgentsService {
     private readonly vilao: VilaoClientService,
   ) {}
 
+  async getSystemBudgetCeiling(): Promise<InvestigationBudgetConfig> {
+    const policy = await this.readBudgetPolicy();
+    return policy.investigationBudget;
+  }
+
   async listModels(): Promise<LlmModelTier[]> {
     const models: LlmModelTier[] = [];
     const seen = new Map<string, LlmModelTier>();

@@ -63,6 +63,7 @@ import { LabMgmtMachineEntity } from '../ide-extensions/entities/lab-mgmt-machin
 import { LabRoomProposalEntity } from '../ide-extensions/entities/lab-room-proposal.entity';
 import { LabRoomProposalMachineEntity } from '../ide-extensions/entities/lab-room-proposal-machine.entity';
 import { PlaygroundRunEntity } from '../playground/entities/playground-run.entity';
+import { TeacherAiAgentEntity } from '../grading/entities/teacher-ai-agent.entity';
 
 /**
  * TLS for the Postgres connection, decided by env so one build runs
@@ -180,6 +181,7 @@ export const dataSourceOptions: DataSourceOptions = {
     LabRoomProposalEntity,
     LabRoomProposalMachineEntity,
     PlaygroundRunEntity,
+    TeacherAiAgentEntity,
   ],
   migrations: [__dirname + '/migrations/*.{js,ts}'],
   // The initial migration's SQL file already wraps itself in BEGIN/COMMIT
