@@ -180,14 +180,14 @@ describe('preflightOf - the "Trước khi bắt đầu" column (spec §3.7)', ()
       expect(row(input, 'bundle').text).toMatch(/khối "Gói test"/);
       expect(preflightOf(input).canStart).toBe(false);
     });
-    it('môn chấm tay: không đòi gói test dù có deliverable investigator', () => {
+    it('môn chấm thủ công: không đòi gói test dù có deliverable investigator', () => {
       const input = base({
         usesAiGrading: false,
         deliverables: [codeDeliverable()],
         bundle: { pinned: false, total: 0, approved: 0 },
       });
       expect(row(input, 'bundle')).toMatchObject({ status: 'ok' });
-      expect(row(input, 'bundle').text).toMatch(/chấm tay theo rubric/);
+      expect(row(input, 'bundle').text).toMatch(/chấm thủ công theo rubric/);
       expect(preflightOf(input).canStart).toBe(true);
     });
   });
@@ -362,7 +362,7 @@ describe('preflightOf - D10: rubric theo câu hỏi + bài chạy bằng đườ
     expect(preflightOf(input).rows.find((r) => r.key === 'qs_investigator')).toBeUndefined();
   });
 
-  it('môn chấm tay (usesAiGrading false): không chặn', () => {
+  it('môn chấm thủ công (usesAiGrading false): không chặn', () => {
     const input = withQs({ usesAiGrading: false });
     expect(preflightOf(input).rows.find((r) => r.key === 'qs_investigator')).toBeUndefined();
   });

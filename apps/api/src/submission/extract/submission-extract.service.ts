@@ -249,7 +249,7 @@ export class SubmissionExtractService {
     const rendered = renderFilename(pattern, {
       studentMssv: row.studentMssv,
       studentName: row.studentNameInput ?? '',
-      seatLabel: '',
+      seatLabel: row.seatLabel ?? '',
       roomLabel: row.examSession?.roomName ?? '',
     });
     const base = rendered.replace(/\\/g, '/').split('/').pop() || 'submission.bin';

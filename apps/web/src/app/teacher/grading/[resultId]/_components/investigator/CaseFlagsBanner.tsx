@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { caseFlagLabel } from '@/lib/grading-vocab';
 import { RULES_PATH } from '@/lib/rules-links';
 
-/** Mã cờ có lối gỡ Ở TẦNG LUẬT (đưa sang Bảng lỗi) thay vì cần chấm tay. */
+/** Mã cờ có lối gỡ Ở TẦNG LUẬT (đưa sang Bảng lỗi) thay vì cần chấm thủ công. */
 const RULE_FIXABLE = new Set(['criterion_without_rules']);
 
 export function CaseFlagsBanner({
@@ -60,7 +60,7 @@ export function CaseFlagsBanner({
                 </Button>
               ) : (
                 <Button size="sm" variant="outline" onClick={onManualScore}>
-                  Chấm tay bài này
+                  Chấm thủ công bài này
                 </Button>
               )}
             </div>

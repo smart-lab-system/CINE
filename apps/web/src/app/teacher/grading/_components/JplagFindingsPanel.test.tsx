@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import type { IdeExtensionJplagRun } from '@/lib/api/ide-utilities';
 
 const listSessionJplagRuns = vi.fn();
 const retryJplagVsModel = vi.fn();
+const getJplagRunComparison = vi.fn();
 
 vi.mock('@/lib/api/ide-utilities', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api/ide-utilities')>(
@@ -16,7 +17,7 @@ vi.mock('@/lib/api/ide-utilities', async () => {
     ...actual,
     listSessionJplagRuns: (...args: unknown[]) => listSessionJplagRuns(...args),
     retryJplagVsModel: (...args: unknown[]) => retryJplagVsModel(...args),
-    getJplagRunComparison: vi.fn(),
+    getJplagRunComparison: (...args: unknown[]) => getJplagRunComparison(...args),
   };
 });
 
@@ -64,9 +65,10 @@ describe('JplagFindingsPanel graceful failures', () => {
   beforeEach(() => {
     listSessionJplagRuns.mockReset();
     retryJplagVsModel.mockReset();
+    getJplagRunComparison.mockReset();
   });
 
-  it('shows partial status, text view only, and language note when SWC failed', async () => {
+  it('shows partial status, text compare only, and language note when SWC failed', async () => {
     listSessionJplagRuns.mockResolvedValue([
       baseRun({
         status: 'completed',
@@ -75,14 +77,27 @@ describe('JplagFindingsPanel graceful failures', () => {
         error: 'language: SWC không transform được a.jsx (javascript): boom',
       }),
     ]);
+    getJplagRunComparison.mockResolvedValue({
+      profile: 'text',
+      cliLanguage: null,
+      similarity: 0.42,
+      firstSubmission: 'a',
+      secondSubmission: 'b',
+      reportUrl: null,
+      comparison: null,
+    });
 
     renderPanel();
 
     expect(await screen.findByText('Xong (một phần)')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Xem text' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Xem language' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xem so sánh' })).toBeInTheDocument();
     expect(screen.getByText(/SWC không transform được/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chạy lại' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem so sánh' }));
+
+    expect(await screen.findByRole('button', { name: 'Văn bản' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ngôn ngữ' })).not.toBeInTheDocument();
   });
 
   it('maps no_normalized_snippet and hides retry', async () => {
@@ -99,7 +114,7 @@ describe('JplagFindingsPanel graceful failures', () => {
 
     expect(await screen.findByText('Chưa hỗ trợ định dạng extension này')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Chạy lại' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Xem text' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xem so sánh' })).not.toBeInTheDocument();
   });
 
   it('shows weighted % and per-language breakdown line', async () => {
@@ -133,6 +148,38 @@ describe('JplagFindingsPanel graceful failures', () => {
 
     expect(await screen.findByText('70.0%')).toBeInTheDocument();
     expect(screen.getByText(/java 40% \(2\) · javascript 80% \(6\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Văn bản 40\.0%/)).toBeInTheDocument();
+    expect(screen.getByText(/Ngôn ngữ 70\.0%/)).toBeInTheDocument();
+  });
+
+  it('ranks findings by max similarity and shows kind badges', async () => {
+    listSessionJplagRuns.mockResolvedValue([
+      baseRun({
+        id: 'low',
+        extensionIdentifier: 'low.ext',
+        similarityText: 0.2,
+        similarityLanguage: 0.1,
+      }),
+      baseRun({
+        id: 'high',
+        extensionIdentifier: 'high.ext',
+        kind: 'vs_student',
+        studentMssv: '21520001',
+        similarityText: 0.3,
+        similarityLanguage: 0.9,
+      }),
+    ]);
+
+    renderPanel();
+
+    expect(await screen.findByText(/2 mục · sắp xếp theo độ tương đồng cao nhất/)).toBeInTheDocument();
+    expect(screen.getByText('Đáp án mẫu')).toBeInTheDocument();
+    expect(screen.getByText('Bài nộp')).toBeInTheDocument();
+    expect(screen.getByText(/MSSV 21520001/)).toBeInTheDocument();
+
+    const items = screen.getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('high.ext');
+    expect(items[1]).toHaveTextContent('low.ext');
   });
 });
 

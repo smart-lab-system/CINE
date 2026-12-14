@@ -33,6 +33,32 @@ const session = {
 } as SessionOverviewItem;
 
 describe('SessionHeader', () => {
+  it('"Đổi phiên" nằm khối trái với tiêu đề, không cùng group với "Chốt điểm phiên"', () => {
+    render(<SessionHeader session={session} sessionId="s1" resultCount={5} systemFailed={0} remaining={0} />);
+    const back = screen.getByRole('link', { name: 'Đổi phiên' });
+    const finalize = screen.getByRole('link', { name: 'Chốt điểm phiên' });
+    const title = screen.getByRole('heading', { level: 1, name: session.name });
+    // Back nằm hàng badge; title cùng cột trái (ông của back).
+    expect(back.parentElement?.parentElement).toContainElement(title);
+    expect(finalize.parentElement).not.toBe(title.parentElement);
+  });
+
+  it('hiện "Xem bước chuẩn bị" khi có prepareReviewHref (phase list)', () => {
+    render(
+      <SessionHeader
+        session={session}
+        sessionId="s1"
+        resultCount={5}
+        systemFailed={0}
+        prepareReviewHref="/teacher/grading?sessionId=s1&view=prepare"
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'Xem bước chuẩn bị' })).toHaveAttribute(
+      'href',
+      '/teacher/grading?sessionId=s1&view=prepare',
+    );
+  });
+
   it('khi sẵn sàng chốt (remaining=0, chưa chốt hết): "Chốt điểm phiên" là nút chính', () => {
     render(<SessionHeader session={session} sessionId="s1" resultCount={5} systemFailed={0} remaining={0} allFinalized={false} />);
     const link = screen.getByRole('link', { name: 'Chốt điểm phiên' });
@@ -45,7 +71,10 @@ describe('SessionHeader', () => {
     const link = screen.getByRole('link', { name: 'Chốt điểm phiên' });
     expect(link.className).not.toContain('bg-accent-strong');
     expect(link.className).toContain('bg-surface');
-    expect(screen.getByText('Còn 2 bài chưa xong')).toBeInTheDocument();
+    const hint = screen.getByText('Còn 2 bài chưa xong');
+    expect(hint).toBeInTheDocument();
+    // Hint nằm cùng khối action với nút chốt (cột phải).
+    expect(hint.parentElement).toContainElement(link);
   });
 
   it('khi mọi bài đã chốt (allFinalized=true): "Chốt điểm phiên" là nút phụ và không có chú thích còn bài chưa xong', () => {

@@ -36,7 +36,7 @@ describe('start-grading — chặn rubric theo câu hỏi trên bài đi đườ
     app.useGlobalFilters(new PostgresExceptionFilter());
     await app.init();
     ds = app.get(DataSource);
-    // `POST /rubrics` đòi môn. Môn này KHÔNG gắn vào lớp nào (lớp legacy course_id NULL vẫn chấm AI); ca môn chấm tay gắn riêng.
+    // `POST /rubrics` đòi môn. Môn này KHÔNG gắn vào lớp nào (lớp legacy course_id NULL vẫn chấm AI); ca môn chấm thủ công gắn riêng.
     const [course] = await ds.query(
       `INSERT INTO examcollect.course (code, name, status) VALUES ($1, 'Môn kiểm thử D10', 'active') RETURNING id`,
       [`QG-${stamp}`],
@@ -251,7 +251,7 @@ describe('start-grading — chặn rubric theo câu hỏi trên bài đi đườ
     expect(res.body.alreadyGraded).toBe(1);
   });
 
-  it('môn chấm tay (ngoài whitelist AI) → không bị chặn', async () => {
+  it('môn chấm thủ công (ngoài whitelist AI) → không bị chặn', async () => {
     const owner = await login('a7');
     const classId = await createClass(owner.id, 'a7');
     // Gắn lớp vào môn có mã ngoài whitelist AI → `usesAiGrading` false.

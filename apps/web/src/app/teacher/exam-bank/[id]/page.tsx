@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,11 @@ export default function EditExamBankPage() {
   const mutations = useExamBankMutations();
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
+
+  function showError(message: string) {
+    setError(message);
+    toast.error(message);
+  }
   const [importOverride, setImportOverride] = useState<{
     key: number;
     values: ExamBankFormValues;
@@ -104,7 +110,7 @@ export default function EditExamBankPage() {
               disabled={busy}
               onError={(msg) => setError(msg)}
             />
-            <Button asChild variant="outline">
+            <Button asChild variant="outline" size="sm">
               <Link href="/teacher/exam-bank">Quay lại ngân hàng đề</Link>
             </Button>
           </div>
@@ -135,9 +141,12 @@ export default function EditExamBankPage() {
         onDelete={() => {
           if (!confirm("Xóa đề này? Chỉ xóa được khi chưa gắn vào phiên thi.")) return;
           mutations.remove.mutate(exam.id, {
-            onSuccess: () => router.push("/teacher/exam-bank"),
+            onSuccess: () => {
+              toast.success("Đã xóa đề.");
+              router.push("/teacher/exam-bank");
+            },
             onError: (err) => {
-              setError(
+              showError(
                 err instanceof ExamBankHttpError
                   ? err.message
                   : "Không xóa được đề.",
@@ -148,18 +157,18 @@ export default function EditExamBankPage() {
         onSubmit={(values) => {
           const parsed = parseQuestions(values.questions);
           if (typeof parsed === "string") {
-            setError(parsed);
+            showError(parsed);
             return;
           }
           const total = parseTotalPoints(values.totalPoints);
           if (typeof total === "string") {
-            setError(total);
+            showError(total);
             return;
           }
           const allocated =
             Math.round(parsed.reduce((s, q) => s + q.points, 0) * 100) / 100;
           if (Math.abs(allocated - total) > 1e-9) {
-            setError(
+            showError(
               `Tổng điểm đề (${total}) phải bằng điểm đã phân bổ (${allocated}).`,
             );
             return;
@@ -179,9 +188,10 @@ export default function EditExamBankPage() {
               onSuccess: () => {
                 setImportOverride(null);
                 setWarnings([]);
+                toast.success("Đã lưu đề.");
               },
               onError: (err) => {
-                setError(
+                showError(
                   err instanceof ExamBankHttpError
                     ? err.message
                     : "Không lưu được đề.",

@@ -129,6 +129,18 @@ export function resolveSeatLabel(opts: {
   return '';
 }
 
+/** Matches `submission.seat_label`. Longer values are cut, not rejected. */
+export const SEAT_LABEL_MAX = 200;
+
+/**
+ * Seat text safe to store on a submission row.
+ * Blank means "do not overwrite" - an empty write would turn `{SOMAY}` into UNKNOWN.
+ */
+export function persistableSeatLabel(seatLabel: string | null | undefined): string | null {
+  const label = (seatLabel ?? '').trim().slice(0, SEAT_LABEL_MAX);
+  return label === '' ? null : label;
+}
+
 /**
  * The filename this exact student is expected to submit.
  *

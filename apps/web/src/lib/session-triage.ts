@@ -99,7 +99,7 @@ export function sortByState(results: GradingResult[]): GradingResult[] {
   );
 }
 
-export type ScoreTag = 'tạm tính' | 'chấm tay' | 'đã chốt' | 'chưa có điểm' | 'chờ nhận xét của bạn';
+export type ScoreTag = 'tạm tính' | 'chấm thủ công' | 'đã chốt' | 'chưa có điểm' | 'chờ nhận xét của bạn';
 
 /**
  * Ô điểm. MỌI điểm đọc từ `currentScore` (§14.2) - không `aiTotalScore`, không `finalScore`. `null` là "-",
@@ -113,7 +113,7 @@ export function scoreCell(result: Pick<GradingResult, 'currentScore' | 'currentS
   if (score === null) return { text: '-', tag: 'chưa có điểm' };
   const text = formatVnPoints(score);
   if (state === 'finalised') return { text, tag: 'đã chốt' };
-  if (result.currentScoreSource === 'manual') return { text, tag: 'chấm tay' };
+  if (result.currentScoreSource === 'manual') return { text, tag: 'chấm thủ công' };
   return { text, tag: 'tạm tính' };
 }
 
@@ -135,12 +135,22 @@ export function finalizeCounts(results: GradingResult[]) {
   return { acceptedUnopened: c.auto, reviewed: c.reviewed, alreadyFinal: c.finalised };
 }
 
+/** Gói nộp nén - form hub chỉ nhận `.zip`/`.rar`. */
+const ARCHIVE_FILENAME = /\.(zip|rar)$/i;
+
 /**
- * Bài code chấm bằng đọc mã, không chạy (spec T-UI-19): đường `one_shot` cho một yêu cầu nộp `code_project` -
- * bài code cũ chưa khai ngôn ngữ, hoặc khai `java`/`node` mà môi trường chạy bài không chạy được.
+ * Bài code chấm bằng đọc mã, không chạy (spec T-UI-19): đường `one_shot` cho
+ * `code_project`, HOẶC gói `.zip`/`.rar` khai nhầm `document` (mặc định form)
+ * mà bước chấm vẫn trích mã nguồn - cần layout `<pre>` giữ thụt lề.
  */
-export function isReadingCode(result: Pick<GradingResult, 'pipeline' | 'deliverableType'>): boolean {
-  return result.pipeline === 'one_shot' && result.deliverableType === 'code_project';
+export function isReadingCode(
+  result: Pick<GradingResult, 'pipeline' | 'deliverableType' | 'requiredFilename'>,
+): boolean {
+  if (result.pipeline !== 'one_shot') return false;
+  if (result.deliverableType === 'code_project') return true;
+  if (result.deliverableType !== 'document') return false;
+  const name = result.requiredFilename?.trim() ?? '';
+  return ARCHIVE_FILENAME.test(name);
 }
 
 const distinct = (flags: { ruleKey: string; code: string }[], code: string) =>
@@ -162,11 +172,15 @@ export function errorCounts(
  * "Vì sao cần bạn" - MỘT câu, ghép từ `triage` mà danh sách đã mang sẵn. `null` = chưa biết; màn hình chỉ đường mở
  * hồ sơ, không đoán.
  */
-export function reasonOf(result: GradingResult): string | null {
+export function reasonOf(
+  result: GradingResult,
+  opts?: { manualCourse?: boolean },
+): string | null {
   const state = stateOf(result);
   if (state === 'ungradable') return result.ungradableReason;
   if (state === 'audit') return 'Kiểm mẫu ngẫu nhiên - ghi nhận xét của bạn trước, điểm hệ thống hiện sau.';
   if (state !== 'needsYou') return null;
+  if (opts?.manualCourse) return 'Bài chấm thủ công';
   if (result.pipeline === 'one_shot') {
     return isReadingCode(result) ? 'Bài code chấm bằng đọc mã - luôn do bạn duyệt' : 'Bài tự luận - luôn do bạn duyệt';
   }

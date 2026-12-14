@@ -525,9 +525,11 @@ export interface ViolationExtension {
   primaryVersionId?: string | null;
   extractStatus?: ViolationExtractStatus;
   jplagText?: number | null;
+  /** Weighted language similarity vs model answer (null if language profile failed/skipped). */
+  jplagLanguage?: number | null;
   jplagStatus?: IdeExtensionJplagRunStatus | null;
   jplagRunId?: string | null;
-  /** Chi tiết khi jplagStatus === failed. */
+  /** Chi tiết khi failed, hoặc partial error khi completed nhưng thiếu language. */
   jplagError?: string | null;
   versionCount: number;
   incidentCount: number;

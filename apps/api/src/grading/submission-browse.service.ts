@@ -61,7 +61,7 @@ export class SubmissionBrowseService {
         ? renderFilename(row.required_filename, {
             studentMssv: row.student_mssv,
             studentName: row.student_name_input ?? '',
-            seatLabel: '',
+            seatLabel: row.seat_label ?? '',
             roomLabel: row.room_name ?? '',
           })
         : null,
@@ -148,6 +148,7 @@ export class SubmissionBrowseService {
     exam_session_id: string;
     student_mssv: string;
     student_name_input: string | null;
+    seat_label: string | null;
     room_name: string | null;
     required_deliverable_id: string;
     required_filename: string | null;
@@ -162,6 +163,7 @@ export class SubmissionBrowseService {
               s.exam_session_id,
               s.student_mssv,
               s.student_name_input,
+              s.seat_label,
               s.required_deliverable_id,
               s.extract_status,
               s.extract_tree_key,

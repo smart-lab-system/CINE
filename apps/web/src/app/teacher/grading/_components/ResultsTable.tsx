@@ -30,6 +30,7 @@ export function ResultsTable({
   results,
   filter,
   onFilterChange,
+  usesAiGrading,
   evidenceByResultId,
 }: {
   sessionId: string;
@@ -37,12 +38,14 @@ export function ResultsTable({
   results: GradingResult[];
   filter: ResultsFilter;
   onFilterChange: (filter: ResultsFilter) => void;
+  /** `false` = môn chấm thủ công: không chip đọc mã / banner chung. */
+  usesAiGrading?: boolean;
   evidenceByResultId?: Record<string, MatrixStudentRow>;
 }) {
   const narrow = useMediaQuery(NARROW_LIST_QUERY);
   const counts = countStates(results);
   const shown = sortByState(filter === 'all' ? results : results.filter((r) => stateOf(r) === filter));
-  const views = shown.map((r) => resultRowView(r, { sessionId, sessionClassId }));
+  const views = shown.map((r) => resultRowView(r, { sessionId, sessionClassId, usesAiGrading }));
   const sharedReadingCode = views.length >= 2 && views.every((v) => v.method === 'reading-code');
   const showMethodChip = !sharedReadingCode;
   const hasEvidenceCol = Boolean(evidenceByResultId && Object.keys(evidenceByResultId).length > 0);

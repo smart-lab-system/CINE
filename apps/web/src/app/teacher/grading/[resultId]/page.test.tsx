@@ -14,6 +14,36 @@ vi.mock('../_components/PlaygroundFromSubmissionButton', () => ({
   PlaygroundFromSubmissionButton: () => <button type="button">Chạy thử</button>,
 }));
 
+vi.mock('mammoth', () => ({
+  default: { convertToHtml: vi.fn() },
+  convertToHtml: vi.fn(),
+}));
+vi.mock('@/components/submissions/SubmissionPreviewModal', () => ({
+  SubmissionPreviewModal: () => null,
+}));
+vi.mock('./_components/ManualCourseBrowse', () => ({
+  ManualCourseBrowseProvider: ({ children }: { children: React.ReactNode }) => children,
+  ManualStructureColumn: ({
+    expanded,
+    onExpandedChange,
+  }: {
+    expanded: boolean;
+    onExpandedChange: (open: boolean) => void;
+  }) => (
+    <section>
+      <button type="button" aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}>
+        Cấu trúc bài làm
+      </button>
+      {expanded ? <div data-testid="structure-tree">cây tệp</div> : null}
+    </section>
+  ),
+  ManualContentColumn: () => (
+    <div>
+      <h2>Nội dung</h2>
+    </div>
+  ),
+}));
+
 const submitMock = vi.fn();
 let resultsData: GradingResult[] = [];
 let textData: SubmissionText | undefined;
@@ -55,9 +85,15 @@ vi.mock('@/hooks/useReviewGroups', () => ({
   useReviewGroups: () => ({ data: [], isSuccess: true }),
   useConfirmReviewGroup: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null, data: undefined }),
 }));
+let overviewSession: Record<string, unknown> = {
+  id: 'e1',
+  name: 'Cuối kỳ',
+  rubricId: 'rub-1',
+  rubricVersion: 3,
+};
 vi.mock('@/hooks/useSubmissionOverview', () => ({
   useSessionOverview: () => ({
-    data: [{ id: 'e1', name: 'Cuối kỳ', rubricId: 'rub-1', rubricVersion: 3 }],
+    data: [overviewSession],
     isLoading: false,
   }),
 }));
@@ -131,6 +167,12 @@ describe('GradingDetailPage', () => {
     investigationData = undefined;
     rubricsData = [rubric];
     textArgs.length = 0;
+    overviewSession = {
+      id: 'e1',
+      name: 'Cuối kỳ',
+      rubricId: 'rub-1',
+      rubricVersion: 3,
+    };
     resultsData = [result()];
     readinessData = {
       level: 'with_question',
@@ -153,7 +195,7 @@ describe('GradingDetailPage', () => {
     const panel = await screen.findByTestId('audit-panel');
     expect(panel).toHaveAttribute('data-result', 'r1');
     expect(panel).toHaveAttribute('data-mssv', '2151010023');
-    expect(screen.queryByRole('button', { name: /Lưu duyệt/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Duyệt bài/ })).not.toBeInTheDocument();
   });
 
   it('bài đã nhận xét (teacher_reviewed) không còn là panel kiểm mù', async () => {
@@ -201,7 +243,7 @@ describe('GradingDetailPage', () => {
     await page();
 
     expect(await screen.findByText(/AI đang chấm bài này - đã 3 phút 1\d giây/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Lưu duyệt/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Duyệt bài/ })).not.toBeInTheDocument();
   });
 
   it('bài đã chốt thì cảnh báo sẽ ghi nhật ký', async () => {
@@ -222,7 +264,7 @@ describe('GradingDetailPage', () => {
     await page();
 
     expect(screen.getByText('Chấm bằng đọc mã, không chạy')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Lưu duyệt' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Duyệt bài' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chấm lại bằng AI' })).toBeInTheDocument();
   });
 
@@ -248,10 +290,11 @@ describe('GradingDetailPage', () => {
     await page();
     await screen.findByText('Xử lý nhất quán dữ liệu');
 
+    fireEvent.click(screen.getByRole('button', { name: /Ghi chú · tuỳ chọn/i }));
     fireEvent.change(screen.getByLabelText(/Ghi chú riêng/), {
       target: { value: 'châm chước lỗi chính tả' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /^Lưu duyệt$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Duyệt bài$/ }));
 
     expect(submitMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -268,7 +311,7 @@ describe('GradingDetailPage', () => {
     await screen.findByText('Xử lý nhất quán dữ liệu');
 
     fireEvent.click(screen.getByRole('button', { name: '4' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Lưu duyệt$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Duyệt bài$/ }));
 
     expect(submitMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -314,7 +357,7 @@ describe('GradingDetailPage', () => {
     expect(screen.getByText(/nội dung lỗi bị cắt/)).toBeInTheDocument();
   });
 
-  it('AI không chấm được → chấm tay được, Lưu duyệt gửi đủ tiêu chí từ rubric', async () => {
+  it('AI không chấm được → chấm thủ công được, Duyệt bài gửi đủ tiêu chí từ rubric', async () => {
     resultsData = [
       result({
         ungradableReason:
@@ -331,7 +374,7 @@ describe('GradingDetailPage', () => {
     expect(screen.getByText(/AI chưa chấm tiêu chí này/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '4' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Lưu duyệt$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Duyệt bài$/ }));
 
     expect(submitMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -370,6 +413,52 @@ describe('GradingDetailPage', () => {
     expect(textArgs.at(-1)).toBe('r1');
   });
 
+  it('môn chấm thủ công: cấu trúc + nội dung file, không «AI đề xuất» / cột Bài làm essay', async () => {
+    overviewSession = {
+      id: 'e1',
+      name: 'WWW',
+      rubricId: 'rub-1',
+      rubricVersion: 3,
+      usesAiGrading: false,
+      courseCode: '4220003950',
+    };
+    resultsData = [
+      result({
+        pipeline: 'one_shot',
+        aiTotalScore: null,
+        criterionResults: [],
+        deliverableType: 'code_project',
+        deliverableLanguage: 'java',
+      }),
+    ];
+    await page();
+
+    expect(await screen.findByText(/Môn này chấm thủ công theo rubric/)).toBeInTheDocument();
+    expect(screen.queryByText('Chấm bằng đọc mã, không chạy')).not.toBeInTheDocument();
+    expect(screen.queryByText('Có đề bài')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Bài code này được chấm bằng cách đọc mã/),
+    ).not.toBeInTheDocument();
+    const structureToggle = screen.getByRole('button', { name: 'Cấu trúc bài làm' });
+    const notesToggle = screen.getByRole('button', { name: /Ghi chú/ });
+    expect(structureToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(notesToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('structure-tree')).not.toBeInTheDocument();
+    fireEvent.click(structureToggle);
+    expect(structureToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(notesToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('structure-tree')).toBeInTheDocument();
+    fireEvent.click(notesToggle);
+    expect(structureToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(notesToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('structure-tree')).not.toBeInTheDocument();
+    expect(screen.getByText('Nội dung')).toBeInTheDocument();
+    expect(screen.getByText('Chấm điểm')).toBeInTheDocument();
+    expect(screen.queryByText('Bài làm')).not.toBeInTheDocument();
+    expect(screen.queryByText(/AI đề xuất/)).not.toBeInTheDocument();
+    expect(textArgs.at(-1)).toBeUndefined();
+  });
+
   it('bài pipeline=investigator → hồ sơ điều tra, không phải form chấm theo tiêu chí', async () => {
     resultsData = [
       result({
@@ -405,7 +494,7 @@ describe('GradingDetailPage', () => {
 
     expect(await screen.findByText('Lỗi hệ thống tìm thấy')).toBeInTheDocument();
     // Không có bàn chấm theo tiêu chí của đường one_shot.
-    expect(screen.queryByRole('button', { name: /Lưu duyệt/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Duyệt bài/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Thang chấm & giải trình')).not.toBeInTheDocument();
   });
 

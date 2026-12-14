@@ -379,7 +379,7 @@ export function useSetErrorException(examSessionId: string | undefined) {
   });
 }
 
-/** Chấm tay bài này - từ đây điểm không đổi theo luật/giá nữa. */
+/** Chấm thủ công bài này - từ đây điểm không đổi theo luật/giá nữa. */
 export function useSetManualScore(examSessionId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({

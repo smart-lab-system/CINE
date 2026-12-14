@@ -55,7 +55,7 @@ export interface AttributeInput {
  */
 export function attribute(i: AttributeInput): Cause[] {
   // Điểm thô hiện tại, làm tròn theo bước CỦA LƯỢT TRƯỚC, vẫn ra đúng giá trị đã ghi → điều duy nhất đổi là bước làm tròn.
-  // Không cần id lượt tính, nên bài chấm tay hay tự luận (không có lượt tính) cũng nhận ra được.
+  // Không cần id lượt tính, nên bài chấm thủ công hay tự luận (không có lượt tính) cũng nhận ra được.
   if (roundHalfUp(i.currentRaw, i.previousStep) === i.previousWritten) return [{ kind: 'rounding' }];
   if (i.currentSource === 'manual') return [{ kind: 'manual_score' }];
   if (i.currentSource === 'review') return [{ kind: 'review' }];

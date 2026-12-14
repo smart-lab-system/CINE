@@ -24,8 +24,8 @@ const SEEN = [
   { ruleKey: 'ten_bien', checkedBy: 'model' as const },
 ];
 
-/** Ngoại lệ hai cấp của §2.2: bỏ / giữ một lỗi cho riêng một bài, và chấm tay cả bài. */
-describe('Ngoại lệ cấp lỗi và chấm tay (e2e)', () => {
+/** Ngoại lệ hai cấp của §2.2: bỏ / giữ một lỗi cho riêng một bài, và chấm thủ công cả bài. */
+describe('Ngoại lệ cấp lỗi và chấm thủ công (e2e)', () => {
   let app: INestApplication;
   let ds: DataSource;
   let scores: ScoreService;
@@ -162,7 +162,7 @@ describe('Ngoại lệ cấp lỗi và chấm tay (e2e)', () => {
     expect(await scoresOf(id)).toEqual(['8.50', '8.50', '8.00']);
   });
 
-  it('chấm tay → điểm hiện tại là điểm tay; sửa giá sau đó không sinh lượt tính nào cho bài đó', async () => {
+  it('chấm thủ công → điểm hiện tại là điểm tay; sửa giá sau đó không sinh lượt tính nào cho bài đó', async () => {
     const { ctx, bien } = await world('ex-manual');
     const name = await rubricNameOf(ds, ctx.rubricId);
     const id = await graded(ctx);
@@ -173,7 +173,7 @@ describe('Ngoại lệ cấp lỗi và chấm tay (e2e)', () => {
     expect(await scoresOf(id)).toEqual(['8.50']);
   });
 
-  it('bỏ lỗi trên bài đã chốt → 409; bài đang kiểm mẫu: cả bỏ lỗi lẫn chấm tay → 409', async () => {
+  it('bỏ lỗi trên bài đã chốt → 409; bài đang kiểm mẫu: cả bỏ lỗi lẫn chấm thủ công → 409', async () => {
     const { ctx, bien } = await world('ex-state');
     const done = await graded(ctx);
     await forceStatus(ds, done, 'finalized', { finalized_by: ctx.teacherId, finalized_at: new Date() });
@@ -184,7 +184,7 @@ describe('Ngoại lệ cấp lỗi và chấm tay (e2e)', () => {
     await expect(exceptions.setManualScore(ctx.teacherId, sampled, '5.00')).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('review I4: chấm tay MỘT bài đã chốt (khiếu nại) → được, bài giữ finalized, một dòng audit_log mang tên người sửa, điểm cũ, điểm mới', async () => {
+  it('review I4: chấm thủ công MỘT bài đã chốt (khiếu nại) → được, bài giữ finalized, một dòng audit_log mang tên người sửa, điểm cũ, điểm mới', async () => {
     const { ctx } = await world('ex-after-final');
     const id = await graded(ctx);
     await app.get(TeacherReviewService).finalizeGrades(ctx.sessionId, ctx.teacherId);
@@ -199,7 +199,7 @@ describe('Ngoại lệ cấp lỗi và chấm tay (e2e)', () => {
     expect(logs).toEqual([{ actor_id: ctx.teacherId, old_value: { score: '8.50' }, new_value: { score: '6.00' } }]);
   });
 
-  it('luật của giảng viên khác → 404; luật không có trong lượt tính mới nhất → 400; chấm tay vượt trần rubric → 400', async () => {
+  it('luật của giảng viên khác → 404; luật không có trong lượt tính mới nhất → 400; chấm thủ công vượt trần rubric → 400', async () => {
     const A = await world('ex-a');
     const B = await world('ex-b');
     const id = await graded(A.ctx);

@@ -23,6 +23,7 @@ export function DossierHeader({
   status,
   ungradableReason,
   onOpenManualScore,
+  courseCode,
   deliverableType,
   deliverableLanguage,
 }: {
@@ -35,8 +36,9 @@ export function DossierHeader({
   ungradableReason: string | null;
   /** Bài nộp gốc được mở trực tiếp trong modal xem bài nộp (kèm nút tải về máy bên trong). */
   resultId: string;
-  /** Bấm "Chấm tay bài này" - hộp thoại thật do `InvestigatorDossier` giữ, để cả trang chỉ có MỘT hộp. Bỏ trống khi trang đã có DecisionBlock hoặc UngradableView. */
+  /** Bấm "Chấm thủ công bài này" - hộp thoại thật do `InvestigatorDossier` giữ, để cả trang chỉ có MỘT hộp. Bỏ trống khi trang đã có DecisionBlock hoặc UngradableView. */
   onOpenManualScore?: () => void;
+  courseCode?: string | null;
   deliverableType?: string | null;
   deliverableLanguage?: string | null;
 }) {
@@ -97,7 +99,7 @@ export function DossierHeader({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canOfferPlaygroundFromResult({ deliverableType, deliverableLanguage }) && (
+          {canOfferPlaygroundFromResult({ courseCode, deliverableType, deliverableLanguage }) && (
             <PlaygroundFromSubmissionButton resultId={resultId} sessionId={sessionId} />
           )}
           <Button ref={openBtnRef} type="button" variant="outline" onClick={() => setPreviewOpen(true)}>
@@ -106,7 +108,7 @@ export function DossierHeader({
           </Button>
           {onOpenManualScore && (
             <Button variant="outline" onClick={onOpenManualScore}>
-              Chấm tay bài này
+              Chấm thủ công bài này
             </Button>
           )}
         </div>

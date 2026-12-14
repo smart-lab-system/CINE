@@ -9,7 +9,7 @@ import {
 } from './ai-grading-provider';
 import { SYSTEM_DELIMITER_RULE, wrapSubmission } from '../harness/submission-envelope';
 import { badOutputError } from './provider-failure';
-import { postChatJson } from './openai-chat';
+import { isDeepSeekBaseUrl, postChatJson } from './openai-chat';
 
 /**
  * Một adapter cho MỌI endpoint nói giao thức OpenAI
@@ -268,12 +268,19 @@ export class OpenAICompatibleProvider implements AIGradingProvider {
       .filter(Boolean)
       .join('\n\n');
 
+    // DeepSeek: thinking tiêu vào max_tokens (giống Sonnet adaptive). Claude
+    // grader luôn xin 16000; công thức theo số tiêu chí quá thấp khi thinking
+    // bật và dễ bị cắt cụt trước khi viết xong JSON.
+    const maxTokens = isDeepSeekBaseUrl(this.config.baseUrl)
+      ? 16_000
+      : maxTokensFor(request.criteria);
+
     const { raw, usage } = await postChatJson(this.config, {
       system: systemRules(qsMode),
       user: userContent,
       schemaName: 'grading',
       schema: jsonSchema(qsMode),
-      maxTokens: maxTokensFor(request.criteria),
+      maxTokens,
     });
 
     const validation = GraderOutputSchema.safeParse(raw);

@@ -19,7 +19,7 @@ import {
 
 /**
  * Khoá cache của nhóm bài - NẰM DƯỚI khoá danh sách kết quả của phiên (`['exam-sessions', id, 'grading-results']`).
- * Cố ý: mọi chỗ làm mới danh sách kết quả (duyệt từng bài, chấm tay, chốt điểm, lượt chấm vừa xong) đều làm mới
+ * Cố ý: mọi chỗ làm mới danh sách kết quả (duyệt từng bài, chấm thủ công, chốt điểm, lượt chấm vừa xong) đều làm mới
  * theo tiền tố đó, nên nhóm bài được làm mới cùng lúc mà không chỗ nào phải nhớ thêm một khoá.
  */
 export function reviewGroupsQueryKey(examSessionId: string | undefined) {

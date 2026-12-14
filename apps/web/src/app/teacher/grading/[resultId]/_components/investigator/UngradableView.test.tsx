@@ -60,16 +60,16 @@ describe('UngradableView', () => {
     expect(screen.queryByRole('button', { name: /Chấm lại cả/ })).not.toBeInTheDocument();
   });
 
-  it('never offers a regrade path for class "submission" - only chấm tay', () => {
+  it('never offers a regrade path for class "submission" - only chấm thủ công', () => {
     render(view({ ungradableClass: 'submission' }));
     expect(screen.queryByRole('button', { name: /Chấm lại/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Chấm tay bài này' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Chấm thủ công bài này' })).toBeEnabled();
   });
 
   it('calls onOpenManualScore, and does not mount its own dialog', () => {
     const onOpenManualScore = vi.fn();
     render(view({ ungradableClass: 'submission', onOpenManualScore }));
-    fireEvent.click(screen.getByRole('button', { name: 'Chấm tay bài này' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chấm thủ công bài này' }));
     expect(onOpenManualScore).toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

@@ -13,7 +13,7 @@ export function BackToListLink() {
   const [href, setHref] = useState('/teacher/grading');
   useEffect(() => setHref(recalledListHref()), []);
   return (
-    <Button asChild variant="outline">
+    <Button asChild variant="ghost" size="sm" className="w-fit -ml-2">
       <Link href={href}>Đổi phiên</Link>
     </Button>
   );

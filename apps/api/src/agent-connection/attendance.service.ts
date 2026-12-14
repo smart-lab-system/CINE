@@ -11,6 +11,7 @@ import {
   type SessionRosterSource,
 } from '../exam-session/entities/session-roster.entity';
 import { isExamOver } from '../exam-session/exam-session.types';
+import { persistableSeatLabel } from '../exam-session/filename-template';
 import {
   AttendanceDiscrepancy,
   AttendanceStudentView,
@@ -90,6 +91,33 @@ export class AttendanceService {
     } catch (error) {
       this.logger.error(
         `could not log join for ${studentMssv} in session ${examSessionId}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+  }
+
+  /**
+   * Ghi nhãn ghế lên mọi dòng bài của sinh viên trong phiên.
+   *
+   * `{SOMAY}` được resolve lúc join để tạo thư mục trên máy thi, nhưng tên
+   * file lúc thu bài render lại từ DB. Không ghi ghế xuống đây thì lần render
+   * đó ra `UNKNOWN`. Ghế rỗng không ghi - tránh xoá nhãn đã có.
+   *
+   * Không ném lỗi vào đường join: thiếu nhãn làm tên file sai, không được
+   * phép chặn sinh viên vào thi.
+   */
+  async rememberSeatLabel(
+    examSessionId: string,
+    studentMssv: string,
+    seatLabel: string,
+  ): Promise<void> {
+    const label = persistableSeatLabel(seatLabel);
+    if (!label) return;
+    try {
+      await this.submissions.update({ examSessionId, studentMssv }, { seatLabel: label });
+    } catch (error) {
+      this.logger.error(
+        `could not store seat label for ${studentMssv} in session ${examSessionId}`,
         error instanceof Error ? error.stack : undefined,
       );
     }

@@ -1,7 +1,19 @@
-import { OpenAITierConfig, postChatJson, postChatText } from './openai-chat';
+import {
+  buildChatCompletionsBody,
+  isDeepSeekBaseUrl,
+  OpenAITierConfig,
+  postChatJson,
+  postChatText,
+} from './openai-chat';
 import { classifyProviderFailure } from './provider-failure';
 
 const CONFIG: OpenAITierConfig = { tier: 'tầng 1 (m)', baseUrl: 'https://example.test/v1', model: 'm', apiKey: 'k' };
+const DEEPSEEK: OpenAITierConfig = {
+  tier: 'tầng 1 (deepseek-flash)',
+  baseUrl: 'https://api.deepseek.com',
+  model: 'deepseek-flash',
+  apiKey: 'sk-deepseek',
+};
 const fetchMock = jest.fn();
 const reply = (content: string | undefined, finish = 'stop') => ({
   ok: true,
@@ -11,6 +23,42 @@ const reply = (content: string | undefined, finish = 'stop') => ({
       choices: [{ finish_reason: finish, message: { content } }],
       usage: { prompt_tokens: 11, completion_tokens: 7 },
     }),
+});
+
+describe('isDeepSeekBaseUrl / buildChatCompletionsBody', () => {
+  it('nhận diện host DeepSeek chính thức', () => {
+    expect(isDeepSeekBaseUrl('https://api.deepseek.com')).toBe(true);
+    expect(isDeepSeekBaseUrl('https://api.deepseek.com/')).toBe(true);
+    expect(isDeepSeekBaseUrl('https://example.test/v1')).toBe(false);
+  });
+
+  it('DeepSeek: json_object + thinking enabled + reasoning_effort high, không temperature', () => {
+    const body = buildChatCompletionsBody(DEEPSEEK, {
+      messages: [{ role: 'user', content: 'u' }],
+      schemaName: 'grading',
+      schema: { type: 'object' },
+      maxTokens: 16000,
+    });
+    expect(body.response_format).toEqual({ type: 'json_object' });
+    expect(body.thinking).toEqual({ type: 'enabled' });
+    expect(body.reasoning_effort).toBe('high');
+    expect(body).not.toHaveProperty('temperature');
+    expect(body).not.toHaveProperty('json_schema');
+  });
+
+  it('gateway khác: giữ json_schema strict', () => {
+    const body = buildChatCompletionsBody(CONFIG, {
+      messages: [{ role: 'user', content: 'u' }],
+      schemaName: 'grading',
+      schema: { type: 'object' },
+      maxTokens: 100,
+    });
+    expect(body.response_format).toEqual({
+      type: 'json_schema',
+      json_schema: { name: 'grading', strict: true, schema: { type: 'object' } },
+    });
+    expect(body).not.toHaveProperty('thinking');
+  });
 });
 
 describe('postChatText', () => {
@@ -37,6 +85,21 @@ describe('postChatText', () => {
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body.messages.map((m: { role: string }) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
     expect(body.response_format.json_schema.strict).toBe(true);
+  });
+
+  it('DeepSeek: gửi json_object + thinking, không json_schema', async () => {
+    fetchMock.mockResolvedValue(reply('{"a":1}'));
+    await postChatText(DEEPSEEK, request);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.response_format).toEqual({ type: 'json_object' });
+    expect(body.thinking).toEqual({ type: 'enabled' });
+    expect(body.reasoning_effort).toBe('high');
+    expect(body).not.toHaveProperty('temperature');
+  });
+
+  it('content chỉ khoảng trắng → bad_output (DeepSeek json_object thay output hỏng bằng space)', async () => {
+    fetchMock.mockResolvedValue(reply('   '));
+    await expect(postChatText(CONFIG, request)).rejects.toMatchObject({ badOutput: true });
   });
 
   it('trả VĂN BẢN THÔ, không parse — bộ đọc của vòng lặp tự cắt suy luận (T-PARSE)', async () => {

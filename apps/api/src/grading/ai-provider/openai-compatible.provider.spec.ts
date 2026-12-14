@@ -124,6 +124,25 @@ describe('OpenAICompatibleProvider', () => {
     expect(body.response_format.json_schema.strict).toBe(true);
   });
 
+  it('DeepSeek: json_object + thinking high, max_tokens 16000 như Claude grader', async () => {
+    fetchMock.mockResolvedValue(okGrading());
+    const deepseek: OpenAICompatibleConfig = {
+      ...CONFIG,
+      tier: 'tầng 1 (deepseek-flash)',
+      baseUrl: 'https://api.deepseek.com',
+      model: 'deepseek-flash',
+    };
+
+    await new OpenAICompatibleProvider(deepseek).grade(REQUEST);
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.response_format).toEqual({ type: 'json_object' });
+    expect(body.thinking).toEqual({ type: 'enabled' });
+    expect(body.reasoning_effort).toBe('high');
+    expect(body.max_tokens).toBe(16_000);
+    expect(body).not.toHaveProperty('temperature');
+  });
+
   it('khuôn JSON nằm NGAY trong system prompt — gateway không ép json_schema cho mọi route (đo 2026-09-25)', async () => {
     // Route cnb/… và spd/… nhận response_format rồi bỏ qua: model tự đặt {criteria|grading|…}.
     // Prompt phải tự nói đủ khuôn; zod vẫn là người gác cổng.
@@ -131,7 +150,13 @@ describe('OpenAICompatibleProvider', () => {
     await new OpenAICompatibleProvider(CONFIG).grade(REQUEST);
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     const system: string = body.messages[0].content;
-    for (const name of propertyNames(body.response_format.json_schema.schema)) expect(system).toContain(`"${name}"`);
+    // selectedApproachKey chỉ bắt buộc khi QS; schema vẫn khai property nhưng
+    // system prompt non-QS không nhắc — đừng đòi nó ở đây.
+    for (const name of propertyNames(body.response_format.json_schema.schema).filter(
+      (n) => n !== 'selectedApproachKey',
+    )) {
+      expect(system).toContain(`"${name}"`);
+    }
     for (const verdict of ['met', 'partially_met', 'not_met']) expect(system).toContain(verdict);
     expect(system).toContain(GRADER_OUTPUT_EXAMPLE);
   });

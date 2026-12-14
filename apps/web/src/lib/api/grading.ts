@@ -226,6 +226,11 @@ export interface GradingResult {
   currentScoreSource?: string;
   /** Loại yêu cầu nộp của bài. Server LUÔN trả nó; tuỳ chọn chỉ để không phá fixture cũ. */
   deliverableType?: 'document' | 'code_project' | 'image' | null;
+  /**
+   * Tên file yêu cầu nộp (vd `{SOMAY}_{MSSV}.zip`). Server trả kèm kết quả;
+   * dùng để nhận gói nén khai nhầm `document` nhưng nội dung chấm là mã nguồn.
+   */
+  requiredFilename?: string | null;
   /** Ngôn ngữ đã khai. `code_project` + `pipeline: 'one_shot'` = chấm bằng đọc mã, không chạy. */
   deliverableLanguage?:
     | 'python'
@@ -866,7 +871,7 @@ export async function setErrorException(
 }
 
 /**
- * Chấm tay bài này - điểm không đổi theo luật hay giá nữa (§2.2 spec chấm;
+ * Chấm thủ công bài này - điểm không đổi theo luật hay giá nữa (§2.2 spec chấm;
  * POST /grading-results/:id/manual-score). `score` PHẢI là chuỗi thập phân
  * ("7", "7.5", "7.25"), không phải số - server 400 nếu gửi number.
  */

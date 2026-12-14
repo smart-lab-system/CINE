@@ -120,7 +120,7 @@ function NewExamBankInner() {
                 setFormKey((k) => k + 1);
               }}
             />
-            <Button asChild variant="outline">
+            <Button asChild variant="outline" size="sm">
               <Link href="/teacher/exam-bank">Quay lại</Link>
             </Button>
           </div>

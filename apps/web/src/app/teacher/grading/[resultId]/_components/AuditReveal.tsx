@@ -22,7 +22,7 @@ const VERDICT_ICON = { both: Check, teacher_only: User, system_only: Bot } as co
 /**
  * Lúc che mù kết thúc (parent spec §8.1 luật 3): điểm hệ thống, lỗi nó giữ, và so sánh với những gì giảng viên vừa
  * chọn - THEO TỪNG LUẬT, bằng chữ. Nhận xét đã khoá; điểm không đổi. Bất đồng thì giảng viên dùng đường có sẵn trong
- * hồ sơ (ngoại lệ từng lỗi, hoặc chấm tay) - màn này không sửa điểm.
+ * hồ sơ (ngoại lệ từng lỗi, hoặc chấm thủ công) - màn này không sửa điểm.
  */
 export function AuditReveal({ reveal, onOpenDossier }: { reveal: AuditRevealData; onOpenDossier: () => void }) {
   const unpriced = new Set(reveal.systemErrors.filter((e) => e.counted === 'unpriced').map((e) => e.ruleId));
@@ -42,7 +42,7 @@ export function AuditReveal({ reveal, onOpenDossier }: { reveal: AuditRevealData
         <CardContent className="flex flex-col gap-2">
           <p className="text-h1 tabular-nums">{formatVnPoints(reveal.currentScore)}</p>
           <p className="text-small text-muted-foreground">
-            Điểm này không đổi vì nhận xét của bạn. Nếu bạn không đồng ý với hệ thống, dùng Ngoại lệ hoặc Chấm tay trong
+            Điểm này không đổi vì nhận xét của bạn. Nếu bạn không đồng ý với hệ thống, dùng Ngoại lệ hoặc Chấm thủ công trong
             hồ sơ.
           </p>
         </CardContent>

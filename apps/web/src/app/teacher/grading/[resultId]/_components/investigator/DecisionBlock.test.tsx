@@ -88,7 +88,7 @@ describe('DecisionBlock', () => {
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
   });
 
-  it('bài chưa ghi nhận thuộc nhóm duyệt nhanh hiện nút "Chấp nhận điểm 6,0" và "Chấm tay…"', () => {
+  it('bài chưa ghi nhận thuộc nhóm duyệt nhanh hiện nút "Chấp nhận điểm 6,0" và "Chấm thủ công…"', () => {
     groupsMock = () => ({ data: [{ key: 'g1', resultIds: ['r1'] }], isSuccess: true });
     const onOpenManualScore = vi.fn();
     render(
@@ -103,11 +103,11 @@ describe('DecisionBlock', () => {
       />,
     );
     expect(screen.getByRole('button', { name: 'Chấp nhận điểm 6,0' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Chấm tay…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chấm thủ công…' }));
     expect(onOpenManualScore).toHaveBeenCalledTimes(1);
   });
 
-  it('bài đã finalized hiện "Bạn đã ghi nhận bài này.", ẩn nút Chấp nhận điểm, vẫn giữ nút "Chấm tay…" hoạt động', () => {
+  it('bài đã finalized hiện "Bạn đã ghi nhận bài này.", ẩn nút Chấp nhận điểm, vẫn giữ nút "Chấm thủ công…" hoạt động', () => {
     groupsMock = () => ({ data: [{ key: 'g1', resultIds: ['r1'] }], isSuccess: true });
     const onOpenManualScore = vi.fn();
     render(
@@ -123,7 +123,7 @@ describe('DecisionBlock', () => {
     );
     expect(screen.getByText('Bạn đã ghi nhận bài này.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Chấp nhận điểm/ })).not.toBeInTheDocument();
-    const manualBtn = screen.getByRole('button', { name: 'Chấm tay…' });
+    const manualBtn = screen.getByRole('button', { name: 'Chấm thủ công…' });
     expect(manualBtn).toBeEnabled();
     fireEvent.click(manualBtn);
     expect(onOpenManualScore).toHaveBeenCalledTimes(1);
@@ -175,7 +175,7 @@ describe('DecisionBlock - bài rubric theo câu hỏi (qs)', () => {
     renderQs({ currentScore: null });
     expect(screen.queryByRole('button', { name: /Chấp nhận điểm/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/không nằm trong nhóm duyệt nhanh nào/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Chấm tay…' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Chấm thủ công…' })).toBeEnabled();
   });
 
   it('không ở trạng thái chờ duyệt (đang chấm, đã ghi nhận): không có nút chấp nhận', () => {

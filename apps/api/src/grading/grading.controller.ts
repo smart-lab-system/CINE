@@ -344,7 +344,7 @@ export class GradingController {
     return this.errorExceptions.setErrorException(req.user!.sub, id, dto.ruleId, dto.direction);
   }
 
-  /** *Chấm tay* cả bài — từ đó không lượt tính lại nào đổi điểm bài này (§2.2). */
+  /** *Chấm thủ công* cả bài - từ đó không lượt tính lại nào đổi điểm bài này (§2.2). */
   @Post('grading-results/:id/manual-score')
   @Roles('teacher')
   setManualScore(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request, @Body() dto: ManualScoreDto) {

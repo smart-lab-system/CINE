@@ -1,55 +1,58 @@
 import { describe, expect, it } from 'vitest';
-import { canOfferPlaygroundFromResult } from './playground-offer';
+import { PLAYGROUND_COURSE_CODES, canOfferPlaygroundFromResult } from './playground-offer';
 
 describe('canOfferPlaygroundFromResult', () => {
-  it('cho phép console languages', () => {
+  it('ẩn console, code_project và bài không thuộc bốn môn', () => {
     expect(
       canOfferPlaygroundFromResult({
         deliverableType: 'document',
         deliverableLanguage: 'java',
       }),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       canOfferPlaygroundFromResult({
         deliverableType: null,
         deliverableLanguage: 'python',
       }),
-    ).toBe(true);
-  });
-
-  it('cho phép code_project JS/TS/Node', () => {
+    ).toBe(false);
     expect(
       canOfferPlaygroundFromResult({
         deliverableType: 'code_project',
         deliverableLanguage: 'javascript',
       }),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       canOfferPlaygroundFromResult({
         deliverableType: 'code_project',
-        deliverableLanguage: 'typescript',
+        deliverableLanguage: 'c',
       }),
-    ).toBe(true);
+    ).toBe(false);
+    expect(
+      canOfferPlaygroundFromResult({
+        courseCode: '4220001611',
+        deliverableType: 'code_project',
+        deliverableLanguage: 'java',
+      }),
+    ).toBe(false);
   });
 
-  it('ẩn one_shot JS/TS và document không console', () => {
-    expect(
-      canOfferPlaygroundFromResult({
-        deliverableType: 'document',
-        deliverableLanguage: 'javascript',
-      }),
-    ).toBe(false);
-    expect(
-      canOfferPlaygroundFromResult({
-        deliverableType: null,
-        deliverableLanguage: 'typescript',
-      }),
-    ).toBe(false);
-    expect(
-      canOfferPlaygroundFromResult({
-        deliverableType: 'document',
-        deliverableLanguage: null,
-      }),
-    ).toBe(false);
+  it('bốn mã môn web luôn offer dù deliverable lệch', () => {
+    expect(PLAYGROUND_COURSE_CODES.size).toBe(4);
+    for (const courseCode of PLAYGROUND_COURSE_CODES) {
+      expect(
+        canOfferPlaygroundFromResult({
+          courseCode,
+          deliverableType: 'document',
+          deliverableLanguage: 'javascript',
+        }),
+      ).toBe(true);
+      expect(
+        canOfferPlaygroundFromResult({
+          courseCode,
+          deliverableType: null,
+          deliverableLanguage: null,
+        }),
+      ).toBe(true);
+    }
   });
 });

@@ -53,6 +53,39 @@ function createService(mocks: {
   return { service, enrollmentsRepo, sessionRosterRepo };
 }
 
+describe('AttendanceService.rememberSeatLabel', () => {
+  function serviceWithUpdate(update: jest.Mock) {
+    return new AttendanceService(
+      {} as Repository<AgentConnectionEventEntity>,
+      {} as Repository<EnrollmentEntity>,
+      {} as Repository<ClassEntity>,
+      { update } as unknown as Repository<SubmissionEntity>,
+      {} as Repository<SessionRosterEntity>,
+    );
+  }
+
+  it('writes the seat onto every submission row for that student', async () => {
+    const update = jest.fn().mockResolvedValue(undefined);
+    const service = serviceWithUpdate(update);
+
+    await service.rememberSeatLabel('session-1', '20000001', 'P01');
+
+    expect(update).toHaveBeenCalledWith(
+      { examSessionId: 'session-1', studentMssv: '20000001' },
+      { seatLabel: 'P01' },
+    );
+  });
+
+  it('does not overwrite a stored seat with a blank label', async () => {
+    const update = jest.fn();
+    const service = serviceWithUpdate(update);
+
+    await service.rememberSeatLabel('session-1', '20000001', '  ');
+
+    expect(update).not.toHaveBeenCalled();
+  });
+});
+
 describe('AttendanceService.buildView', () => {
   it('uses session_roster instead of class enrollment once the session roster is populated', async () => {
     const { service, enrollmentsRepo } = createService({

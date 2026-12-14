@@ -86,6 +86,10 @@ const config: Config = {
           2: 'hsl(var(--ev-2))',
           3: 'hsl(var(--ev-3))',
           4: 'hsl(var(--ev-4))',
+          5: 'hsl(var(--ev-5))',
+          6: 'hsl(var(--ev-6))',
+          7: 'hsl(var(--ev-7))',
+          8: 'hsl(var(--ev-8))',
         },
         destructive: {
           DEFAULT: 'hsl(var(--destructive))',

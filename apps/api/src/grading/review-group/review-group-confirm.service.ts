@@ -41,7 +41,7 @@ export class ReviewGroupConfirmService {
    *
    * - Sở hữu: `findEntityForOwner`, như mọi route `exam-sessions/:id/*` (không có phiên → 404, phiên người khác → 403).
    * - Khoá: khoá lượt tính của giảng viên TRƯỚC mọi khoá dòng (luật thứ tự khoá, `teacher-lock.ts`), rồi mới dựng lại
-   *   nhóm. Mọi đường ghi bài điều tra (lượt tính, chấm tay, kiểm mẫu, chấm lại) xếp hàng qua khoá này, nên nhóm dựng
+   *   nhóm. Mọi đường ghi bài điều tra (lượt tính, chấm thủ công, kiểm mẫu, chấm lại) xếp hàng qua khoá này, nên nhóm dựng
    *   lại, trạng thái bài và lượt tính mới nhất mà dòng xác nhận trỏ tới là cùng một ảnh.
    * - Khoá nhóm phân giải bằng cách dựng lại nhóm của phiên bằng ĐÚNG câu đọc và hàm gom của danh sách nhóm
    *   (`loadGroupedRows` + `groupRows`), rồi so khoá — không tách chuỗi khoá. Không nhóm nào khớp → 404.

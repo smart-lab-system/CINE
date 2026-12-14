@@ -254,7 +254,7 @@ function ReviewForm({
         <div className="flex flex-col gap-2">
           <p className="text-caption text-muted-foreground">
             Ghi xong là khoá - bạn không sửa được nhận xét này nữa. Nếu sau đó bạn không đồng ý với hệ thống, dùng Ngoại
-            lệ hoặc Chấm tay trong hồ sơ.
+            lệ hoặc Chấm thủ công trong hồ sơ.
           </p>
           <Button type="submit" className="self-start" disabled={!canSubmit}>
             Ghi nhận xét và xem kết luận của hệ thống

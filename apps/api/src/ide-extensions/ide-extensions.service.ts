@@ -1163,10 +1163,15 @@ export class IdeExtensionsService {
         primaryVersionId: catalogVer?.id ?? null,
         extractStatus: (catalogVer?.extractStatus ?? 'none') as IdeExtensionExtractStatus,
         jplagText: completed?.similarityText ?? null,
+        jplagLanguage: completed?.similarityLanguage ?? null,
         jplagStatus: jplagRun?.status ?? null,
         jplagRunId: jplagRun?.id ?? null,
         jplagError:
-          jplagRun?.status === 'failed' ? (jplagRun.error ?? null) : null,
+          jplagRun?.status === 'failed'
+            ? (jplagRun.error ?? null)
+            : completed?.status === 'completed' && completed.error
+              ? completed.error
+              : null,
         versionCount: versions.length,
         incidentCount: allIncidents.length,
         studentCount,

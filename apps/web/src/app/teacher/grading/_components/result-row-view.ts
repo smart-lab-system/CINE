@@ -44,15 +44,25 @@ function errorsText(triage: GradingResult['triage']): string {
   return parts.length > 0 ? parts.join(' · ') : 'Không lỗi nào';
 }
 
-export function resultRowView(r: GradingResult, ctx: { sessionId: string; sessionClassId: string | null }): ResultRowView {
+export function resultRowView(
+  r: GradingResult,
+  ctx: { sessionId: string; sessionClassId: string | null; usesAiGrading?: boolean },
+): ResultRowView {
   const state = stateOf(r);
+  const manualCourse = ctx.usesAiGrading === false;
   return {
     id: r.id,
     href: `/teacher/grading/${r.id}?sessionId=${ctx.sessionId}`,
     mssv: r.studentMssv,
     name: r.studentName,
     makeup: isMakeupSubmission(r.homeClassId, ctx.sessionClassId) ? `Thi bù - ${r.homeClassName ?? r.homeClassId}` : null,
-    method: isReadingCode(r) ? 'reading-code' : r.pipeline === 'one_shot' ? 'essay' : null,
+    method: manualCourse
+      ? null
+      : isReadingCode(r)
+        ? 'reading-code'
+        : r.pipeline === 'one_shot'
+          ? 'essay'
+          : null,
     status: r.status,
     ungradableReason: r.ungradableReason,
     pipeline: r.pipeline,
@@ -61,6 +71,7 @@ export function resultRowView(r: GradingResult, ctx: { sessionId: string; sessio
     auditHidden: state === 'audit',
     errors: errorsText(r.triage),
     // Không đoán lý do khi chưa có `triage`: chỉ đường mở hồ sơ.
-    reason: reasonOf(r) ?? (state === 'needsYou' ? 'Mở hồ sơ để xem lý do.' : '-'),
+    reason:
+      reasonOf(r, { manualCourse }) ?? (state === 'needsYou' ? 'Mở hồ sơ để xem lý do.' : '-'),
   };
 }

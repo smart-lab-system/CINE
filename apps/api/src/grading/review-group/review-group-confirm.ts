@@ -60,14 +60,14 @@ const skip = (reason: ConfirmSkipReason): ConfirmVerdict => ({ kind: 'skip', rea
  * Bài này có được xác nhận không. Hàm thuần; thứ tự kiểm là thứ tự lý do được báo khi một bài vướng nhiều lý do:
  *
  * 1. Trạng thái trước: chỉ `flagged_for_review` mới có chỗ để xác nhận. Bài đã duyệt, đã chốt hay đang kiểm mẫu đều
- *    `not_flagged` — kể cả bài đã chấm tay (thường đã `teacher_reviewed`).
+ *    `not_flagged` - kể cả bài đã chấm thủ công (thường đã `teacher_reviewed`).
  * 2. Bài rubric theo câu hỏi (spec B §5.9) gắn cờ mà nằm ngoài nhóm → `other_group` ngay, trước mọi lý do bỏ qua
  *    khác: nó chỉ thuộc nhóm một bài của khoá `qs:<id>`, nên có mặt trong lô của một nhóm lỗi nghĩa là giảng viên đang
- *    nhìn một danh sách cũ. Báo "chấm tay" hay "không chấm được" cho nó là bỏ qua im lặng như thể nó từng thuộc nhóm.
+ *    nhìn một danh sách cũ. Báo "chấm thủ công" hay "không chấm được" cho nó là bỏ qua im lặng như thể nó từng thuộc nhóm.
  * 3. `not_investigator`: bài một-phát không có lượt tính để trỏ tới.
- * 4. `has_manual`: chấm tay khoá bài khỏi mọi lượt tính lại (§2.2); chấp nhận "điểm của hệ thống" lên trên đó là ghi
+ * 4. `has_manual`: chấm thủ công khoá bài khỏi mọi lượt tính lại (§2.2); chấp nhận "điểm của hệ thống" lên trên đó là ghi
  *    một quyết định trái với điểm hiện tại của bài.
- * 5. `ungradable`: lớp không chấm được, hoặc lượt tính mới nhất dưới sàn (điểm null) — `system_confirm` đòi điểm.
+ * 5. `ungradable`: lớp không chấm được, hoặc lượt tính mới nhất dưới sàn (điểm null) - `system_confirm` đòi điểm.
  * 6. `no_computation`: không có lượt tính nào để trỏ `confirmed_computation_id` tới.
  *
  * Qua đủ các cửa mà không thuộc nhóm thì bài nằm ở một nhóm khác của phiên: `other_group`.
