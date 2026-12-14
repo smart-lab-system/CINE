@@ -8,6 +8,7 @@ import { AuditLogService } from './audit-log.service';
 import { AuditLogController } from './audit-log.controller';
 import { AiAgentsService } from './ai-agents.service';
 import { AiAgentsController } from './ai-agents.controller';
+import { VilaoClientService } from './vilao/vilao-client.service';
 
 /**
  * CLAUDE.md's module map puts AuditLog here. Only the service is exported —
@@ -24,7 +25,7 @@ import { AiAgentsController } from './ai-agents.controller';
     ]),
   ],
   controllers: [AuditLogController, AiAgentsController],
-  providers: [AuditLogService, AiAgentsService],
+  providers: [AuditLogService, VilaoClientService, AiAgentsService],
   exports: [AuditLogService],
 })
 export class AdminModule {}

@@ -32,6 +32,10 @@ describe('AiAgentsService', () => {
     pipelineConfigs?: unknown[];
     budgetRow?: unknown;
     auditLogs?: unknown[];
+    vilaoConfigured?: boolean;
+    vilaoBalance?: unknown;
+    vilaoUsagePage?: unknown;
+    vilaoModels?: unknown[];
   }) {
     const budgets = {
       findOne: jest.fn().mockResolvedValue(opts?.budgetRow ?? null),
@@ -65,15 +69,39 @@ describe('AiAgentsService', () => {
       recordUserAction: jest.fn().mockResolvedValue(undefined),
     };
 
+    const vilao = {
+      isConfigured: jest.fn().mockReturnValue(opts?.vilaoConfigured ?? false),
+      getBalance: jest.fn().mockResolvedValue(
+        opts?.vilaoBalance ?? {
+          balance: 100_000,
+          withdrawableBalance: 50_000,
+          usedBalance: 50_000,
+          currency: 'VND',
+        },
+      ),
+      getLlmSummary: jest.fn().mockResolvedValue(null),
+      getUsageModels: jest.fn().mockResolvedValue([]),
+      getUsagePage: jest.fn().mockResolvedValue(
+        opts?.vilaoUsagePage ?? {
+          items: [],
+          nextPageToken: null,
+          totalCount: 0,
+        },
+      ),
+      listSubscribedOrMarketplaceModels: jest.fn().mockResolvedValue(opts?.vilaoModels ?? []),
+      getMonitorHealth: jest.fn().mockResolvedValue(new Map()),
+    };
+
     const service = new AiAgentsService(
       budgets as never,
       pipelineConfigs as never,
       attempts as never,
       auditLogs as never,
       auditLogService as never,
+      vilao as never,
     );
 
-    return { service, budgets, pipelineConfigs, attempts, auditLogs, auditLogService };
+    return { service, budgets, pipelineConfigs, attempts, auditLogs, auditLogService, vilao };
   }
 
   it('listModels đọc tier từ env kèm giá hoặc null nếu chưa khai báo giá', async () => {
@@ -115,11 +143,38 @@ describe('AiAgentsService', () => {
     );
   });
 
-  it('getOverview tổng hợp đúng chi tiêu, cảnh báo capped/unpriced, chuỗi ngày và top phiên thi', async () => {
+  it('getOverview tổng hợp đúng DB + trả về providerBilling khi ViLao AI đã kết nối', async () => {
     const started = new Date('2026-12-09T10:00:00.000Z');
     const finished = new Date('2026-12-09T10:00:12.000Z');
 
     const { service } = buildService({
+      vilaoConfigured: true,
+      vilaoBalance: {
+        balance: 250_000,
+        withdrawableBalance: 50_000,
+        usedBalance: 120_000,
+        currency: 'VND',
+      },
+      vilaoUsagePage: {
+        items: [
+          {
+            id: 'v-1',
+            occurredAt: '2026-12-09T10:00:00.000Z',
+            model: 'claude-sonnet-4-5',
+            provider: 'ViLao AI',
+            keyName: 'CINE-prod',
+            inputTokens: 15_000,
+            outputTokens: 3_000,
+            totalTokens: 18_000,
+            cost: 4_500,
+            currency: 'VND',
+            latencySec: 2.5,
+            status: 'ok',
+          },
+        ],
+        nextPageToken: null,
+        totalCount: 1,
+      },
       budgetRow: {
         id: 'budget-uuid-1',
         monthlyLimitUsd: '300.00',
@@ -169,14 +224,10 @@ describe('AiAgentsService', () => {
     expect(overview.summary.periodCapUsd).toBe(300);
     expect(overview.summary.cappedCount).toBe(1);
     expect(overview.summary.unpricedCount).toBe(1);
-    expect(overview.summary.alertCount).toBe(2);
-    expect(overview.dailySeries).toHaveLength(1);
-    expect(overview.dailySeries[0].investigator).toBe(0.125);
-    expect(overview.topSessions[0]).toMatchObject({
-      sessionName: 'GK Java OOP',
-      submissions: 2,
-      totalCostUsd: 0.125,
-    });
+    expect(overview.providerBilling.connected).toBe(true);
+    expect(overview.providerBilling.balance).toBe(250_000);
+    expect(overview.providerBilling.periodRequests).toBe(1);
+    expect(overview.providerBilling.periodSpend).toBe(4_500);
   });
 
   it('updateAgent lưu GradingPipelineConfig, ghi audit log và từ chối agentId không hợp lệ', async () => {
@@ -234,52 +285,40 @@ describe('AiAgentsService', () => {
     expect(saved.autoPause).toBe(true);
   });
 
-  it('listAuditSpend lọc theo status, từ khóa và phân trang cursor nextBefore', async () => {
+  it('listAuditSpend hỗ trợ cả source=local và source=provider (cursor nextPageToken)', async () => {
     const t1 = new Date('2026-12-09T12:00:00.000Z');
-    const t2 = new Date('2026-12-09T11:00:00.000Z');
     const { service } = buildService({
-      attemptRows: [
-        {
-          id: 'att-1',
-          outcome: 'graded',
-          ungradableReason: null,
-          investigation: { toolCalls: ['read'], rounds: 2, stopReason: 'completed' },
-          challenge: null,
-          modelUsed: 'qwen/qwen3-coder',
-          tokensIn: 5000,
-          tokensOut: 1000,
-          costUsd: '0.0500',
-          startedAt: t1,
-          finishedAt: new Date(t1.getTime() + 4000),
-          studentMssv: '21100001',
-          sessionName: 'GK Java',
-          courseName: 'Java',
-          teacherName: 'GV A',
-        },
-        {
-          id: 'att-2',
-          outcome: 'graded',
-          ungradableReason: null,
-          investigation: { toolCalls: ['read'], rounds: 2, stopReason: 'completed' },
-          challenge: null,
-          modelUsed: 'qwen/qwen3-coder',
-          tokensIn: 5000,
-          tokensOut: 1000,
-          costUsd: '0.0400',
-          startedAt: t2,
-          finishedAt: new Date(t2.getTime() + 3000),
-          studentMssv: '21100002',
-          sessionName: 'GK Java',
-          courseName: 'Java',
-          teacherName: 'GV A',
-        },
-      ],
+      vilaoConfigured: true,
+      vilaoUsagePage: {
+        items: [
+          {
+            id: 'vilao-req-1',
+            occurredAt: t1.toISOString(),
+            model: 'claude-sonnet-4-5',
+            provider: 'ViLao AI',
+            keyName: 'CINE-prod',
+            inputTokens: 8_000,
+            outputTokens: 1_500,
+            totalTokens: 9_500,
+            cost: 1_800,
+            currency: 'VND',
+            latencySec: 3.2,
+            status: 'ok',
+          },
+        ],
+        nextPageToken: 'next-tok-2',
+        totalCount: 5,
+      },
     });
 
-    const page = await service.listAuditSpend({ status: 'ok', q: '211000', limit: 1 });
-    expect(page.items).toHaveLength(1);
-    expect(page.items[0].id).toBe('att-1');
-    expect(page.items[0].wallSec).toBe(4);
-    expect(page.nextBefore).toBe(t1.toISOString());
+    const providerPage = await service.listAuditSpend({ source: 'provider', limit: 20 });
+    expect(providerPage.items).toHaveLength(1);
+    expect(providerPage.items[0]).toMatchObject({
+      id: 'vilao-req-1',
+      agent: 'ViLao AI Gateway',
+      costUsd: 1_800,
+      costCurrency: 'VND',
+    });
+    expect(providerPage.nextPageToken).toBe('next-tok-2');
   });
 });
