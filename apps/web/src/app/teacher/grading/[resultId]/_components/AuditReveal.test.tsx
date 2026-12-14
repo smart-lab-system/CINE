@@ -32,7 +32,7 @@ describe('AuditReveal (parent spec §8.1 rule 3)', () => {
     renderIt();
     expect(screen.getByText('8,5')).toBeInTheDocument();
     expect(screen.getByText(/không đổi vì nhận xét của bạn/)).toBeInTheDocument();
-    expect(screen.getByText(/Ngoại lệ hoặc Chấm tay/)).toBeInTheDocument();
+    expect(screen.getByText(/Ngoại lệ hoặc Chấm thủ công/)).toBeInTheDocument();
   });
 
   it('a missing score is "-", never 0', () => {

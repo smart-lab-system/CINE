@@ -7,7 +7,7 @@ import { EntityManager } from 'typeorm';
  * sửa thước không đẻ ra hai kỳ thi.
  *
  * "Mang điểm" gồm ba nguồn: điểm AI, một dòng review có điểm (bài không chấm được mà giảng viên
- * chấm tay), và một lượt tính điểm (đường `investigator`). "Đang chấm" đếm cả `ai_graded`: lô
+ * chấm thủ công), và một lượt tính điểm (đường `investigator`). "Đang chấm" đếm cả `ai_graded`: lô
  * đang chạy mà chưa bài nào ra điểm vẫn là hai thước trong một phiên.
  *
  * Một hàm tự do nhận `EntityManager`, không phải method của service: `GradingService` và

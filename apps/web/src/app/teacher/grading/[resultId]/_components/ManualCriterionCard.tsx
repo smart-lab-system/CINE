@@ -7,7 +7,7 @@ import type { ReviewCriterion } from '@/lib/api/grading';
 import { hueFor } from './AnswerPane';
 
 /**
- * Một tiêu chí khi không có điểm AI để hiện (AI hỏng, hoặc môn chấm tay):
+ * Một tiêu chí khi không có điểm AI để hiện (AI hỏng, hoặc môn chấm thủ công):
  * không verdict/trích dẫn/độ tin cậy từ model. Khác `CriterionCard`.
  */
 export function ManualCriterionCard({
@@ -31,7 +31,7 @@ export function ManualCriterionCard({
   /** Tiêu đề: nhảy tới highlight trong bài làm (nếu có). */
   onSelectTitle?: () => void;
   onChange: (next: Partial<ReviewCriterion>) => void;
-  /** Nhãn badge - môn chấm tay dùng câu khác. */
+  /** Nhãn badge - môn chấm thủ công dùng câu khác. */
   badgeLabel?: string;
 }) {
   const steps = Array.from(new Set([0, Math.round(maxPoints * 50) / 100, maxPoints]));
@@ -109,7 +109,7 @@ export function ManualCriterionCard({
           <Badge variant="warning">{badgeLabel}</Badge>
 
           <div className="flex flex-col gap-2">
-            <span className="section-label">Chấm tay</span>
+            <span className="section-label">Chấm thủ công</span>
             <div className="flex flex-wrap items-center gap-2">
               {steps.map((value) => (
                 <button

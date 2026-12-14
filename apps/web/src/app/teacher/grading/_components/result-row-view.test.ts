@@ -44,6 +44,19 @@ describe('resultRowView', () => {
     expect(resultRowView(result(), ctx).method).toBeNull();
   });
 
+  it('môn chấm tay: không method chip; Vì sao = Bài chấm thủ công', () => {
+    const view = resultRowView(
+      result({
+        pipeline: 'one_shot',
+        deliverableType: 'code_project',
+        status: 'flagged_for_review',
+      }),
+      { ...ctx, usesAiGrading: false },
+    );
+    expect(view.method).toBeNull();
+    expect(view.reason).toBe('Bài chấm thủ công');
+  });
+
   it('makeup label uses the home class name, falling back to its id', () => {
     expect(resultRowView(result({ homeClassId: 'other', homeClassName: 'N09' }), ctx).makeup).toBe('Thi bù - N09');
     expect(resultRowView(result({ homeClassId: 'other', homeClassName: null }), ctx).makeup).toBe('Thi bù - other');

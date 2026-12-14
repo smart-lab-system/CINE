@@ -98,6 +98,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
       status={status}
       ungradableReason={ungradableReason}
       onOpenManualScore={showManualScore ? () => setOpenManual(true) : undefined}
+      courseCode={session?.courseCode}
       deliverableType={result.deliverableType ?? 'code_project'}
       deliverableLanguage={result.deliverableLanguage ?? null}
     />
@@ -131,7 +132,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
     );
   }
 
-  // Không chấm được VÀ chưa ai chấm tay → màn "không chấm được". Đã chấm tay thì bài CÓ điểm: setManualScore
+  // Không chấm được VÀ chưa ai chấm thủ công → màn "không chấm được". Đã chấm thủ công thì bài CÓ điểm: setManualScore
   // không xoá ungradable_class, nên nếu chỉ nhìn cột đó, trang sẽ vẫn nói "chưa có điểm nào" ngay dưới nhãn
   // "Đã duyệt" (review I2). Bài đó đi tiếp xuống bố cục thường, kèm một dòng nhắc vì sao hệ thống không tự chấm.
   const handGraded = d.ungradableClass !== null && d.currentScoreSource === 'manual';
@@ -173,7 +174,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
       {handGraded && (
         <Alert variant="info">
           <AlertDescription>
-            Hệ thống không tự chấm được bài này ({d.ungradableReason}). Điểm bên dưới do bạn chấm tay.
+            Hệ thống không tự chấm được bài này ({d.ungradableReason}). Điểm bên dưới do bạn chấm thủ công.
           </AlertDescription>
         </Alert>
       )}

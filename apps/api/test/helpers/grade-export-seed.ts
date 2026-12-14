@@ -26,7 +26,7 @@ export interface Teacher {
  *
  *   auto      — đường điều tra, tự quyết → chốt: 8,50 (nguồn `finalized`, có lượt tính)
  *   reviewed  — tự luận, giảng viên duyệt 6,50 → chốt (nguồn `review`, không có lượt tính)
- *   manual    — đường điều tra, giảng viên chấm tay 5,25 → chốt (nguồn `manual`)
+ *   manual    - đường điều tra, giảng viên chấm thủ công 5,25 → chốt (nguồn `manual`)
  */
 export interface FinalizedBase {
   ctx: SeedSession;

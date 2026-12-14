@@ -38,6 +38,11 @@ import {
   type SubmissionPreviewItem,
 } from '@/components/submissions/SubmissionPreviewModal';
 import { AuditReview } from './_components/AuditReview';
+import {
+  ManualContentColumn,
+  ManualCourseBrowseProvider,
+  ManualStructureColumn,
+} from './_components/ManualCourseBrowse';
 
 /** AI còn đang làm việc - chưa duyệt được. */
 const IN_PROGRESS = ['ai_grading', 'ai_graded'];
@@ -64,11 +69,14 @@ export default function GradingDetailPage({
   const results = useGradingResults(sessionId || undefined);
   const readiness = useGradingReadiness(sessionId || undefined);
   const result = results.data?.find((item) => item.id === resultId);
-  // Bài đi đường điều tra là code_project - chưa có bộ đọc nội dung cho nó, nên hỏi chỉ khiến backend đọc kho
-  // file rồi ghi cảnh báo mỗi lần mở trang (review I4).
-  const text = useSubmissionText(result?.pipeline === 'investigator' ? undefined : resultId);
   const overview = useSessionOverview();
   const session = (overview.data ?? []).find((item) => item.id === sessionId);
+  const manualCourse = session?.usesAiGrading === false;
+  // Bài đi đường điều tra / môn chấm thủ công: không cần văn bản inline (zip project
+  // hoặc mở qua «Mở bài nộp»). Hỏi text chỉ khiến backend đọc kho (review I4).
+  const text = useSubmissionText(
+    result?.pipeline === 'investigator' || manualCourse ? undefined : resultId,
+  );
   const rubrics = useRubrics();
   // Theo id của rubric ghim cho phiên: `version` chỉ duy nhất trong một bộ (giảng viên, tên), mà rubric nào
   // cũng bắt đầu ở v1 - tra theo nó có thể đưa nhầm tiêu chí của rubric khác vào form duyệt (review I6).
@@ -86,7 +94,7 @@ export default function GradingDetailPage({
   const criteriaExpandInitialized = useRef(false);
   const [privateNote, setPrivateNote] = useState('');
   const [studentFeedback, setStudentFeedback] = useState('');
-  /** Phản biện + Ghi chú mở/đóng cùng lúc - tránh một cột trống. */
+  /** Hàng trên (Cấu trúc|Ghi chú hoặc Advocate|Ghi chú) mở/đóng cùng lúc. */
   const [topPanelsOpen, setTopPanelsOpen] = useState(false);
 
   function toggleCriterionExpanded(criterionId: string) {
@@ -146,7 +154,7 @@ export default function GradingDetailPage({
     [result],
   );
 
-  // Chấm tay theo rubric: AI hỏng (`ungradableReason`) HOẶC môn không AI
+  // Chấm thủ công theo rubric: AI hỏng (`ungradableReason`) HOẶC môn không AI
   // (flagged, chưa có điểm/tiêu chí AI). `criterionResults` rỗng - dựng từ
   // rubric, mỗi tiêu chí bắt đầu 0đ.
   const needsManualRubric =
@@ -155,7 +163,6 @@ export default function GradingDetailPage({
       (result.status === 'flagged_for_review' &&
         result.aiTotalScore === null &&
         (result.criterionResults?.length ?? 0) === 0));
-  const manualCourse = session?.usesAiGrading === false;
 
   // Điểm khởi đầu: bản giảng viên đã sửa nếu có; nếu cần form tay thì dựng
   // từ RUBRIC; còn lại dựng từ bản AI đề xuất.
@@ -343,8 +350,10 @@ export default function GradingDetailPage({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {readsCode && <Badge variant="info">Chấm bằng đọc mã, không chạy</Badge>}
-          {readiness.data && (
+          {!manualCourse && readsCode && (
+            <Badge variant="info">Chấm bằng đọc mã, không chạy</Badge>
+          )}
+          {!manualCourse && readiness.data && (
             <Badge variant={readiness.data.hasQuestion ? 'accent' : 'warning'}>
               {readiness.data.hasQuestion ? 'Có đề bài' : 'Chỉ có thang chấm'}
             </Badge>
@@ -352,9 +361,11 @@ export default function GradingDetailPage({
           {/* Nói về BẬC MODEL đã trả lời, không về cấu hình phiên: provider
               sàn khai `false` trung thực vì nó chỉ đếm từ khoá. Dùng tông
               trung tính, không phải tông lỗi. */}
-          {result.contextUsedQuestion === false && readiness.data?.hasQuestion && (
-            <Badge variant="default">lượt chấm không dùng đề bài</Badge>
-          )}
+          {!manualCourse &&
+            result.contextUsedQuestion === false &&
+            readiness.data?.hasQuestion && (
+              <Badge variant="default">lượt chấm không dùng đề bài</Badge>
+            )}
           {canForceRegradeAi && sessionId && (
             <RegradeButton
               scope={{ kind: 'force-ai', sessionId, resultId: result.id }}
@@ -364,6 +375,7 @@ export default function GradingDetailPage({
             />
           )}
           {canOfferPlaygroundFromResult({
+            courseCode: session?.courseCode,
             deliverableType: result.deliverableType,
             deliverableLanguage: result.deliverableLanguage,
           }) && (
@@ -415,7 +427,7 @@ export default function GradingDetailPage({
         />
       )}
 
-      {readsCode && (
+      {!manualCourse && readsCode && (
         <Alert variant="info">
           <AlertDescription>
             Bài code này được chấm bằng cách đọc mã, không chạy thử: không có kết quả chạy thử hay bằng chứng tự động.
@@ -428,36 +440,45 @@ export default function GradingDetailPage({
         <Alert variant="warning">
           <AlertDescription>
             {aiFailedToGrade
-              ? `AI không chấm được bài này - ${result.ungradableReason}. Chấm tay các tiêu chí bên dưới.`
-              : 'Môn này chấm tay theo rubric - nhập điểm từng tiêu chí bên dưới rồi Duyệt bài.'}
+              ? `AI không chấm được bài này - ${result.ungradableReason}. Chấm thủ công các tiêu chí bên dưới.`
+              : 'Môn này chấm thủ công theo rubric - nhập điểm từng tiêu chí bên dưới rồi Duyệt bài.'}
           </AlertDescription>
         </Alert>
       )}
 
-      {/* Phản biện | Ghi chú - thu gọn chỉ còn tiêu đề; mở mới hiện khung cố định. */}
-      {((!waitingForCriteria && !manualRubricEntry) || !frozen) && (
+      {/* Hàng trên: môn AI = Phản biện | Ghi chú; môn chấm thủ công = Cấu trúc | Ghi chú.
+          Hàng dưới: Nội dung (file chọn) | Chấm điểm. Provider chỉ khi môn chấm thủ công. */}
+      {(() => {
+        const sections = (
+          <>
+      {((!waitingForCriteria && !manualRubricEntry) || !frozen || manualCourse) && (
         <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
           <div className="min-w-0">
-            {!waitingForCriteria && !manualRubricEntry && (
-              <AdvocatePanel
-                opinion={result.advocateOpinion}
-                hasQuestion={readiness.data?.hasQuestion ?? false}
-                expanded={topPanelsOpen}
-                onExpandedChange={setTopPanelsOpen}
-                suggestions={(result.advocateOpinion?.suggestedVerdicts ?? [])
-                  .map((s) => {
-                    const spec = rubric?.criteria.find((c) => c.id === s.criterionId);
-                    if (!spec) return null;
-                    return {
-                      criterionId: s.criterionId,
-                      suggestedVerdict: s.suggestedVerdict,
-                      maxPoints: spec.maxPoints,
-                      label: spec.description,
-                    };
-                  })
-                  .filter((s): s is NonNullable<typeof s> => s !== null)}
-                onApply={(criterionId, next) => update(criterionId, next)}
-              />
+            {manualCourse ? (
+              <ManualStructureColumn expanded={topPanelsOpen} onExpandedChange={setTopPanelsOpen} />
+            ) : (
+              !waitingForCriteria &&
+              !manualRubricEntry && (
+                <AdvocatePanel
+                  opinion={result.advocateOpinion}
+                  hasQuestion={readiness.data?.hasQuestion ?? false}
+                  expanded={topPanelsOpen}
+                  onExpandedChange={setTopPanelsOpen}
+                  suggestions={(result.advocateOpinion?.suggestedVerdicts ?? [])
+                    .map((s) => {
+                      const spec = rubric?.criteria.find((c) => c.id === s.criterionId);
+                      if (!spec) return null;
+                      return {
+                        criterionId: s.criterionId,
+                        suggestedVerdict: s.suggestedVerdict,
+                        maxPoints: spec.maxPoints,
+                        label: spec.description,
+                      };
+                    })
+                    .filter((s): s is NonNullable<typeof s> => s !== null)}
+                  onApply={(criterionId, next) => update(criterionId, next)}
+                />
+              )
             )}
           </div>
           <div className="min-w-0">
@@ -525,32 +546,36 @@ export default function GradingDetailPage({
       )}
 
       <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
-        <Card className="flex h-full min-h-0 max-h-[min(80vh,42rem)] flex-col overflow-hidden">
-          <CardHeader className="shrink-0 border-b border-border/70 px-4 py-4">
-            <CardTitle className="text-h3">Bài làm</CardTitle>
-          </CardHeader>
-          <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 py-4">
-            {text.data ? (
-              <AnswerPane
-                text={text.data}
-                layout={readsCode ? 'code' : 'essay'}
-                criterionIndexOf={criterionIndexOf}
-                visibleCriterionIds={visibleCriterionIds}
-                activeCriterionId={activeCriterionId}
-                highlightScrollSignal={highlightScrollSignal}
-                onSelectCriterion={selectCriterion}
-                onPin={frozen ? undefined : pinEvidence}
-              />
-            ) : (
-              <p className="text-small text-muted-foreground">Chưa tải được nội dung bài làm.</p>
-            )}
-            {!frozen && (
-              <p className="shrink-0 border-l-2 border-border pl-2.5 text-caption text-muted-foreground">
-                Bôi đen một đoạn trong bài làm để gán nó làm minh chứng cho tiêu chí đang chọn.
-              </p>
-            )}
-          </CardContent>
-        </Card>
+        {manualCourse ? (
+          <ManualContentColumn className="max-h-[min(80vh,42rem)]" />
+        ) : (
+          <Card className="flex h-full min-h-0 max-h-[min(80vh,42rem)] flex-col overflow-hidden">
+            <CardHeader className="shrink-0 border-b border-border/70 px-4 py-4">
+              <CardTitle className="text-h3">Bài làm</CardTitle>
+            </CardHeader>
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 py-4">
+              {text.data ? (
+                <AnswerPane
+                  text={text.data}
+                  layout={readsCode ? 'code' : 'essay'}
+                  criterionIndexOf={criterionIndexOf}
+                  visibleCriterionIds={visibleCriterionIds}
+                  activeCriterionId={activeCriterionId}
+                  highlightScrollSignal={highlightScrollSignal}
+                  onSelectCriterion={selectCriterion}
+                  onPin={frozen ? undefined : pinEvidence}
+                />
+              ) : (
+                <p className="text-small text-muted-foreground">Chưa tải được nội dung bài làm.</p>
+              )}
+              {!frozen && (
+                <p className="shrink-0 border-l-2 border-border pl-2.5 text-caption text-muted-foreground">
+                  Bôi đen một đoạn trong bài làm để gán nó làm minh chứng cho tiêu chí đang chọn.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         <Card className="flex h-full min-h-0 max-h-[min(80vh,42rem)] flex-col overflow-hidden">
           <CardHeader className="shrink-0 gap-2 border-b border-border/70 px-4 py-4">
@@ -561,8 +586,14 @@ export default function GradingDetailPage({
                   <span className="text-h3 tabular-nums">{total}</span>
                   <span className="text-caption text-muted-foreground">
                     {' '}
-                    / {rubric?.totalPoints ?? '-'} · AI đề xuất{' '}
-                    <span className="tabular-nums">{result.aiTotalScore ?? '-'}</span>
+                    / {rubric?.totalPoints ?? '-'}
+                    {!manualCourse && (
+                      <>
+                        {' '}
+                        · AI đề xuất{' '}
+                        <span className="tabular-nums">{result.aiTotalScore ?? '-'}</span>
+                      </>
+                    )}
                   </span>
                 </p>
               )}
@@ -608,7 +639,11 @@ export default function GradingDetailPage({
                         draft={row}
                         active={expandedCriterionIds.has(row.criterionId)}
                         onActivate={() => toggleCriterionExpanded(row.criterionId)}
-                        onSelectTitle={() => focusCriterionHighlight(row.criterionId)}
+                        onSelectTitle={
+                          manualCourse
+                            ? undefined
+                            : () => focusCriterionHighlight(row.criterionId)
+                        }
                         onChange={(patch) => update(row.criterionId, patch)}
                         badgeLabel={
                           aiFailedToGrade ? 'AI chưa chấm tiêu chí này' : 'Nhập điểm theo rubric'
@@ -649,6 +684,14 @@ export default function GradingDetailPage({
           </CardContent>
         </Card>
       </div>
+          </>
+        );
+        return manualCourse && previewItems[0] ? (
+          <ManualCourseBrowseProvider item={previewItems[0]}>{sections}</ManualCourseBrowseProvider>
+        ) : (
+          sections
+        );
+      })()}
 
       {published && !frozen && (
         <Alert variant="warning">

@@ -121,7 +121,7 @@ describe('PreparePanel - start button (spec §3.7)', () => {
     expect(startButton()).toBeEnabled();
   });
 
-  it('môn chấm tay: nút "chấm tay", không đòi gói test, copy không nói AI chạy trên máy chủ', () => {
+  it('môn chấm thủ công: nút "chấm thủ công", không đòi gói test, copy không nói AI chạy trên máy chủ', () => {
     h.detail = detail({
       requiredDeliverables: [
         {
@@ -135,7 +135,7 @@ describe('PreparePanel - start button (spec §3.7)', () => {
       ],
     });
     renderPanel({ usesAiGrading: false, courseCode: '4220002399' });
-    expect(screen.getByRole('button', { name: /Bắt đầu chấm tay 32 bài/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Bắt đầu chấm thủ công 32 bài/ })).toBeEnabled();
     expect(screen.getByText(/không dùng AI/)).toBeInTheDocument();
     expect(screen.queryByText(/đóng trang không dừng việc chấm/)).not.toBeInTheDocument();
   });

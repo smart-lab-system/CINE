@@ -18,7 +18,7 @@ function seedFrom(score: number | null): string {
 }
 
 /**
- * Chấm tay bài này (§2.2 ngoại lệ cấp bài) - điền sẵn điểm hệ thống (T-UI-25), gửi CHUỖI thập phân
+ * Chấm thủ công bài này (§2.2 ngoại lệ cấp bài) - điền sẵn điểm hệ thống (T-UI-25), gửi CHUỖI thập phân
  * (server 400 nếu gửi số). Sau khi lưu, điểm này KHÔNG đổi theo luật hay giá nữa - câu này hiện luôn,
  * không chỉ lúc lỗi, vì đây là hệ quả người bấm nút cần biết TRƯỚC khi bấm.
  *
@@ -98,7 +98,7 @@ function ManualScoreForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Chấm tay bài này</DialogTitle>
+        <DialogTitle>Chấm thủ công bài này</DialogTitle>
       </DialogHeader>
       <p className="text-caption text-muted-foreground">
         Từ lúc lưu, điểm bài này không đổi theo quy tắc hay giá nữa - kể cả khi bạn sửa Bảng lỗi sau đó.
@@ -126,7 +126,7 @@ function ManualScoreForm({
           Huỷ
         </Button>
         <Button loading={setManualScore.isPending} onClick={submit}>
-          {published ? 'Chấm tay và ghi nhật ký' : 'Chấm tay'}
+          {published ? 'Chấm thủ công và ghi nhật ký' : 'Chấm thủ công'}
         </Button>
       </DialogFooter>
     </>

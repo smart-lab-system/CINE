@@ -11,7 +11,7 @@ export interface SessionOverviewItem {
   courseCode: string | null;
   /**
    * `true` = luồng AI (CTDLGT hoặc lớp chưa gắn mã).
-   * `false` = chấm tay theo rubric.
+   * `false` = chấm thủ công theo rubric.
    */
   usesAiGrading: boolean;
   classId: string;

@@ -25,7 +25,7 @@ describe('Danh sách kết quả — điểm hiện tại (e2e)', () => {
   });
   afterAll(async () => app.close());
 
-  it('đường điều tra: lượt tính mới nhất, chấm tay thắng; một-phát: như hôm nay', async () => {
+  it('đường điều tra: lượt tính mới nhất, chấm thủ công thắng; một-phát: như hôm nay', async () => {
     const scores = app.get(ScoreService);
     const ctx = await seedSession(ds, 'view');
     await seedInvestigatorSession(ds, ctx);

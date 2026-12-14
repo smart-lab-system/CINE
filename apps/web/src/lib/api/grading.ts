@@ -780,7 +780,7 @@ export async function setErrorException(
 }
 
 /**
- * Chấm tay bài này - điểm không đổi theo luật hay giá nữa (§2.2 spec chấm;
+ * Chấm thủ công bài này - điểm không đổi theo luật hay giá nữa (§2.2 spec chấm;
  * POST /grading-results/:id/manual-score). `score` PHẢI là chuỗi thập phân
  * ("7", "7.5", "7.25"), không phải số - server 400 nếu gửi number.
  */

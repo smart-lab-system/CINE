@@ -46,6 +46,16 @@ describe('DossierHeader', () => {
     );
   });
 
+  it('ẩn Chạy thử khi bài không thuộc bốn môn web', () => {
+    render(<DossierHeader {...baseProps} />);
+    expect(screen.queryByRole('button', { name: /Chạy thử/i })).not.toBeInTheDocument();
+  });
+
+  it('hiện Chạy thử khi mã môn thuộc bốn môn web', () => {
+    render(<DossierHeader {...baseProps} courseCode="4220002399" />);
+    expect(screen.getByRole('button', { name: /Chạy thử/i })).toBeInTheDocument();
+  });
+
   it('shows MSSV, name, session and room', () => {
     render(<DossierHeader {...baseProps} />);
     expect(screen.getAllByText(/SV20120088/).length).toBeGreaterThan(0);
@@ -79,19 +89,19 @@ describe('DossierHeader', () => {
     expect(openBtn).toHaveFocus();
   });
 
-  it('keeps "Chấm tay bài này" enabled on a finalized result (Review Focus #2) and calls the handler, not a local dialog', () => {
+  it('keeps "Chấm thủ công bài này" enabled on a finalized result (Review Focus #2) and calls the handler, not a local dialog', () => {
     const onOpenManualScore = vi.fn();
     render(<DossierHeader {...baseProps} status="finalized" onOpenManualScore={onOpenManualScore} />);
-    const btn = screen.getByRole('button', { name: 'Chấm tay bài này' });
+    const btn = screen.getByRole('button', { name: 'Chấm thủ công bài này' });
     expect(btn).toBeEnabled();
     fireEvent.click(btn);
     expect(onOpenManualScore).toHaveBeenCalled();
   });
 
-  it('ẩn nút "Chấm tay bài này" khi không truyền onOpenManualScore (đã gộp vào DecisionBlock)', () => {
+  it('ẩn nút "Chấm thủ công bài này" khi không truyền onOpenManualScore (đã gộp vào DecisionBlock)', () => {
     const { onOpenManualScore: _omit, ...withoutManual } = baseProps;
     void _omit;
     render(<DossierHeader {...withoutManual} />);
-    expect(screen.queryByRole('button', { name: 'Chấm tay bài này' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chấm thủ công bài này' })).not.toBeInTheDocument();
   });
 });

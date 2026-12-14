@@ -12,7 +12,7 @@ const RECORDED = new Set(['teacher_reviewed', 'finalized', 'exported']);
 
 const SKIP_TEXT: Record<ConfirmSkipReason, string> = {
   not_flagged: 'bài không còn cờ cần duyệt',
-  has_manual: 'bài đã được chấm tay',
+  has_manual: 'bài đã được chấm thủ công',
   ungradable: 'bài không chấm được',
   no_computation: 'bài chưa có lượt tính điểm',
   not_investigator: 'bài không thuộc luồng điều tra',
@@ -74,12 +74,12 @@ export function DecisionBlock({
 
       {!recorded && !group && groups.isSuccess && (
         <p className="text-caption text-muted-foreground">
-          Bài này không nằm trong nhóm duyệt nhanh nào. Muốn đổi điểm thì chấm tay.
+          Bài này không nằm trong nhóm duyệt nhanh nào. Muốn đổi điểm thì chấm thủ công.
         </p>
       )}
 
       <Button variant="outline" onClick={onOpenManualScore}>
-        Chấm tay…
+        Chấm thủ công…
       </Button>
 
       {confirm.isError && (

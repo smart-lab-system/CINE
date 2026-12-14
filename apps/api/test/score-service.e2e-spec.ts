@@ -198,7 +198,7 @@ describe('ScoreService (e2e)', () => {
     expect(latest!.breakdown.ungradable?.reason).toMatch(/cạn ngân sách/);
     const view = await app.get(GradingService).listForSession(ctx.sessionId);
     expect(view.find((v) => v.id === a.resultId)).toMatchObject({ currentScore: null, currentScoreSource: 'none' });
-    await expect(app.get(TeacherReviewService).finalizeGrades(ctx.sessionId, ctx.teacherId)).rejects.toThrow(/chấm tay/);
+    await expect(app.get(TeacherReviewService).finalizeGrades(ctx.sessionId, ctx.teacherId)).rejects.toThrow(/chấm thủ công/);
     expect((await status(a.resultId)).status).toBe('teacher_reviewed');
   });
 

@@ -138,7 +138,7 @@ describe('Xác nhận hàng loạt theo nhóm lỗi (e2e)', () => {
     const w = await world('b');
     const a = await flagged(w);
     const m = await flagged(w);
-    // Dòng chấm tay trên bài còn gắn cờ: danh sách nhóm không lọc chấm tay, nên bài này nằm trong nhóm.
+    // Dòng chấm thủ công trên bài còn gắn cờ: danh sách nhóm không lọc chấm thủ công, nên bài này nằm trong nhóm.
     await ds.query(
       `INSERT INTO examcollect.teacher_review (grading_result_id, teacher_id, final_score, kind, edited_criteria)
        VALUES ($1, $2, '4.00', 'manual_score', '[]'::jsonb)`,

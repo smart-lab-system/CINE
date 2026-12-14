@@ -57,7 +57,7 @@ describe('regradeRefusal (G3 §4.1) — nothing here needs a database', () => {
   it('a submission-class result says the only way is grading by hand (400)', () => {
     const refusal = regradeRefusal(row({ ungradableClass: 'submission' }));
     expect(refusal).toMatchObject({ code: 'submission_class', status: 400 });
-    expect(refusal?.message).toContain('lối duy nhất là chấm tay');
+    expect(refusal?.message).toContain('lối duy nhất là chấm thủ công');
   });
 
   it('flagged, no score and no class is not an ungradable result (400)', () => {
@@ -67,7 +67,7 @@ describe('regradeRefusal (G3 §4.1) — nothing here needs a database', () => {
   it('the messages are the ones the spec fixes, word for word', () => {
     expect(REGRADE_MESSAGES.in_progress).toMatch(/đang được chấm/);
     expect(REGRADE_MESSAGES.has_score).toMatch(/đã có kết quả/);
-    expect(REGRADE_MESSAGES.submission_class).toMatch(/chấm tay/);
+    expect(REGRADE_MESSAGES.submission_class).toMatch(/chấm thủ công/);
     expect(REGRADE_MESSAGES.not_ungradable).toMatch(/không chấm được/);
   });
 

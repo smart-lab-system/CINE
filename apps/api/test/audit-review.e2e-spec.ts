@@ -79,8 +79,8 @@ describe('Nhận xét kiểm mẫu (e2e)', () => {
     ]);
   });
 
-  // T-SAMP-2, nửa "vẫn là nhãn dù bước sau chọn gì": bất đồng, rồi chấm tay — nhãn không đổi.
-  it('bất đồng với hệ thống vẫn ghi nhãn, và chấm tay sau đó không đụng nhãn', async () => {
+  // T-SAMP-2, nửa "vẫn là nhãn dù bước sau chọn gì": bất đồng, rồi chấm thủ công - nhãn không đổi.
+  it('bất đồng với hệ thống vẫn ghi nhãn, và chấm thủ công sau đó không đụng nhãn', async () => {
     const w = await world('disagree');
 
     const res = await post(w.owner.token, w.resultId, { pickedRuleIds: [w.ten.ruleId], extraErrors: ['  Thiếu chú thích  '] });

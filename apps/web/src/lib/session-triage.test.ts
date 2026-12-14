@@ -110,7 +110,7 @@ describe('scoreCell (every score is currentScore; null is "-", never 0)', () => 
     expect(scoreCell(result({ currentScore: 8.5 }), 'auto')).toEqual({ text: '8,5', tag: 'tạm tính' });
   });
   it('a hand-graded score says so', () => {
-    expect(scoreCell(result({ currentScore: 7, currentScoreSource: 'manual' }), 'reviewed')).toEqual({ text: '7,0', tag: 'chấm tay' });
+    expect(scoreCell(result({ currentScore: 7, currentScoreSource: 'manual' }), 'reviewed')).toEqual({ text: '7,0', tag: 'chấm thủ công' });
   });
   it('a finalised score is final', () => {
     expect(scoreCell(result({ currentScore: 6, currentScoreSource: 'finalized' }), 'finalised')).toEqual({ text: '6,0', tag: 'đã chốt' });
@@ -232,6 +232,13 @@ describe('reasonOf', () => {
   });
   it('a code result graded by reading says so instead of calling itself an essay', () => {
     expect(reasonOf(flagged({ pipeline: 'one_shot', deliverableType: 'code_project' }))).toBe('Bài code chấm bằng đọc mã - luôn do bạn duyệt');
+  });
+  it('môn chấm tay: Vì sao = Bài chấm thủ công', () => {
+    expect(
+      reasonOf(flagged({ pipeline: 'one_shot', deliverableType: 'code_project' }), {
+        manualCourse: true,
+      }),
+    ).toBe('Bài chấm thủ công');
   });
   it('a flagged code result without triage has no reason (the UI points at the dossier)', () => {
     expect(reasonOf(flagged())).toBeNull();

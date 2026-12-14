@@ -19,7 +19,7 @@ describe('currentScore §14.2', () => {
     expect(currentScore({ ...base, pipeline: 'one_shot' })).toEqual({ value: 8.5, source: 'ai' });
   });
 
-  it('investigator: chấm tay thắng cả phiên đã chốt', () => {
+  it('investigator: chấm thủ công thắng cả phiên đã chốt', () => {
     expect(
       currentScore({ ...base, latestManualScore: '5.00', finalized: true, finalizedComputationScore: '9.00', latestComputationScore: '9.50' }),
     ).toEqual({ value: 5, source: 'manual' });

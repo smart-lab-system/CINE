@@ -44,7 +44,7 @@ export class PriceService {
     });
   }
 
-  /** Xem trước một giá — KHÔNG ghi gì (T-POL-5). Chỉ bài của rubric đó; bài chấm tay không tính. */
+  /** Xem trước một giá - KHÔNG ghi gì (T-POL-5). Chỉ bài của rubric đó; bài chấm thủ công không tính. */
   async preview(teacherId: string, rubricErrorId: string, deduction: string | null): Promise<PricePreview> {
     const assignment = await this.assignments.owned(this.ds.manager, teacherId, rubricErrorId);
     const hundredths = deduction === null ? null : parseHundredths(deduction);

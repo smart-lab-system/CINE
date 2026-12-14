@@ -42,7 +42,7 @@ export interface PreflightInput {
    */
   mode?: 'prepare' | 'review';
   /**
-   * `false` = môn chấm tay: không đòi gói test investigator / không nhấn AI
+   * `false` = môn chấm thủ công: không đòi gói test investigator / không nhấn AI
    * trên đáp án mẫu.
    */
   usesAiGrading?: boolean;
@@ -159,7 +159,7 @@ export function preflightOf(input: PreflightInput): {
           : 'Có mã đáp án để chạy thử.'
         : aiGrading
           ? 'Có mã đáp án để chạy thử, nhưng AI chấm chưa có tài liệu đáp án để đọc. Thêm ghi chú hoặc tài liệu nếu muốn AI đối chiếu.'
-          : 'Có mã đáp án để chạy thử - không bắt buộc khi chấm tay theo rubric.',
+          : 'Có mã đáp án để chạy thử - không bắt buộc khi chấm thủ công theo rubric.',
     });
   } else {
     rows.push({
@@ -170,7 +170,7 @@ export function preflightOf(input: PreflightInput): {
         ? 'Chưa có đáp án mẫu.'
         : aiGrading
           ? 'Chưa có - không bắt buộc. Tải mã đáp án (.cpp, .py) để chạy thử, hoặc sinh đáp án mẫu từ đề ở khối "Gói test".'
-          : 'Chưa có - không bắt buộc khi chấm tay theo rubric.',
+          : 'Chưa có - không bắt buộc khi chấm thủ công theo rubric.',
     });
   }
 
@@ -180,7 +180,7 @@ export function preflightOf(input: PreflightInput): {
       key: 'bundle',
       label: 'Gói test',
       status: 'ok',
-      text: 'Môn này chấm tay theo rubric - không cần gói test AI.',
+      text: 'Môn này chấm thủ công theo rubric - không cần gói test AI.',
     });
   } else if (investigators.length === 0) {
     rows.push({ key: 'bundle', label: 'Gói test', status: 'ok', text: 'Phiên không có bài code chạy trong môi trường chạy bài - không cần gói test.' });

@@ -27,7 +27,7 @@ const SOURCE: Record<string, { label: string; pct: number }> = {
 };
 
 const SKIP_TEXT: Record<ConfirmSkipReason, string> = {
-  has_manual: 'bạn đã chấm tay bài này',
+  has_manual: 'bạn đã chấm thủ công bài này',
   not_flagged: 'bài không còn ở trạng thái cần xem',
   ungradable: 'hệ thống không chấm được bài này',
   no_computation: 'chưa có kết quả chấm',

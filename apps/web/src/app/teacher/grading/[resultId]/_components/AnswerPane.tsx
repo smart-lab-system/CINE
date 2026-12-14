@@ -219,7 +219,7 @@ export function AnswerPane({
           Hệ thống <span className="font-semibold">chưa đọc được nội dung</span> bài làm này -
           định dạng chưa đọc được (ví dụ <span className="font-mono">.pdf</span>,{' '}
           <span className="font-mono">.rar</span>, ảnh, hoặc zip không có file mã nguồn). Tải
-          file gốc về để chấm tay.
+          file gốc về để chấm thủ công.
         </p>
       ) : (
         <div

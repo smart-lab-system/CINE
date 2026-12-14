@@ -21,6 +21,7 @@ import {
   type PlaygroundLanguage,
   type PlaygroundRun,
 } from '@/lib/api/playground';
+import { gradingPreviewRedirectUrl, openGradingPreview } from '@/lib/playground-grading-launch';
 
 const LANGUAGES: { value: PlaygroundLanguage; label: string }[] = [
   { value: 'static', label: 'Web tĩnh (HTML/CSS/JS)' },
@@ -85,7 +86,11 @@ function TeacherPlaygroundPageInner() {
         : `/teacher/grading/${resultIdParam}`
       : null;
 
-  const applyAndMaybeExecute = async (existing: PlaygroundRun) => {
+  const applyAndMaybeExecute = async (
+    existing: PlaygroundRun,
+    opts?: { autoPickEntry?: boolean },
+  ) => {
+    const autoPickEntry = opts?.autoPickEntry !== false;
     setLanguage(existing.language);
     setSource(SAMPLES[existing.language] ?? '');
     setFiles(null);
@@ -101,13 +106,16 @@ function TeacherPlaygroundPageInner() {
     if (existing.status === 'needs_entry') {
       const entry = existing.candidates?.[0] ?? '';
       setEntryChoice(entry);
-      if (entry) {
+      if (entry && autoPickEntry) {
         setPhase('Đang xếp hàng chạy (Docker / npm build)…');
         const started = await executePlaygroundRun(existing.id, entry);
         setRun(started);
         setPhase(null);
         return;
       }
+      setRun(existing);
+      setPhase(null);
+      return;
     }
     setRun(existing);
     setPhase(null);
@@ -126,9 +134,13 @@ function TeacherPlaygroundPageInner() {
       try {
         const created = await createPlaygroundRunFromGradingResult(resultIdParam);
         if (cancelled) return;
-        await applyAndMaybeExecute(created);
+        await applyAndMaybeExecute(created, { autoPickEntry: false });
         if (cancelled) return;
-        const qs = new URLSearchParams({ runId: created.id, resultId: resultIdParam });
+        const qs = new URLSearchParams({
+          runId: created.id,
+          resultId: resultIdParam,
+          fromGrading: '1',
+        });
         if (sessionIdParam) qs.set('sessionId', sessionIdParam);
         window.history.replaceState(null, '', `/teacher/playground?${qs.toString()}`);
       } catch (e) {
@@ -156,7 +168,7 @@ function TeacherPlaygroundPageInner() {
       try {
         const existing = await getPlaygroundRun(runIdParam);
         if (cancelled) return;
-        await applyAndMaybeExecute(existing);
+        await applyAndMaybeExecute(existing, { autoPickEntry: !fromGrading });
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
       } finally {
@@ -170,7 +182,7 @@ function TeacherPlaygroundPageInner() {
     return () => {
       cancelled = true;
     };
-  }, [runIdParam, loadedRunId]);
+  }, [runIdParam, loadedRunId, fromGrading]);
 
   const onLanguageChange = (next: PlaygroundLanguage) => {
     setLanguage(next);
@@ -223,6 +235,12 @@ function TeacherPlaygroundPageInner() {
       window.clearInterval(id);
     };
   }, [run]);
+
+  const previewRedirect = gradingPreviewRedirectUrl(fromGrading, run);
+  useEffect(() => {
+    if (!previewRedirect) return;
+    openGradingPreview(previewRedirect);
+  }, [previewRedirect]);
 
   const startExecute = async (created: PlaygroundRun) => {
     setRun(created);
@@ -320,6 +338,61 @@ function TeacherPlaygroundPageInner() {
   ]
     .filter(Boolean)
     .join('\n');
+
+  if (fromGrading) {
+    return (
+      <div className="flex max-w-lg flex-col gap-4">
+        {gradingBackHref ? (
+          <Link
+            href={gradingBackHref}
+            className="flex w-fit items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Quay lại bài chấm
+          </Link>
+        ) : null}
+        <PageHeader
+          title="Đang mở giao diện"
+          description="Giải nén bài nộp và khởi động preview. Tab này chuyển sang giao diện bài khi sẵn sàng. Preview tự tắt khi hết hạn."
+        />
+        {run?.status === 'needs_entry' ? (
+          <div className="rounded-md border border-border p-3">
+            <p className="text-sm font-medium">Chọn file HTML để mở</p>
+            <select
+              className="mt-2 flex h-10 w-full rounded-md border border-border bg-surface px-3 text-sm"
+              value={entryChoice}
+              onChange={(e) => setEntryChoice(e.target.value)}
+            >
+              {(run.candidates ?? []).map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              className="mt-2"
+              onClick={() => void onConfirmEntry()}
+              disabled={busy || !entryChoice}
+            >
+              Mở file này
+            </Button>
+          </div>
+        ) : null}
+        {phase ? <p className="text-sm text-muted-foreground">{phase}</p> : null}
+        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {run?.status === 'failed' && run.error && run.error !== error ? (
+          <p className="text-sm text-destructive">{run.error}</p>
+        ) : null}
+        {previewRedirect ? (
+          <p className="text-sm text-muted-foreground">Đang chuyển sang giao diện bài…</p>
+        ) : null}
+        {!phase && !error && !previewRedirect && run?.status !== 'needs_entry' && run?.status !== 'failed' ? (
+          <p className="text-sm text-muted-foreground">Đang khởi động…</p>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">

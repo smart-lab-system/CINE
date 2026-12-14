@@ -31,9 +31,9 @@ const skip = (reason: ConfirmSkipReason): ConfirmVerdict => ({ kind: 'skip', rea
  * Bài này có được xác nhận không. Hàm thuần; thứ tự kiểm là thứ tự lý do được báo khi một bài vướng nhiều lý do:
  *
  * 1. Trạng thái trước: chỉ `flagged_for_review` mới có chỗ để xác nhận. Bài đã duyệt, đã chốt hay đang kiểm mẫu đều
- *    `not_flagged` — kể cả bài đã chấm tay (thường đã `teacher_reviewed`).
+ *    `not_flagged` - kể cả bài đã chấm thủ công (thường đã `teacher_reviewed`).
  * 2. `not_investigator`: bài một-phát không có lượt tính để trỏ tới.
- * 3. `has_manual`: chấm tay khoá bài khỏi mọi lượt tính lại (§2.2); chấp nhận "điểm của hệ thống" lên trên đó là ghi
+ * 3. `has_manual`: chấm thủ công khoá bài khỏi mọi lượt tính lại (§2.2); chấp nhận "điểm của hệ thống" lên trên đó là ghi
  *    một quyết định trái với điểm hiện tại của bài.
  * 4. `ungradable`: lớp không chấm được, hoặc lượt tính mới nhất dưới sàn (điểm null) — `system_confirm` đòi điểm.
  * 5. `no_computation`: không có lượt tính nào để trỏ `confirmed_computation_id` tới.

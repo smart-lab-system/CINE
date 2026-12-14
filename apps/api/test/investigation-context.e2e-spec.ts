@@ -76,7 +76,7 @@ describe('InvestigationContextService (e2e)', () => {
     expect(await contexts.build(resultId)).toMatchObject({ kind: 'ungradable', class: 'system', reason: expect.stringMatching(/đề bài/) });
   });
 
-  it('bài nộp RAR → submission (chấm tay)', async () => {
+  it('bài nộp RAR → submission (chấm thủ công)', async () => {
     const s = await seedCodeSession(ds, storage, 'ic-rar');
     const { resultId } = await seedCodeSubmission(ds, storage, s, Buffer.concat([Buffer.from('Rar!\x1a\x07\x00', 'latin1'), Buffer.alloc(32)]));
     expect(await contexts.build(resultId)).toMatchObject({ kind: 'ungradable', class: 'submission' });

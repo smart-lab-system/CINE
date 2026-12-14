@@ -29,17 +29,20 @@ export function ResultsTable({
   results,
   filter,
   onFilterChange,
+  usesAiGrading,
 }: {
   sessionId: string;
   sessionClassId: string | null;
   results: GradingResult[];
   filter: ResultsFilter;
   onFilterChange: (filter: ResultsFilter) => void;
+  /** `false` = môn chấm tay: không chip đọc mã / banner chung. */
+  usesAiGrading?: boolean;
 }) {
   const narrow = useMediaQuery(NARROW_LIST_QUERY);
   const counts = countStates(results);
   const shown = sortByState(filter === 'all' ? results : results.filter((r) => stateOf(r) === filter));
-  const views = shown.map((r) => resultRowView(r, { sessionId, sessionClassId }));
+  const views = shown.map((r) => resultRowView(r, { sessionId, sessionClassId, usesAiGrading }));
   const sharedReadingCode = views.length >= 2 && views.every((v) => v.method === 'reading-code');
   const showMethodChip = !sharedReadingCode;
 

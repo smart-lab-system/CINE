@@ -21,7 +21,7 @@ describe('Đầu vào lượt tính (e2e)', () => {
   afterAll(async () => app.close());
 
 
-  it('ngữ cảnh: rubric theo thứ tự, ca của gói ghim, ngoại lệ MỚI NHẤT của từng luật thắng, có chấm tay hay chưa', async () => {
+  it('ngữ cảnh: rubric theo thứ tự, ca của gói ghim, ngoại lệ MỚI NHẤT của từng luật thắng, có chấm thủ công hay chưa', async () => {
     const ctx = await seedSession(ds, 'si-ctx');
     const { bundleId } = await seedInvestigatorSession(ds, ctx);
     const rule = await seedRule(ds, ctx.teacherId, 'sai_bien', 'tinh_dung', { kind: 'test_group_failed', group: 'bien' });

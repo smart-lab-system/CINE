@@ -2,7 +2,7 @@ import { confirmVerdict, type ConfirmCandidate } from './review-group-confirm';
 
 const C1 = 'c0000000-0000-4000-8000-000000000001';
 
-/** Bài đủ điều kiện: gắn cờ, đường điều tra, không chấm tay, chấm được, có lượt tính mang điểm, nằm trong nhóm. */
+/** Bài đủ điều kiện: gắn cờ, đường điều tra, không chấm thủ công, chấm được, có lượt tính mang điểm, nằm trong nhóm. */
 function eligible(over: Partial<ConfirmCandidate> = {}): ConfirmCandidate {
   return {
     status: 'flagged_for_review',
@@ -34,7 +34,7 @@ describe('confirmVerdict', () => {
     });
   });
 
-  it('có dòng chấm tay → has_manual', () => {
+  it('có dòng chấm thủ công → has_manual', () => {
     expect(confirmVerdict(eligible({ hasManualScore: true }))).toEqual({ kind: 'skip', reason: 'has_manual' });
   });
 
@@ -61,7 +61,7 @@ describe('confirmVerdict', () => {
     expect(confirmVerdict(eligible({ inGroup: false }))).toEqual({ kind: 'other_group' });
   });
 
-  it('nhiều lý do cùng lúc: báo theo thứ tự trạng thái → đường → chấm tay → không chấm được → không lượt tính', () => {
+  it('nhiều lý do cùng lúc: báo theo thứ tự trạng thái → đường → chấm thủ công → không chấm được → không lượt tính', () => {
     const all = { ungradableClass: 'system', hasManualScore: true, latestComputation: null, inGroup: false };
     expect(confirmVerdict(eligible({ ...all, status: 'teacher_reviewed', pipeline: 'one_shot' }))).toMatchObject({ reason: 'not_flagged' });
     expect(confirmVerdict(eligible({ ...all, pipeline: 'one_shot' }))).toMatchObject({ reason: 'not_investigator' });

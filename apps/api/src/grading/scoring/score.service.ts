@@ -311,7 +311,7 @@ export class ScoreService {
    * gọi. `ruleId` → chỉ bài mà lượt tính mới nhất có lỗi của luật đó; `rubricId` → chỉ bài của
    * rubric đó; `rubricName` → chỉ bài của mọi phiên bản rubric mang tên đó; `noErrors` → chỉ bài mà
    * lượt tính mới nhất có `breakdown.errors` rỗng (lớp bài không lỗi của cầu dao, spec 2026-10-21 §5.3).
-   * Bài chấm tay không bao giờ tính lại (§2.2).
+   * Bài chấm thủ công không bao giờ tính lại (§2.2).
    */
   async recomputeForTeacher(
     m: EntityManager,

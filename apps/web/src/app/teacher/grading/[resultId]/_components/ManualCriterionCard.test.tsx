@@ -72,7 +72,7 @@ describe('ManualCriterionCard', () => {
     expect(screen.queryByText(/AI chưa chấm tiêu chí này/i)).not.toBeInTheDocument();
   });
 
-  it('thu gọn: ẩn form chấm tay, vẫn hiện badge trên header', () => {
+  it('thu gọn: ẩn form chấm thủ công, vẫn hiện badge trên header', () => {
     card({ active: false });
     expect(screen.getByRole('button', { name: /Mở rộng: Xử lý nhất quán dữ liệu/i })).toHaveAttribute(
       'aria-expanded',
@@ -80,7 +80,7 @@ describe('ManualCriterionCard', () => {
     );
     expect(screen.queryByText(/Tối đa .* điểm/i)).not.toBeInTheDocument();
     expect(screen.getByText(/AI chưa chấm tiêu chí này/i)).toBeInTheDocument();
-    expect(screen.queryByText(/^Chấm tay$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Chấm thủ công$/)).not.toBeInTheDocument();
   });
 
   it('viền trái theo hueFor(index), không cứng warning', () => {

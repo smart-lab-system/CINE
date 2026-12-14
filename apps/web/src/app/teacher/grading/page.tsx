@@ -138,6 +138,7 @@ function SessionScreen({
       results={list}
       filter={filter}
       onFilterChange={setFilter}
+      usesAiGrading={session.usesAiGrading}
     />
   );
 

@@ -6,7 +6,7 @@ describe('usesAiGrading', () => {
     expect(usesAiGrading('4220001611')).toBe(true);
   });
 
-  it('môn khác đã gắn catalog → chấm tay', () => {
+  it('môn khác đã gắn catalog → chấm thủ công', () => {
     expect(usesAiGrading('4220002399')).toBe(false);
     expect(usesAiGrading('9999999999')).toBe(false);
   });

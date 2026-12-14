@@ -58,7 +58,7 @@ describe('extractText input limits', () => {
   it('định dạng không đọc được vẫn trả chuỗi rỗng, không ném lỗi', async () => {
     // Chống hồi quy: thêm guard kích thước không được biến ".pdf" từ
     // "không đọc được" thành "lỗi". Chuỗi rỗng là câu trả lời thật ở đây
-    // — nó đẩy bài sang người chấm tay, còn điểm 0 sẽ là một phán xét.
+    // - nó đẩy bài sang người chấm thủ công, còn điểm 0 sẽ là một phán xét.
     const text = await extractText(Buffer.from('%PDF-1.7', 'utf8'), 'Cau1.pdf');
 
     expect(text).toBe('');

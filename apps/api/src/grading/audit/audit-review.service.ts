@@ -48,7 +48,7 @@ export class AuditReviewService {
    *
    * Bài sang `teacher_reviewed`; điểm là lượt tính mới nhất của hệ thống, KHÔNG đổi, và không có dòng
    * `teacher_review` — `finalizeGrades` chốt bài điều tra `teacher_reviewed` không cần nó. Bất đồng thì giảng
-   * viên dùng đường có sẵn (ngoại lệ, chấm tay): giờ mở vì `teacher_reviewed` sửa được.
+   * viên dùng đường có sẵn (ngoại lệ, chấm thủ công): giờ mở vì `teacher_reviewed` sửa được.
    *
    * Cũng trong transaction này: nhãn của cầu dao tự chốt (spec 2026-10-21 §5.3) và, nếu một phạm vi tắt, lượt hạ bậc
    * các bài chưa chốt thuộc phạm vi đó. Lỗi ở đó lùi cả nhận xét kiểm mẫu — không có nhãn nào "đã ghi mà chưa đếm".

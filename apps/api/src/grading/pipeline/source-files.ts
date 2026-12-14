@@ -44,7 +44,7 @@ function declaresHarness(path: string, content: string): boolean {
  */
 export async function sourceFilesOf(bytes: Buffer, declaredFilename: string, language: SandboxLanguage): Promise<SourceFiles> {
   const format = detectArchiveFormat(bytes);
-  if (format === 'rar') return submission('bài nộp dạng RAR — đường chấm điều tra chỉ đọc ZIP; chấm tay');
+  if (format === 'rar') return submission('bài nộp dạng RAR - đường chấm điều tra chỉ đọc ZIP; chấm thủ công');
   if (format === 'unknown') {
     const content = decode(bytes);
     if (content === null) return submission(`bài nộp "${short(declaredFilename)}" không phải file văn bản`);
