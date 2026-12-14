@@ -6,11 +6,19 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { PostgresExceptionFilter } from '../src/common/postgres-exception.filter';
 import { countNoErrorLabelsSinceReset, countRuleLabelsSinceReset } from '../src/grading/auto-breaker/breaker-queries';
+import { largestProductApproaches, qsRecord, qsStoredWith } from '../src/grading/decision/testing/qs-result';
 import { latestComputationRow } from '../src/grading/scoring/score-inputs';
 import { ScoreService } from '../src/grading/scoring/score.service';
 import { createTestAccount } from './helpers/create-account';
-import { forceStatus, seedSession } from './helpers/grading-seed';
-import { seedInvestigatorResult, seedInvestigatorSession, seedPrices, seedRule, storedWith } from './helpers/investigator-seed';
+import { forceStatus, seedResult, seedSession } from './helpers/grading-seed';
+import {
+  seedInvestigatorResult,
+  seedInvestigatorSession,
+  seedPrices,
+  seedQsRubric,
+  seedRule,
+  storedWith,
+} from './helpers/investigator-seed';
 
 /** `sai_bien` máy kiểm (nhóm `bien` fail → lỗi), `ten_bien` model kiểm. */
 const SEEN = [
@@ -77,6 +85,36 @@ describe('Cầu dao tự chốt (e2e)', () => {
     const id = await autoResult(w, withError);
     await forceStatus(ds, id, 'audit_pending', { audit_sampled: true, audit_sampled_at: new Date() });
     return id;
+  }
+  /**
+   * Bài rubric theo câu hỏi của cùng phiên (rubric "Tích lớn nhất" riêng), chấm qua `finishAttempt`: Sliding Window đạt
+   * mọi bước → 7,00, `flagged_for_review` (D5), lượt tính mới nhất có điểm và `breakdown.errors` rỗng — đúng hình
+   * "bài không lỗi" mà phạm vi `noErrors` chọn.
+   */
+  async function qsFlagged(w: World): Promise<string> {
+    const [rubric] = await ds.query(`INSERT INTO examcollect.rubric (version, teacher_id, name) VALUES (1, $1, $2) RETURNING id`, [
+      w.ctx.teacherId,
+      `Rubric QS ${randomUUID()}`,
+    ]);
+    const approaches = await seedQsRubric(
+      ds,
+      rubric.id,
+      largestProductApproaches().map((a) => ({
+        key: a.key,
+        name: a.name,
+        steps: a.steps.map((s) => ({ description: s.description, maxPoints: s.maxPoints })),
+      })),
+    );
+    const { resultId } = await seedResult(ds, { ...w.ctx, rubricId: rubric.id }, 'investigator');
+    const [a] = await ds.query(
+      `INSERT INTO examcollect.grading_attempt (grading_result_id, attempt_no, triggered_by) VALUES ($1, 1, $2) RETURNING id`,
+      [resultId, w.ctx.teacherId],
+    );
+    await ds.query(`UPDATE examcollect.grading_result SET current_attempt_id = $2 WHERE id = $1`, [resultId, a.id]);
+    const meta = { modelUsed: 'm', tokensIn: 100, tokensOut: 20, sandboxHost: null };
+    const out = await scores.finishAttempt(resultId, a.id, qsStoredWith({ approaches: [qsRecord(approaches[0], 'met')] }), meta);
+    expect(out).toMatchObject({ kind: 'scored', outcome: 'flagged', scoreHundredths: 700 });
+    return resultId;
   }
 
   const label = (token: string, resultId: string, picked: string[], extras: string[] = []) =>
@@ -301,6 +339,25 @@ describe('Cầu dao tự chốt (e2e)', () => {
     await resetBreaker(w.owner.token, noError[0].id as string).expect(204);
     await autoResult(w, false);
     expect(await countNoErrorLabelsSinceReset(ds.manager, w.owner.id)).toEqual({ n: 0, disagreements: 0 });
+  });
+
+  it('(i) cầu dao lớp không lỗi mở → bài QS gắn cờ của cùng giảng viên (errors rỗng) không có lượt tính mới; bài rubric chung không lỗi vẫn về duyệt', async () => {
+    const w = await world('i');
+    const qs = await qsFlagged(w);
+    const n1 = await sampled(w, false);
+    const n2 = await sampled(w, false);
+    const clean = await autoResult(w, false);
+
+    await label(w.owner.token, n1, [w.ten.ruleId]).expect(201);
+    await label(w.owner.token, n2, [w.ten.ruleId]).expect(201);
+
+    expect((await breakers(w.owner.id)).filter((b: { scope: string }) => b.scope === 'no_error')).toHaveLength(1);
+    expect(await statusOf(clean)).toBe('flagged_for_review');
+    expect(await reasons(clean)).toEqual(['initial', 'auto_rule_tripped']);
+    // Rubric theo câu hỏi không có lỗi nào để cầu dao lớp không lỗi xét lại (spec B §5.9): điểm của nó không theo bảng lỗi.
+    expect(await statusOf(qs)).toBe('flagged_for_review');
+    expect(await reasons(qs)).toEqual(['initial']);
+    expect((await latestComputationRow(ds.manager, qs))!.score).toBe('7.00');
   });
 
   it('(h) bài không lỗi, giảng viên không chọn gì và không ghi lỗi khác → agree = true, không tắt', async () => {

@@ -40,6 +40,7 @@ vi.mock('./ReferenceForm', () => ({
 vi.mock('./RubricRow', () => ({ RubricRow: () => <div data-testid="rubric-row" /> }));
 vi.mock('./TestBundleCard', () => ({ TestBundleCard: () => <div data-testid="bundle-card" /> }));
 vi.mock('./DeliverableLanguages', () => ({ DeliverableLanguages: () => <div data-testid="deliverable-languages" /> }));
+vi.mock('./AiAgentSelectorCard', () => ({ AiAgentSelectorCard: () => <div data-testid="ai-agent-selector" /> }));
 
 const rubric: Rubric = {
   id: 'ru-1', teacherId: 't', name: 'CTDL', version: 2, isActive: true, totalPoints: 10,

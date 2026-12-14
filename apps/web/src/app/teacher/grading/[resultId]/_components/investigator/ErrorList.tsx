@@ -69,7 +69,7 @@ export function ErrorList({
         </Alert>
       )}
 
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-3">
         {errors.map((error) => {
           const source = SOURCE_LABEL[error.source];
           const rowVerdicts = verdictsByRule.get(error.ruleKey) ?? [];
@@ -81,36 +81,65 @@ export function ErrorList({
           const unverified = unverifiedByRule.has(error.ruleKey);
           const note = investigationNotes.find((n) => n.ruleKey === error.ruleKey)?.note ?? null;
           const title = error.ruleName?.trim() || error.ruleKey;
+          const leftAccent = excluded
+            ? 'border-l-border opacity-75'
+            : refuted
+              ? 'border-l-warning'
+              : unpriced
+                ? 'border-dashed border-l-muted-foreground'
+                : 'border-l-danger';
 
           return (
             <li
               key={error.ruleId}
-              className={`flex flex-col gap-1.5 rounded-md border border-border bg-surface p-3 ${notCounted ? 'opacity-70' : ''}`}
+              className={`overflow-hidden rounded-xl border border-border border-l-4 bg-surface shadow-sm ${leftAccent}`}
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`font-medium ${notCounted ? 'line-through' : ''}`}>{title}</span>
-                {title !== error.ruleKey && (
-                  <span className="font-mono text-caption text-muted-foreground">{error.ruleKey}</span>
-                )}
-                <span className="text-caption text-muted-foreground">· {error.criterionKey}</span>
-                <Badge variant={source.variant}>{source.label}</Badge>
-                <span className="text-caption text-muted-foreground">Chắc chắn {percentOf(source.certaintyPercent / 100)}</span>
-                {unpriced && <Badge variant="warning">Chờ giá - chưa trừ</Badge>}
-                {!notCounted && !unpriced && cappedCriteria.has(error.criterionKey) && (
-                  <Badge variant="outline">Tiêu chí chạm trần</Badge>
-                )}
-                {unverified && !notCounted && (
-                  <Badge variant="warning">Chưa kiểm tra lại được — vẫn bị trừ, nhưng bài không được tự chốt</Badge>
-                )}
-                {excluded && <Badge variant="outline">Đã bỏ cho bài này</Badge>}
-                <span className="ml-auto font-semibold tabular-nums">
+              <div className="flex flex-wrap items-start justify-between gap-3 p-4">
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`text-body font-medium text-foreground ${notCounted ? 'line-through' : ''}`}>
+                      {title}
+                    </span>
+                    {title !== error.ruleKey && (
+                      <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-caption text-muted-foreground">
+                        {error.ruleKey}
+                      </span>
+                    )}
+                    {refuted && <Badge variant="warning">Đề nghị bỏ</Badge>}
+                    {excluded && <Badge variant="outline">Đã bỏ cho bài này</Badge>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-caption text-muted-foreground">· {error.criterionKey}</span>
+                    <Badge variant={source.variant}>{source.label}</Badge>
+                    <span className="text-caption tabular-nums text-muted-foreground">
+                      Chắc chắn {percentOf(source.certaintyPercent / 100)}
+                    </span>
+                    {unpriced && <Badge variant="warning">Chờ giá - chưa trừ</Badge>}
+                    {!notCounted && !unpriced && cappedCriteria.has(error.criterionKey) && (
+                      <Badge variant="outline">Tiêu chí chạm trần</Badge>
+                    )}
+                    {unverified && !notCounted && (
+                      <Badge variant="warning">Chưa kiểm tra lại được — vẫn bị trừ, nhưng bài không được tự chốt</Badge>
+                    )}
+                  </div>
+                </div>
+
+                <span
+                  className={`shrink-0 rounded-lg border px-2.5 py-1 text-body font-bold tabular-nums ${
+                    notCounted || unpriced
+                      ? 'border-border bg-surface-2 text-muted-foreground'
+                      : 'border-danger/30 bg-danger-subtle text-danger-strong'
+                  }`}
+                >
                   {notCounted ? '0' : unpriced ? '-' : formatVnPoints(-error.deductionHundredths! / 100)}
                 </span>
               </div>
 
-              <details open={flagged} className="group">
-                <summary className="cursor-pointer text-small font-medium text-accent-strong">Vì sao bị trừ điểm</summary>
-                <div className="mt-2">
+              <details open={flagged} className="group mx-4 mb-3 overflow-hidden rounded-lg border border-border bg-surface-2">
+                <summary className="cursor-pointer px-3 py-2 text-small font-medium text-accent-strong">
+                  Vì sao bị trừ điểm
+                </summary>
+                <div className="border-t border-border bg-surface p-3">
                   <ErrorEvidence
                     error={error}
                     toolCalls={toolCalls}
@@ -122,12 +151,12 @@ export function ErrorList({
               </details>
 
               {editable && (
-                <div className="flex flex-wrap items-center gap-3 text-small">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-2 px-4 py-2.5 text-small">
                   {refuted && (
-                    <>
+                    <div className="flex flex-wrap items-center gap-3">
                       <Button
                         variant="link"
-                        className="h-auto p-0"
+                        className="h-auto p-0 font-semibold"
                         disabled={busy}
                         onClick={() => setException.mutate({ resultId, ruleId: error.ruleId, direction: 'exclude' })}
                       >
@@ -145,7 +174,7 @@ export function ErrorList({
                         Quyết định này chỉ áp cho bài này và được ghi lại; sau đó chỉ đổi được chiều, không quay về
                         kết luận của hệ thống.
                       </span>
-                    </>
+                    </div>
                   )}
                   {excluded && (
                     <Button

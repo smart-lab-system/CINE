@@ -1,8 +1,11 @@
 import { ensureDefaultProblem, resolveProblemConfig } from '../problem/resolve-problem-config';
+import { resolveProblemConfigByProblem } from '../problem/problem-config-by-id';
 import { EntityManager } from 'typeorm';
 import type { RulePredicate } from '../decision/types';
+import type { QsApproach } from '../qs/qs.types';
 import { currentScore, CurrentScore } from './current-score';
 import { parseHundredths } from './hundredths';
+import { asRubricKind, loadQsApproaches, RubricKind } from './rubric-kind';
 import type { RuleSnapshot, ScoreBreakdown } from './score-core';
 import { readStoredInvestigation, StoredInvestigation } from './stored-investigation';
 
@@ -138,6 +141,10 @@ export interface ScoreContext {
   rubricId: string;
   /** Tên rubric (ổn định qua phiên bản) — nạp lỗi theo dòng áp dụng, không theo id phiên bản. */
   rubricName: string;
+  /** Loại của rubric ĐÃ GHIM (`rubricId`), không theo `pipeline` (spec B, D4). */
+  rubricKind: RubricKind;
+  /** Cách giải + bước của rubric đã ghim khi `rubricKind === 'qs'`; `null` với rubric chung. */
+  qsApproaches: QsApproach[] | null;
   attemptId: string | null;
   stored: StoredInvestigation | null;
   bundleId: string | null;
@@ -168,7 +175,7 @@ export async function loadScoreContext(
   const [row] = await m.query(
     `SELECT g.pipeline, g.status, g.ungradable_class, g.rubric_id_version, g.current_attempt_id,
             s.exam_session_id, es.teacher_id, COALESCE(g.problem_id, dp.id) AS problem_id,
-            rb.name AS rubric_name, a.outcome AS attempt_outcome, a.investigation
+            rb.name AS rubric_name, rb.kind AS rubric_kind, a.outcome AS attempt_outcome, a.investigation
        FROM examcollect.grading_result g
        JOIN examcollect.submission s ON s.id = g.submission_id
        JOIN examcollect.exam_session es ON es.id = s.exam_session_id
@@ -183,7 +190,12 @@ export async function loadScoreContext(
     `SELECT key, max_points FROM examcollect.rubric_criterion WHERE rubric_id = $1 ORDER BY sort_order, created_at, key`,
     [row.rubric_id_version],
   );
-  const testBundleId: string | null = (await resolveProblemConfig(m, row.exam_session_id))?.testBundleId ?? null;
+  // Gói test của CÂU của kết quả (spec B K3): kết quả câu 2 so với ca của gói câu 2 (sàn phủ ca,
+  // `score_computation.test_bundle_id`). Không tìm thấy câu (phiên chưa có câu nào) → câu mặc định như trước.
+  const problemConfig =
+    (row.problem_id ? await resolveProblemConfigByProblem(m, row.problem_id as string) : null) ??
+    (await resolveProblemConfig(m, row.exam_session_id));
+  const testBundleId: string | null = problemConfig?.testBundleId ?? null;
   const cases: { case_key: string; group: string }[] = testBundleId
     ? await m.query(
         `SELECT case_key, "group" FROM examcollect.grading_test_case
@@ -207,6 +219,7 @@ export async function loadScoreContext(
     `SELECT 1 FROM examcollect.teacher_review WHERE grading_result_id = $1 AND kind = 'manual_score' LIMIT 1`,
     [resultId],
   );
+  const rubricKind = asRubricKind(row.rubric_kind);
   return {
     resultId,
     teacherId: row.teacher_id,
@@ -217,6 +230,8 @@ export async function loadScoreContext(
     ungradableClass: row.ungradable_class,
     rubricId: row.rubric_id_version,
     rubricName: row.rubric_name,
+    rubricKind,
+    qsApproaches: rubricKind === 'qs' ? await loadQsApproaches(m, row.rubric_id_version) : null,
     attemptId: row.current_attempt_id,
     stored: storedOverride ?? (row.attempt_outcome === 'graded' ? readStoredInvestigation(row.investigation) : null),
     bundleId: testBundleId,

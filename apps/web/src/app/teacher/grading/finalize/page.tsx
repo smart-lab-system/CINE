@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, ClipboardCheck } from 'lucide-react';
 import { EmptyState } from '@/components/layout/empty-state';
 import { PageHeader } from '@/components/layout/page-header';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -63,15 +64,24 @@ function FinalizeContent() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <nav aria-label="Vị trí" className="flex items-center gap-1.5 text-caption text-muted-foreground">
-        <Link href={`/teacher/grading?sessionId=${sessionId}`} className="flex items-center gap-1 hover:text-foreground">
+    <div className="flex flex-col gap-5">
+      <nav aria-label="Vị trí" className="flex flex-wrap items-center gap-1.5 text-caption text-muted-foreground">
+        <Link
+          href={`/teacher/grading?sessionId=${sessionId}`}
+          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium transition-colors hover:bg-surface-2 hover:text-foreground"
+        >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Chấm điểm
         </Link>
         <span aria-hidden="true">›</span>
-        <span>{session.name}</span>
+        <span className="font-medium text-foreground">{session.name}</span>
+        {session.code && (
+          <Badge variant="default" className="font-mono">
+            {session.code}
+          </Badge>
+        )}
       </nav>
+
       <PageHeader title="Chốt điểm phiên" />
 
       {results.isError ? (

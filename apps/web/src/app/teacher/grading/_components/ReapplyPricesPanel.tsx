@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -41,13 +43,31 @@ export function ReapplyPricesPanel({ sessionId, rulesHref = RULES_PATH }: { sess
   const canApply = plan !== undefined && changes.length > 0 && skipped.length === 0 && !apply.isPending;
 
   return (
-    <section aria-label="Cập nhật mức trừ cho phiên đã chốt" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-h3">Cập nhật mức trừ cho phiên đã chốt</h2>
-        <p className="text-small text-muted-foreground">
-          Đổi giá ở Bảng lỗi không tự đổi điểm phiên đã chốt - bảng giá đã ghim lúc chốt. Muốn áp giá hiện hành, xem
-          trước rồi áp: mỗi bài đổi điểm có một dòng nhật ký.
-        </p>
+    <section
+      aria-label="Cập nhật mức trừ cho phiên đã chốt"
+      className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-sm"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <RefreshCw className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <h2 className="text-h3 text-foreground">Cập nhật mức trừ cho phiên đã chốt</h2>
+          </div>
+          <p className="max-w-2xl text-small text-muted-foreground">
+            Đổi giá ở Bảng lỗi không tự đổi điểm phiên đã chốt - bảng giá đã ghim lúc chốt. Muốn áp giá hiện hành, xem
+            trước rồi áp: mỗi bài đổi điểm có một dòng nhật ký.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button type="button" variant="outline" loading={preview.isPending} onClick={() => preview.mutate()}>
+            Xem trước
+          </Button>
+          {preview.isPending && <span className="text-small text-muted-foreground">Đang tính…</span>}
+          <Button type="button" disabled={!canApply} onClick={() => setConfirming(true)}>
+            {changes.length > 0 ? `Cập nhật mức trừ cho ${changes.length} bài` : 'Cập nhật mức trừ cho phiên đã chốt'}
+          </Button>
+        </div>
       </div>
 
       {done !== null && (
@@ -56,16 +76,6 @@ export function ReapplyPricesPanel({ sessionId, rulesHref = RULES_PATH }: { sess
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="outline" loading={preview.isPending} onClick={() => preview.mutate()}>
-          Xem trước
-        </Button>
-        {preview.isPending && <span className="text-small text-muted-foreground">Đang tính…</span>}
-        <Button type="button" disabled={!canApply} onClick={() => setConfirming(true)}>
-          {changes.length > 0 ? `Cập nhật mức trừ cho ${changes.length} bài` : 'Cập nhật mức trừ cho phiên đã chốt'}
-        </Button>
-      </div>
-
       {preview.isError && (
         <Alert variant="destructive">
           <AlertDescription>{preview.error.message}</AlertDescription>
@@ -73,12 +83,14 @@ export function ReapplyPricesPanel({ sessionId, rulesHref = RULES_PATH }: { sess
       )}
 
       {plan && changes.length === 0 && skipped.length === 0 && (
-        <p className="text-small text-muted-foreground">Giá hiện hành không làm đổi điểm bài nào.</p>
+        <p className="rounded-lg border border-border bg-surface-2 px-3.5 py-2.5 text-small text-muted-foreground">
+          Giá hiện hành không làm đổi điểm bài nào.
+        </p>
       )}
 
       {skipped.length > 0 && (
         <Alert variant="warning">
-          <AlertDescription className="flex flex-col gap-1">
+          <AlertDescription className="flex flex-col gap-1.5">
             <span className="font-semibold">{skipped.length} bài không áp được</span>
             <span>
               Luật lúc chốt có giá nay chưa có giá - công bố như vậy là công bố một lỗi miễn phí, nên máy chủ từ chối cả
@@ -89,11 +101,11 @@ export function ReapplyPricesPanel({ sessionId, rulesHref = RULES_PATH }: { sess
               {[...new Set(skipped.flatMap((s) => s.ruleKeys))].sort().map((key, i) => (
                 <span key={key}>
                   {i > 0 && ', '}
-                  <span className="font-mono">{key}</span>
+                  <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-caption">{key}</span>
                 </span>
               ))}
             </span>
-            <Link href={rulesHref} className="font-semibold underline underline-offset-2">
+            <Link href={rulesHref} className="w-fit font-semibold underline underline-offset-2">
               Đặt giá ở Bảng lỗi
             </Link>
           </AlertDescription>
@@ -101,7 +113,7 @@ export function ReapplyPricesPanel({ sessionId, rulesHref = RULES_PATH }: { sess
       )}
 
       {changes.length > 0 && (
-        <div className="overflow-x-auto rounded-md border border-border">
+        <div className="overflow-x-auto rounded-lg border border-border">
           <Table>
             <TableHeader>
               <TableRow>
@@ -120,7 +132,7 @@ export function ReapplyPricesPanel({ sessionId, rulesHref = RULES_PATH }: { sess
                     <TableCell>
                       <Link
                         href={`/teacher/grading/${c.resultId}?sessionId=${sessionId}`}
-                        className="font-mono text-caption text-accent-strong hover:underline"
+                        className="font-mono text-caption font-semibold text-accent-strong hover:underline"
                       >
                         {c.resultId.slice(0, 8)}
                       </Link>
@@ -128,15 +140,17 @@ export function ReapplyPricesPanel({ sessionId, rulesHref = RULES_PATH }: { sess
                     <TableCell className="tabular-nums">
                       <span>{formatVnPoints(before)}</span> → <span className="font-semibold">{formatVnPoints(after)}</span>
                     </TableCell>
-                    <TableCell className="text-small font-semibold">
-                      {after < before ? '↓ Giảm' : after > before ? '↑ Tăng' : '= Không đổi'}
+                    <TableCell>
+                      <Badge variant={after < before ? 'destructive' : after > before ? 'success' : 'default'}>
+                        {after < before ? '↓ Giảm' : after > before ? '↑ Tăng' : '= Không đổi'}
+                      </Badge>
                     </TableCell>
                     <TableCell className="text-small">
-                      <ul className="flex flex-col gap-0.5">
+                      <ul className="flex flex-col gap-1">
                         {c.changedRules.map((r) => (
                           <li key={r.ruleId} className="flex flex-wrap items-baseline gap-2">
-                            <span className="font-mono">{r.ruleKey}</span>
-                            <span className="tabular-nums">
+                            <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-caption">{r.ruleKey}</span>
+                            <span className="tabular-nums text-foreground">
                               {deduction(r.oldDeduction)} → {deduction(r.newDeduction)}
                             </span>
                           </li>

@@ -281,21 +281,243 @@ export function evaluateRun(scenario: RehearsalScenario, actuals: ActualSubmissi
   };
 }
 
+// ---------------------------------------------------------------------------
+// Rubric theo câu hỏi (QS): đo cách giải, điểm, bằng chứng, thời gian. Thuần, không gọi mạng.
+// ---------------------------------------------------------------------------
+
+/**
+ * Kỳ vọng của MỘT bài QS. Điểm tính bằng hundredths (phần trăm điểm), cùng đơn vị với `scoreHundredths`
+ * của rubric theo câu hỏi. Kỳ vọng phải suy ra từ rubric và đáp án đúng, KHÔNG từ kết quả chạy model.
+ */
+export interface QsRehearsalExpectation {
+  /** Cách giải kỳ vọng. null = bài sai hoàn toàn: không khớp cách giải nào và không vào tỉ lệ khớp. */
+  approachKey: string | null;
+  /** Điểm kỳ vọng (hundredths). null = không kỳ vọng điểm (không đo lệch điểm). */
+  scoreHundredths: number | null;
+  /** Vùng chấp nhận quanh điểm kỳ vọng (hundredths) khi bài mơ hồ: |thực − kỳ vọng| ≤ vùng là đạt. */
+  scoreTolerance?: number;
+}
+
+export interface QsRehearsalScenario extends Omit<RehearsalScenario, 'rubric' | 'rules' | 'submissions'> {
+  qsRubric: { name: string; approaches: { key: string; name: string; steps: { description: string; maxPoints: number }[] }[] };
+  submissions: QsRehearsalSubmission[];
+}
+
+export type QsRehearsalSubmission = Omit<ScenarioSubmission, 'expect'> & { expectQs: QsRehearsalExpectation };
+
+/** Những gì API trả về cho MỘT bài QS sau lượt chấm — đủ để chấm lại theo kỳ vọng. */
+export interface ActualQsSubmission {
+  mssv: string;
+  /** Câu của bài (1 cho phiên một câu). */
+  ordinal?: number;
+  status: string;
+  /** Điểm đã chấm, theo điểm (không phải hundredths). null = không có điểm. */
+  score: number | null;
+  /** `breakdown.qs.selectedApproachKey`: cách giải code đã chọn. */
+  selectedApproachKey: string | null;
+  /**
+   * Đếm theo bước, đơn vị hundredths: `executedCredit` = điểm bước đạt dựa trên lời gọi đã chạy;
+   * `staticCredit` = điểm bước đạt chỉ dựa trên đọc mã. `rejectedSteps` và `mentionedSteps` là số bước.
+   */
+  evidence: { executedCredit: number; staticCredit: number; rejectedSteps: number; mentionedSteps: number };
+  flags: string[];
+  /** Giây kể từ lúc bấm chấm tới khi bài xong; null = chưa xong. */
+  finishedAtSec: number | null;
+  tokens: number | null;
+  costUsd: number | null;
+  /** Vắng = lượt không ghi trường này (thu thập chưa có). */
+  stopReason?: string | null;
+  forcedFinal?: boolean | null;
+  model?: string | null;
+}
+
+export interface QsSubmissionCheck {
+  mssv: string;
+  ordinal: number;
+  label: string;
+  /** `pending`: bài chưa xong (ai_grading hoặc chưa có kết quả). Chỉ `done` mới vào các tỉ lệ. */
+  state: 'done' | 'pending';
+  /** Trạng thái API; `no_result` khi bài chưa có kết quả nào. */
+  status: string;
+  expectedApproachKey: string | null;
+  selectedApproachKey: string | null;
+  /** null khi bài không kỳ vọng cách giải (null) hoặc bài chưa xong. */
+  approachOk: boolean | null;
+  expectedScoreHundredths: number | null;
+  actualScoreHundredths: number | null;
+  /** |thực − kỳ vọng| theo hundredths; null khi không đo được. */
+  scoreDeltaHundredths: number | null;
+  /** null khi không đo được (chưa xong, không có điểm, hoặc không kỳ vọng điểm). */
+  scoreOk: boolean | null;
+  rejectedSteps: number;
+  mentionedSteps: number;
+  flags: string[];
+  forcedFinal: boolean | null;
+  stopReason: string | null;
+  finishedAtSec: number | null;
+}
+
+export interface QsRunSummary {
+  submissions: number;
+  pending: number;
+  /** Bài đã xong nhưng không có điểm (ungradable): không đo lệch điểm, đếm riêng. */
+  unscored: number;
+  /** Chỉ bài đã xong và có kỳ vọng cách giải (null không vào mẫu số). */
+  approachMatch: { matched: number; total: number };
+  scoreOk: number;
+  /** Lệch tuyệt đối theo ĐIỂM (không phải hundredths), làm tròn 2 chữ số. null khi không có bài đo được. */
+  scoreDelta: { mean: number | null; max: number | null };
+  /** Tổng bước bị từ chối / tổng bước được nêu, trên bài đã xong. */
+  rejectedEvidenceRate: number | null;
+  /** Điểm đạt từ bằng chứng tĩnh / tổng điểm đạt, trên bài đã xong. */
+  staticOnlyCreditShare: number | null;
+  costUsd: number | null;
+  wallSec: { p50: number | null; p95: number | null; max: number | null };
+  /** Số bài bị ép trả lời cuối (forcedFinal). */
+  forcedFinal: number;
+  stopReasons: Record<string, number>;
+  /** Số bài mang mỗi cờ (mỗi cờ đếm một lần trên mỗi bài). */
+  flagCounts: Record<string, number>;
+  models: string[];
+}
+
+export interface QsRunRecord {
+  id: string;
+  startedAt: string;
+  scenario: string;
+  deploy: string;
+  note: string;
+  wallSec: number | null;
+  backfilled: boolean;
+  sessionId?: string;
+  /** Phân biệt với lượt rubric chung (không có trường này). */
+  kind: 'qs';
+  checks: QsSubmissionCheck[];
+  summary: QsRunSummary;
+}
+
+export const isQsRecord = (r: RunRecord | QsRunRecord): r is QsRunRecord => (r as QsRunRecord).kind === 'qs';
+
+/** Hạng gần nhất (nearest-rank), cùng quy ước với `percentile` của attempt-stats. */
+function nearestRank(values: number[], p: number): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)];
+}
+
+const round2 = (x: number) => Math.round(x * 100) / 100;
+
+function checkQs(sub: QsRehearsalSubmission, actual: ActualQsSubmission | undefined): QsSubmissionCheck {
+  const done = actual !== undefined && actual.status !== 'ai_grading';
+  const got = done ? actual : undefined;
+  const expected = sub.expectQs.scoreHundredths;
+  const actualScore = got?.score != null ? Math.round(got.score * 100) : null;
+  const delta = actualScore !== null && expected !== null ? Math.abs(actualScore - expected) : null;
+  return {
+    mssv: sub.mssv,
+    ordinal: sub.ordinal ?? 1,
+    label: sub.label,
+    state: done ? 'done' : 'pending',
+    status: actual?.status ?? 'no_result',
+    expectedApproachKey: sub.expectQs.approachKey,
+    selectedApproachKey: got?.selectedApproachKey ?? null,
+    approachOk: got && sub.expectQs.approachKey !== null ? got.selectedApproachKey === sub.expectQs.approachKey : null,
+    expectedScoreHundredths: expected,
+    actualScoreHundredths: actualScore,
+    scoreDeltaHundredths: delta,
+    scoreOk: delta === null ? null : delta <= (sub.expectQs.scoreTolerance ?? 0),
+    rejectedSteps: got?.evidence.rejectedSteps ?? 0,
+    mentionedSteps: got?.evidence.mentionedSteps ?? 0,
+    flags: got?.flags ?? [],
+    forcedFinal: got?.forcedFinal ?? null,
+    stopReason: got?.stopReason ?? null,
+    finishedAtSec: got?.finishedAtSec ?? null,
+  };
+}
+
+/** Chấm một lượt QS theo kỳ vọng của kịch bản — thuần, không gọi mạng. */
+export function evaluateQsRun(scenario: QsRehearsalScenario, actuals: ActualQsSubmission[]): { checks: QsSubmissionCheck[]; summary: QsRunSummary } {
+  const byUnit = new Map(actuals.map((a) => [unitKey(a.mssv, a.ordinal ?? 1), a]));
+  const rows = scenario.submissions
+    .filter((s) => !s.missing)
+    .map((s) => {
+      const actual = byUnit.get(unitKey(s.mssv, s.ordinal ?? 1));
+      const check = checkQs(s, actual);
+      return { check, actual: check.state === 'done' ? actual : undefined };
+    });
+  const checks = rows.map((r) => r.check);
+  const done = rows.flatMap((r) => (r.actual ? [{ check: r.check, actual: r.actual }] : []));
+  const sum = (f: (r: (typeof done)[number]) => number) => done.reduce((acc, r) => acc + f(r), 0);
+  const deltas = checks.flatMap((c) => (c.scoreDeltaHundredths !== null ? [c.scoreDeltaHundredths] : []));
+  const times = done.flatMap((r) => (r.check.finishedAtSec !== null ? [r.check.finishedAtSec] : []));
+  const stopReasons: Record<string, number> = {};
+  const flagCounts: Record<string, number> = {};
+  for (const r of done) {
+    if (r.actual.stopReason) stopReasons[r.actual.stopReason] = (stopReasons[r.actual.stopReason] ?? 0) + 1;
+    for (const f of new Set(r.actual.flags)) flagCounts[f] = (flagCounts[f] ?? 0) + 1;
+  }
+  const costs = done.flatMap((r) => (r.actual.costUsd != null ? [r.actual.costUsd] : []));
+  const staticCredit = sum((r) => r.actual.evidence.staticCredit);
+  const creditTotal = staticCredit + sum((r) => r.actual.evidence.executedCredit);
+  const mentioned = sum((r) => r.actual.evidence.mentionedSteps);
+  return {
+    checks,
+    summary: {
+      submissions: checks.length,
+      pending: checks.filter((c) => c.state === 'pending').length,
+      unscored: done.filter((r) => r.actual.score == null).length,
+      approachMatch: {
+        matched: done.filter((r) => r.check.approachOk === true).length,
+        total: done.filter((r) => r.check.expectedApproachKey !== null).length,
+      },
+      scoreOk: checks.filter((c) => c.scoreOk === true).length,
+      scoreDelta: {
+        mean: deltas.length ? round2(deltas.reduce((a, b) => a + b, 0) / deltas.length / 100) : null,
+        max: deltas.length ? round2(Math.max(...deltas) / 100) : null,
+      },
+      rejectedEvidenceRate: mentioned > 0 ? sum((r) => r.actual.evidence.rejectedSteps) / mentioned : null,
+      staticOnlyCreditShare: creditTotal > 0 ? staticCredit / creditTotal : null,
+      costUsd: costs.length ? costs.reduce((a, b) => a + b, 0) : null,
+      wallSec: { p50: nearestRank(times, 50), p95: nearestRank(times, 95), max: times.length ? Math.max(...times) : null },
+      forcedFinal: done.filter((r) => r.actual.forcedFinal === true).length,
+      stopReasons,
+      flagCounts,
+      models: [...new Set(done.map((r) => r.actual.model).filter((m): m is string => !!m))].sort(),
+    },
+  };
+}
+
 /** README của thư mục lượt diễn tập: bảng so sánh mọi lượt, cũ trước mới sau. */
-export function renderIndex(runs: RunRecord[]): string {
+export function renderIndex(runs: (RunRecord | QsRunRecord)[]): string {
   const sorted = [...runs].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   const header = [
-    '| Lượt | Thời điểm (UTC) | Bản chạy | Model | Kịch bản | Tự duyệt SAI | Điểm đúng | Lỗi bắt được | Lỗi thừa | Quyết định đúng | Tự duyệt (thực/kỳ vọng) | Cờ oan | Cờ bỏ lỡ | Lăng kính hỏng | Chấm (s) | Ghi chú |',
-    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
+    '| Lượt | Thời điểm (UTC) | Bản chạy | Model | Kịch bản | Tự duyệt SAI | Điểm đúng | Lỗi bắt được | Lỗi thừa | Quyết định đúng | Tự duyệt (thực/kỳ vọng) | Cờ oan | Cờ bỏ lỡ | Lăng kính hỏng | Chấm (s) | Khớp cách giải | Lệch điểm TB / max (điểm) | Bước bị từ chối | Điểm từ bằng chứng tĩnh | Cưỡng kết | Chưa xong / không điểm | Ghi chú |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
   ];
+  const pct = (v: number | null) => (v === null ? '—' : `${(v * 100).toFixed(1)}%`);
+  const fixed2 = (v: number | null) => (v === null ? '—' : v.toFixed(2));
   const rows = sorted.map((r) => {
+    const models = r.summary.models?.length ? r.summary.models.join(', ') : '—';
+    const head = [r.id, r.startedAt.slice(0, 16).replace('T', ' '), r.deploy, models, r.scenario];
+    const note = `${r.note}${r.backfilled ? ' (ghi bù từ log)' : ''}`;
+    if (isQsRecord(r)) {
+      const q = r.summary;
+      return `| ${[
+        ...head,
+        ...Array<string>(9).fill('—'),
+        r.wallSec ?? '—',
+        `${q.approachMatch.matched}/${q.approachMatch.total}`,
+        `${fixed2(q.scoreDelta.mean)} / ${fixed2(q.scoreDelta.max)}`,
+        pct(q.rejectedEvidenceRate),
+        pct(q.staticOnlyCreditShare),
+        q.forcedFinal,
+        `${q.pending}/${q.unscored}`,
+        note,
+      ].join(' | ')} |`;
+    }
     const s = r.summary;
     return `| ${[
-      r.id,
-      r.startedAt.slice(0, 16).replace('T', ' '),
-      r.deploy,
-      s.models?.length ? s.models.join(', ') : '—',
-      r.scenario,
+      ...head,
       s.wrongAuto,
       `${s.scoreOk}/${s.submissions - (s.auditHidden ?? 0)}`,
       `${s.errorsCaught}/${s.errorsExpected}`,
@@ -306,7 +528,8 @@ export function renderIndex(runs: RunRecord[]): string {
       s.missedFlags,
       s.lensFailures,
       r.wallSec ?? '—',
-      `${r.note}${r.backfilled ? ' (ghi bù từ log)' : ''}`,
+      ...Array<string>(6).fill('—'),
+      note,
     ].join(' | ')} |`;
   });
   return [

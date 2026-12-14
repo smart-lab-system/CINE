@@ -1,28 +1,30 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronsDownUp, ChevronsUpDown, Search, X } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { OverviewCriterion, RubricErrorItem, RubricOverview } from '@/lib/api/rubric-errors';
-import { formatVnPoints } from '@/lib/format';
-import { isQsOverview } from '@/lib/qs-errors-ui';
+import { detectionOf } from '@/lib/error-form';
+import { fold } from '@/lib/rubric-board';
+import { cn } from '@/lib/utils';
 import { CriterionGroup } from './CriterionGroup';
 import { DetectionBadge } from './DetectionBadge';
 import { MoveErrorDialog, RemoveErrorDialog } from './ErrorDialogs';
 import { ErrorRow } from './ErrorRow';
-import { QsStructurePanels } from './QsStructurePanels';
 
 /** Khoá của nhóm "Chưa có tiêu chí" (lỗi mồ côi) - dùng để cuộn tới nó (`focus`). */
 export const DANGLING_KEY = '__dangling';
 
+type ErrorFilter = 'all' | 'auto' | 'ai' | 'unpriced';
+
 /**
- * Tab "Lỗi theo tiêu chí": một nhóm cho mỗi tiêu chí của rubric, và - nếu có - một nhóm "Chưa có tiêu chí" ở cuối
- * cho lỗi gắn tiêu chí đã bị xoá (spec 2.3.4). Một lỗi có khoá KHÔNG có trong tổng quan cũng rơi vào nhóm cuối dù
- * máy chủ chưa đánh dấu mồ côi (hai lần đọc lệch nhau): hiện được còn hơn làm sập trang (Review Focus 4).
- *
- * `focus` là yêu cầu "cuộn tới nhóm này và nháy khung" từ dải trạng thái; `n` đổi mỗi lần bấm để bấm lại cùng một
- * nhóm vẫn có tác dụng.
+ * Tab "Lỗi theo tiêu chí" (chỉ QA): một nhóm cho mỗi tiêu chí của rubric, và - nếu có - một nhóm
+ * "Chưa có tiêu chí" ở cuối cho lỗi gắn tiêu chí đã bị xoá. Có thanh tìm kiếm, lọc cách phát hiện /
+ * chưa đặt điểm trừ và nút thu gọn / mở rộng toàn bộ tiêu chí.
  */
 export function ErrorsTab({
   overview,
@@ -51,6 +53,8 @@ export function ErrorsTab({
   const [pricing, setPricing] = useState<string | null>(null);
   const [moving, setMoving] = useState<RubricErrorItem | null>(null);
   const [removing, setRemoving] = useState<RubricErrorItem | null>(null);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<ErrorFilter>('all');
 
   useEffect(() => {
     if (!focus) return;
@@ -62,6 +66,20 @@ export function ErrorsTab({
       el.animate([{ boxShadow: '0 0 0 3px hsl(var(--warning))' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1400 });
     }
   }, [focus]);
+
+  const list = useMemo(() => errors ?? [], [errors]);
+  const needle = fold(search.trim());
+  const hasFilter = needle !== '' || filter !== 'all';
+
+  const filtered = useMemo(() => {
+    return list.filter((e) => {
+      if (filter === 'auto' && detectionOf(e.predicate).detection !== 'auto') return false;
+      if (filter === 'ai' && detectionOf(e.predicate).detection !== 'ai') return false;
+      if (filter === 'unpriced' && e.deduction !== null) return false;
+      if (needle && !fold(`${e.name} ${e.description}`).includes(needle)) return false;
+      return true;
+    });
+  }, [list, filter, needle]);
 
   if (loading) {
     return (
@@ -79,9 +97,17 @@ export function ErrorsTab({
     );
   }
 
-  const list = errors ?? [];
   const known = new Set(overview.criteria.map((c) => c.key));
-  const dangling = list.filter((e) => e.criterionDangling || !known.has(e.criterionKey));
+  const dangling = filtered.filter((e) => e.criterionDangling || !known.has(e.criterionKey));
+  const allCollapsed =
+    overview.criteria.length > 0 && overview.criteria.every((c) => Boolean(collapsed[c.key]));
+
+  function toggleAll() {
+    const next = !allCollapsed;
+    const map: Record<string, boolean> = {};
+    for (const c of overview.criteria) map[c.key] = next;
+    setCollapsed(map);
+  }
 
   const row = (item: RubricErrorItem, criterion?: OverviewCriterion) => (
     <ErrorRow
@@ -98,34 +124,112 @@ export function ErrorsTab({
     />
   );
 
+  const filterPill = (id: ErrorFilter, label: string) => (
+    <button
+      type="button"
+      aria-pressed={filter === id}
+      onClick={() => setFilter(id)}
+      className={cn(
+        'rounded-full border px-3 py-1 text-caption font-semibold transition-colors',
+        filter === id
+          ? 'border-primary bg-primary-subtle text-primary'
+          : 'border-border bg-surface text-muted-foreground hover:text-foreground',
+      )}
+    >
+      {label}
+    </button>
+  );
+
   return (
     <div>
-      {!isQsOverview(overview) ? (
-        <div className="mx-0.5 mb-1 mt-3.5 flex flex-wrap gap-x-[18px] gap-y-1.5 text-small text-muted-foreground">
-          <span className="flex items-center gap-1.5">
-            <DetectionBadge predicate={{ kind: 'test_group_failed', group: '' }} /> Máy so kết quả chạy test với đáp án: chắc chắn, không cần bạn xem.
-          </span>
-          <span className="flex items-center gap-1.5">
-            <DetectionBadge predicate={null} /> AI đọc mã rồi kết luận: kém chắc chắn hơn nên có thể cần bạn duyệt.
-          </span>
-        </div>
-      ) : null}
+      <div className="mx-0.5 mb-1 mt-3.5 flex flex-wrap gap-x-[18px] gap-y-1.5 text-small text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          <DetectionBadge predicate={{ kind: 'test_group_failed', group: '' }} /> Máy so kết quả chạy test với đáp án: chắc chắn, không cần bạn xem.
+        </span>
+        <span className="flex items-center gap-1.5">
+          <DetectionBadge predicate={null} /> AI đọc mã rồi kết luận: kém chắc chắn hơn nên có thể cần bạn duyệt.
+        </span>
+      </div>
 
-      {isQsOverview(overview) ? (
-        <div className="mt-2 flex flex-col gap-4">
-          <Alert>
-            <AlertDescription>
-              Rubric theo câu hỏi chấm theo từng <b>cách giải → bước</b> (AI chọn cách giải phù
-              hợp nhất). Tạm thời <b>không gắn lỗi</b> vào từng bước - chỉ xem cấu trúc bên dưới.
-            </AlertDescription>
-          </Alert>
-          <QsStructurePanels approaches={overview.approaches!} />
+      <div className="mt-3 flex flex-wrap items-center gap-2.5">
+        <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Tìm lỗi theo tên, mô tả…"
+            aria-label="Tìm lỗi trong rubric"
+            className="pl-9"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc lỗi">
+          {filterPill('all', 'Tất cả')}
+          {filterPill('auto', 'Tự động')}
+          {filterPill('ai', 'AI đọc bài')}
+          {filterPill('unpriced', 'Chưa đặt điểm trừ')}
+        </div>
+        {hasFilter && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSearch('');
+              setFilter('all');
+            }}
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            Xóa lọc
+          </Button>
+        )}
+        {overview.criteria.length > 1 && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ml-auto"
+            onClick={toggleAll}
+          >
+            {allCollapsed ? (
+              <>
+                <ChevronsUpDown className="h-3.5 w-3.5" aria-hidden="true" />
+                Mở rộng tất cả
+              </>
+            ) : (
+              <>
+                <ChevronsDownUp className="h-3.5 w-3.5" aria-hidden="true" />
+                Thu gọn tất cả
+              </>
+            )}
+          </Button>
+        )}
+      </div>
+
+      {hasFilter && filtered.length === 0 ? (
+        <div className="mt-3.5 flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-surface p-8 text-center">
+          <p className="text-body font-medium text-foreground">Không có lỗi khớp bộ lọc</p>
+          <p className="text-small text-muted-foreground">Thử đổi từ khóa hoặc xóa bộ lọc để xem lại toàn bộ tiêu chí.</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setSearch('');
+              setFilter('all');
+            }}
+          >
+            Xóa lọc
+          </Button>
         </div>
       ) : (
         overview.criteria.map((criterion) => {
-          const rows = list.filter(
+          const rows = filtered.filter(
             (e) => e.criterionKey === criterion.key && !e.criterionDangling,
           );
+          if (hasFilter && rows.length === 0) return null;
           return (
             <CriterionGroup
               key={criterion.key}
@@ -148,7 +252,7 @@ export function ErrorsTab({
         })
       )}
 
-      {!isQsOverview(overview) && dangling.length > 0 && (
+      {dangling.length > 0 && (
         <section id={`crit-${DANGLING_KEY}`} aria-label="Chưa có tiêu chí" className="mt-3.5 rounded-lg border border-warning/40 bg-surface shadow-sm">
           <div className="flex items-center gap-3 px-4 py-3.5">
             <h3 className="min-w-0 flex-1 text-h3">Chưa có tiêu chí</h3>
@@ -161,17 +265,13 @@ export function ErrorsTab({
         </section>
       )}
 
-      {!isQsOverview(overview) && (
-        <>
-          <MoveErrorDialog
-            item={moving}
-            criteria={overview.criteria}
-            overview={overview}
-            onClose={() => setMoving(null)}
-          />
-          <RemoveErrorDialog item={removing} rubricName={overview.rubricName} onClose={() => setRemoving(null)} />
-        </>
-      )}
+      <MoveErrorDialog
+        item={moving}
+        criteria={overview.criteria}
+        overview={overview}
+        onClose={() => setMoving(null)}
+      />
+      <RemoveErrorDialog item={removing} rubricName={overview.rubricName} onClose={() => setRemoving(null)} />
     </div>
   );
 }

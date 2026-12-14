@@ -136,7 +136,7 @@ describe('ReviewGroupsPanel (spec duyệt nhanh §5.4: duyệt theo nhóm lỗi,
     const multiRow = rowOf('Nhiều lỗi khác nhau');
     expect(within(multiRow).queryByRole('button', { name: /Duyệt/ })).not.toBeInTheDocument();
     expect(within(multiRow).getByRole('link', { name: 'Xem từng bài' })).toHaveAttribute('href', '/teacher/grading/c?sessionId=s1');
-    expect(multiRow).toHaveTextContent('85% đến 100% chắc chắn');
+    expect(multiRow).toHaveTextContent('80% đến 100% chắc chắn');
 
     const noneRow = rowOf('Hệ thống không thấy lỗi nhưng vẫn cần bạn xem');
     expect(within(noneRow).queryByRole('button', { name: /Duyệt/ })).not.toBeInTheDocument();

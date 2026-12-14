@@ -1,15 +1,19 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { SandboxCaptureService } from '../evidence/sandbox-capture.service';
 import { ChallengePhaseResult, runChallengePhase } from '../investigator/challenge-phase';
 import { costOf } from '../investigator/pricing';
 import { promptVersionOf } from '../investigator/prompt-version';
 import { mergeUsage } from '../investigator/usage-sink';
 import { investigate } from '../investigator/investigate';
-import type { InvestigationContext, InvestigationResult } from '../investigator/types';
+import { runQsChallengePhase } from '../investigator/qs/challenge-phase';
+import { investigateQs } from '../investigator/qs/investigate-qs';
+import type { InvestigationContext, InvestigationResult, QsContext } from '../investigator/types';
 import { lockTeacherScoring, teacherOfResult } from '../scoring/score-inputs';
 import { ScoreService } from '../scoring/score.service';
 import type { StoredInvestigation } from '../scoring/stored-investigation';
+import { readQsInvestigationEnabled } from '../qs-investigator-guard';
 import { InvestigationContextService } from './investigation-context.service';
 import { INVESTIGATOR_DEPS, InvestigatorDeps } from './investigator-deps';
 
@@ -17,6 +21,8 @@ function hostOf(result: InvestigationResult): object | null {
   for (const s of Object.values(result.investigation.structuredResults)) if (s.host) return s.host;
   return null;
 }
+
+const hasQs = (ctx: InvestigationContext): ctx is InvestigationContext & { qs: QsContext } => ctx.qs !== undefined;
 
 /**
  * Nhánh `investigator` của worker chấm (3d): mở — hay nối lại — MỘT lượt chấm, dựng ngữ cảnh, điều
@@ -33,6 +39,7 @@ export class InvestigatorRunService {
     private readonly contexts: InvestigationContextService,
     private readonly scores: ScoreService,
     @Inject(INVESTIGATOR_DEPS) private readonly deps: InvestigatorDeps,
+    @Optional() private readonly sandboxCapture?: SandboxCaptureService,
   ) {}
 
   async run(resultId: string): Promise<void> {
@@ -55,6 +62,21 @@ export class InvestigatorRunService {
     const built = await this.contexts.build(resultId);
     if (built.kind === 'ungradable') {
       await this.scores.finishUngradable(resultId, attemptId, { class: built.class, reason: built.reason });
+      return;
+    }
+    // Rubric theo câu hỏi (spec B, D8/K6): cờ tắt thì job đã nằm sẵn trong hàng đợi KHÔNG được ra điểm sai thang — đường
+    // điều tra nạp mọi tiêu chí của mọi cách giải. Không gọi model, không gọi sandbox khi khoá chặn. Chốt chặn này đọc cờ ở đây
+    // (và ở `isQsOnInvestigator`, dùng lúc xếp job và lúc chấm lại). `ScoreService` và `decideQs` không đọc cờ.
+    if (hasQs(built.ctx) && !readQsInvestigationEnabled(process.env).enabled) {
+      await this.scores.finishUngradable(resultId, attemptId, {
+        class: 'system',
+        reason: 'rubric theo câu hỏi chưa bật chấm bằng đường điều tra - chấm lại khi tính năng được bật',
+      });
+      return;
+    }
+    // Rubric theo câu hỏi (spec B): ngữ cảnh mang `qs` khi rubric ĐÃ GHIM là QS (`InvestigationContextService.build`).
+    if (hasQs(built.ctx)) {
+      await this.runQs(resultId, attemptId, resumed, built.ctx);
       return;
     }
 
@@ -85,6 +107,93 @@ export class InvestigatorRunService {
       costUsd: resumed ? null : costOf(mergeUsage(investigationUsage, phase.usageByModel), (model) => this.deps.priceOf?.(model)),
     });
     if (out.kind === 'ungradable') this.logger.warn(`kết quả ${resultId}: không chấm được (${out.class}) — ${out.reason}`);
+    await this.recordSandboxEvidence(resultId, attemptId, built.ctx, result);
+  }
+
+  /**
+   * Nhánh rubric theo câu hỏi (spec B, task 8): điều tra QS → pha phản biện theo bước → hồ sơ có khối `qs` → cùng
+   * `finishAttempt` (điểm do `computeQsScore` tính ở đó). Đo lường cùng khuôn với đường bảng lỗi; chi phí là NULL khi
+   * lượt nối lại HOẶC pha phản biện bỏ dở lăng kính (`usageComplete = false`, R-Y): khi đó token là cận dưới.
+   * Đồng hồ (R-Z): không tiêm `now` vào pha phản biện — lăng kính cũng không tiêm (`buildInvestigatorDeps`).
+   */
+  private async runQs(
+    resultId: string,
+    attemptId: string,
+    resumed: boolean,
+    ctx: InvestigationContext & { qs: QsContext },
+  ): Promise<void> {
+    const investigated = await investigateQs(ctx, { models: this.deps.models, sandbox: this.deps.sandbox! });
+    const lenses = this.deps.qsLenses;
+    const phase = await runQsChallengePhase(investigated, ctx, {
+      challenger: lenses?.challenger ?? null,
+      caseLenses: lenses?.caseLenses ?? [],
+    });
+    const { result } = investigated;
+    const stored: StoredInvestigation = {
+      version: 1,
+      result,
+      // Rubric theo câu hỏi không có bảng lỗi.
+      rulesSeen: [],
+      ruleTable: [],
+      modelCeiling: Math.min(1, ...result.investigation.modelsUsed.map((m) => this.deps.ceilingOf(m))),
+      // Phản biện của đường bảng lỗi không chạy; phản biện theo bước nằm trong `qs.challenge`.
+      challenge: null,
+      // Điều tra không chấm được → không có hồ sơ bước: khoá `qs` vắng mặt (không phải `null`).
+      ...(investigated.qs ? { qs: { ...investigated.qs, challenge: phase.challenge } } : {}),
+    };
+    const investigationUsage = result.usageByModel ?? {};
+    const out = await this.scores.finishAttempt(resultId, attemptId, stored, {
+      modelUsed: result.investigation.modelsUsed.join('+').slice(0, 200) || null,
+      tokensIn: result.usage.inputTokens,
+      tokensOut: result.usage.outputTokens,
+      sandboxHost: hostOf(result),
+      promptVersion: promptVersionOf('qs'),
+      usageByModel: { investigation: investigationUsage, challenge: phase.usageByModel },
+      costUsd:
+        resumed || !phase.usageComplete
+          ? null
+          : costOf(mergeUsage(investigationUsage, phase.usageByModel), (model) => this.deps.priceOf?.(model)),
+    });
+    if (out.kind === 'ungradable') this.logger.warn(`kết quả ${resultId}: không chấm được (${out.class}) — ${out.reason}`);
+    await this.recordSandboxEvidence(resultId, attemptId, ctx, result);
+  }
+
+  /**
+   * Ghi nhận bằng chứng console nguyên bản và bản chụp mã nguồn sau khi lượt chấm hoàn tất.
+   * Lỗi ghi bằng chứng được ghi log nhưng không làm hỏng kết quả chấm chính.
+   */
+  private async recordSandboxEvidence(
+    resultId: string,
+    attemptId: string,
+    ctx: InvestigationContext,
+    result: InvestigationResult,
+  ): Promise<void> {
+    if (!this.sandboxCapture) return;
+    try {
+      const [meta] = await this.ds.query(
+        `SELECT s.exam_session_id,
+                COALESCE(s.student_name_input, s.student_mssv) AS student_label,
+                s.student_mssv AS student_mssv
+           FROM examcollect.grading_result g
+           JOIN examcollect.submission s ON s.id = g.submission_id
+          WHERE g.id = $1`,
+        [resultId],
+      );
+      if (!meta?.exam_session_id) return;
+      await this.sandboxCapture.recordAttemptEvidence({
+        examSessionId: meta.exam_session_id as string,
+        gradingResultId: resultId,
+        gradingAttemptId: attemptId,
+        studentLabel: (meta.student_label as string) || 'Sinh viên',
+        studentMssv: (meta.student_mssv as string) || '',
+        ctx,
+        result,
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Không thể lưu bằng chứng sandbox cho kết quả ${resultId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   /**

@@ -1,3 +1,4 @@
+import type { QsBreakdown } from '../qs/investigation-types';
 import type { BreakdownError, ScoreBreakdown } from './score-core';
 import { triageOf } from './result-triage';
 
@@ -50,5 +51,43 @@ describe('triageOf (G1 §2)', () => {
     const out = investigator(b)!;
     out.errorFlags.push({ ruleKey: 'z', code: 'refuted' });
     expect(b.errorFlags).toHaveLength(1);
+  });
+});
+
+/** Khối `qs` của một lượt tính mang điểm theo rubric theo câu hỏi ("Tích lớn nhất", Sliding Window đủ: 7/7). */
+const qsBlock = (): QsBreakdown => ({
+  selectedApproachKey: 'sliding_window',
+  selectionSource: 'code_highest_earned',
+  approachMaxHundredths: 700,
+  scaleMaxHundredths: 700,
+  earnedHundredths: 700,
+  problemPointsHundredths: 700,
+  candidates: [{ approachKey: 'sliding_window', earnedHundredths: 700, approachMaxHundredths: 700 }],
+  perStep: [],
+});
+
+describe('triageOf — rubric theo câu hỏi (spec B §5.9)', () => {
+  const QS_FLAGS = [
+    { code: 'qs_auto_disabled' as const, detail: 'rubric theo câu hỏi chưa tự chốt' },
+    { code: 'approach_ambiguous' as const, detail: 'hai cách giải sát điểm' },
+  ];
+
+  it('bài QS: qs === true, counts toàn 0, caseFlags giữ nguyên, errorFlags rỗng — danh sách không in "Không lỗi nào"', () => {
+    expect(investigator(breakdown({ qs: qsBlock(), caseFlags: QS_FLAGS }))).toEqual({
+      caseFlags: QS_FLAGS,
+      errorFlags: [],
+      counts: { counted: 0, unpriced: 0, refuted: 0, excluded: 0 },
+      qs: true,
+    });
+  });
+
+  it('rubric chung: KHÔNG có trường qs (không phải qs: false), kể cả bài không lỗi', () => {
+    expect(investigator(breakdown())).not.toHaveProperty('qs');
+    expect(investigator(breakdown({ errors: [err('a', 'counted')] }))).not.toHaveProperty('qs');
+  });
+
+  it('bài QS dưới sàn (lượt tính không có khối qs, ungradable khác null) → null như rubric chung', () => {
+    expect(investigator(breakdown({ ungradable: { class: 'system', reason: 'x' } }))).toBeNull();
+    expect(investigator(breakdown({ qs: qsBlock() }), 'system')).toBeNull();
   });
 });

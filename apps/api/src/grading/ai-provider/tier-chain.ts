@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { classifyProviderFailure } from './provider-failure';
+import { classifyProviderFailure, noTierAvailableError } from './provider-failure';
 
 /**
  * Chuỗi bậc có thứ tự + circuit breaker, KHÔNG biết mình đang gọi gì.
@@ -33,6 +33,14 @@ export interface TierEntry<Req, Res> {
   label: string;
   /** Tên để ghép vào `name` của chuỗi. */
   name: string;
+  /**
+   * Bậc chỉ nhận một số request (mặc định nhận hết). Bậc từ chối bị BỎ QUA như thể không có mặt:
+   * không gọi, không đụng breaker, không tính là "đã thử". Dùng cho sàn keyword với rubric QS: sàn
+   * không chọn được cách giải, nên để nó chấm là lặng lẽ chọn hướng điểm cao nhất.
+   */
+  accepts?(request: Req): boolean;
+  /** Vì sao bậc từ chối; đi vào message khi hết bậc. */
+  refusedBecause?: string;
   run(request: Req): Promise<Res>;
 }
 
@@ -70,9 +78,21 @@ export class TierChain<Req, Res> {
     const now = Date.now();
     let lastError: unknown;
     let tried = 0;
+    const refused: string[] = [];
+    // Loại lỗi của từng bậc ĐÃ GỌI trong lượt này, và số bậc bị breaker chặn: message hết bậc dựng từ
+    // đây, không từ mỗi `lastError` (bậc 1 hết tiền, bậc 2 rác mà chỉ nói "rác" là sai).
+    const failedKinds = new Set<string>();
+    let resting = 0;
 
     for (const tier of this.tiers) {
+      // Trước `isBreakerOpen`: hàm đó có tác dụng phụ (cấp lượt thăm dò) nên không được gọi cho bậc
+      // mà request này không bao giờ dùng.
+      if (tier.accepts && !tier.accepts(request)) {
+        refused.push(tier.refusedBecause ?? `${tier.label} không nhận loại bài này`);
+        continue;
+      }
       if (this.isBreakerOpen(tier, now)) {
+        resting++;
         continue;
       }
       tried++;
@@ -117,6 +137,7 @@ export class TierChain<Req, Res> {
         }
 
         lastError = error;
+        failedKinds.add(kind);
         if (kind === 'tier_dead') {
           this.openBreaker(tier, error, now);
         } else {
@@ -134,8 +155,30 @@ export class TierChain<Req, Res> {
     // Hết bậc. Ném lỗi CUỐI CÙNG chứ không dựng một lỗi mới: lỗi cuối
     // mang thông tin thật về vì sao ngay cả bậc cuối cũng không đỡ được.
     this.logger.error(
-      `mọi bậc đều hỏng (thử ${tried}/${this.tiers.length}) — ${describe(lastError)}`,
+      `mọi bậc đều hỏng (thử ${tried}/${this.tiers.length}) — ` +
+        (lastError === undefined ? 'không bậc nào được gọi (đang nghỉ sau lỗi trước đó)' : describe(lastError)),
     );
+    if (refused.length > 0) {
+      // Có bậc từ chối request này nên KHÔNG ném `lastError`: nó có thể mang `status` (bị processor cắt
+      // thành câu chung) và không nói được vì sao bài không chấm tự động.
+      const only = failedKinds.size === 1 ? [...failedKinds][0] : undefined;
+      const called =
+        failedKinds.size === 0
+          ? 'không bậc model nào được gọi'
+          : only === 'bad_output'
+            ? 'các bậc model đã gọi đều trả output không dùng được'
+            : only !== undefined
+              ? 'các bậc model đã gọi đều không dùng được'
+              : 'các bậc model đã gọi không dùng được hoặc trả output không dùng được';
+      const restingNote = resting > 0 ? `; ${resting} bậc đang nghỉ sau lỗi trước đó` : '';
+      // Luôn KẾT THÚC bài, kể cả khi không bậc nào được gọi (breaker đang mở hoặc một lượt thăm dò đang
+      // bay): không còn bậc nào để gọi và sàn từ chối. Thử lại bằng BullMQ không cứu được (backoff 5s +
+      // 10s ngắn hơn cooldown 60s, một lượt chấm thật 45-60s) mà chỉ tốn thêm lần tải và trích chữ.
+      // `ungradable(system)` chấm lại được khi bậc sống lại (plan, điểm lệch 14).
+      throw noTierAvailableError(
+        `${called}${restingNote}, và ${refused.join('; ')} — bài cần giảng viên chấm tay`,
+      );
+    }
     throw lastError ?? new Error('Không còn bậc nào khả dụng');
   }
 
@@ -190,9 +233,10 @@ export class TierChain<Req, Res> {
 }
 
 /**
- * Mô tả lỗi cho log. Chỉ `status`/`code`/message của chính ta — KHÔNG bao
- * giờ body thô của nhà cung cấp, vì với 4xx nó có thể là request của ta
- * dội lại, tức chứa bài làm của sinh viên.
+ * Mô tả lỗi cho log: `status`, `code` và message của lỗi. Body thô của nhà cung cấp không bao giờ vào
+ * đây, nhưng message của lỗi HTTP có thể kèm tới 200 ký tự `error.message` của họ (`openai-chat.ts`),
+ * nên log CÓ THỂ chứa lời nhà cung cấp. Nợ đã biết: một nhà cung cấp dội lại request trong 4xx có thể
+ * đưa chữ của bài làm vào log (chưa xử lý).
  */
 export function describe(error: unknown): string {
   const e = (error ?? {}) as { status?: unknown; code?: unknown; message?: unknown };

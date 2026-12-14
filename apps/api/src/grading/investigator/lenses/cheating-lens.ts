@@ -32,7 +32,7 @@ export class CheatingLens implements CaseLens {
   readonly name = 'gian_lan';
   constructor(private readonly deps: LensDeps) {}
 
-  async review(ctx: InvestigationContext, verdict: Verdict, _toolCalls: ToolCall[], usage?: UsageSink): Promise<CaseLensNote> {
+  async review(ctx: InvestigationContext, verdict: Verdict, _toolCalls: ToolCall[], usage?: UsageSink, deadline?: number): Promise<CaseLensNote> {
     const userMessage = [
       caseLensContext(ctx, verdict, '(không có)'),
       'Tự chọn input riêng (khác goi-test.md) và gọi run() để kiểm gian lận.',
@@ -48,6 +48,7 @@ export class CheatingLens implements CaseLens {
       (reply) => (reply.action === 'final' ? reply.conclusion : null),
       this.deps,
       usage,
+      { deadline },
     );
     if (!r.conclusion) return { lens: this.name, suspected: false, concluded: false, note: clampNote(`không kết luận được — ${r.failure}`) };
     // W4 (review cuối): buộc tội gian lận mà không có lấy một lần `run()` thành công của chính

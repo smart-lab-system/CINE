@@ -114,12 +114,78 @@ export function ErrorEvidence({
   );
 }
 
+/** Một ca kiểm thử: ca không đạt in đậm đỏ; có diff thì hiện một đoạn ngắn. */
+function CaseLine({ c, scrollX = false }: { c: CaseRow; scrollX?: boolean }) {
+  // `scrollX` (hồ sơ QS): dòng diff dài cuộn ngang trong khung thay vì làm rộng cột; thẻ lỗi giữ nguyên hành vi cũ.
+  const diffOverflow = scrollX ? 'max-w-full overflow-x-auto overflow-y-hidden' : 'overflow-hidden';
+  return (
+    <li className={failing(c.status) ? 'font-medium text-danger-strong' : 'text-muted-foreground'}>
+      {c.name}
+      {c.group ? ` · nhóm ${c.group}` : ''} · {CASE_STATUS_TEXT[c.status] ?? c.status}
+      {c.diff && <pre className={`mt-1 max-h-24 ${diffOverflow} rounded bg-muted p-1.5 font-mono text-caption`}>{c.diff.slice(0, 200)}</pre>}
+    </li>
+  );
+}
+
+/** Ca của `run_tests` trong hồ sơ QS: ca không đạt đứng trước, ca đạt gập sau một nút (spec B §5.10). */
+function QsCaseList({ cases, open, onToggle }: { cases: CaseRow[]; open: boolean; onToggle: () => void }) {
+  // `failing` = mọi trạng thái khác "đạt" (không đạt, hết giờ, chưa có đáp án để so sánh, và các kết cục khác của sandbox), nên tóm tắt dùng "chưa đạt"
+  // (đúng với tất cả), không dùng "không đạt" (chỉ là nhãn của ca fail).
+  const failed = cases.filter((c) => failing(c.status));
+  const passed = cases.filter((c) => !failing(c.status));
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-caption text-muted-foreground">
+        {failed.length === 0
+          ? `${passed.length}/${cases.length} ca đạt`
+          : `${passed.length}/${cases.length} ca đạt, ${failed.length} ca chưa đạt`}
+      </p>
+      {failed.length > 0 && (
+        <ul className="flex flex-col gap-1">
+          {failed.map((c) => (
+            <CaseLine key={c.name} c={c} scrollX />
+          ))}
+        </ul>
+      )}
+      {passed.length > 0 && (
+        <>
+          <Button type="button" variant="link" aria-expanded={open} className="h-auto min-h-8 justify-start p-0" onClick={onToggle}>
+            {open ? 'Thu gọn ca đạt' : failed.length > 0 ? `Xem ${passed.length} ca đạt` : `Xem cả ${passed.length} ca`}
+          </Button>
+          {open && (
+            <ul className="flex flex-col gap-1">
+              {passed.map((c) => (
+                <CaseLine key={c.name} c={c} scrollX />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Độ dài đầu ra lời gọi tối đa trước khi cắt ngắn và hiện nút mở rộng tại chỗ (§5.8, mục 3). */
 const OUTPUT_PREVIEW_LIMIT = 240;
 
-/** Một lời gọi công cụ làm căn cứ. Với `run_tests`, liệt kê ca: ca không đạt đứng trước (§5.8, mục 3). */
-function CallEvidence({ call, structured }: { call: ToolCallView; structured?: { kind: string } | StructuredRunTests }) {
+type CaseRow = StructuredRunTests['cases'][number];
+
+/**
+ * Một lời gọi công cụ làm căn cứ. Với `run_tests`, liệt kê ca: ca không đạt đứng trước (§5.8, mục 3).
+ * `qs` (hồ sơ rubric theo câu hỏi, spec B §5.10): `#N` là chữ thay vì neo (một lượt xuất hiện ở nhiều bước), và
+ * ca đạt của `run_tests` gập sau một nút. Mặc định `false` giữ nguyên hành vi của thẻ lỗi.
+ */
+export function CallEvidence({
+  call,
+  structured,
+  qs = false,
+}: {
+  call: ToolCallView;
+  structured?: { kind: string } | StructuredRunTests;
+  qs?: boolean;
+}) {
   const [expanded, setExpanded] = useState(false);
+  const [passingOpen, setPassingOpen] = useState(false);
   const cases = structured?.kind === 'run_tests' ? [...(structured as StructuredRunTests).cases].sort((a, b) => Number(failing(b.status)) - Number(failing(a.status))) : null;
   const output = call.output ?? '';
   const longOutput = output.length > OUTPUT_PREVIEW_LIMIT;
@@ -127,22 +193,26 @@ function CallEvidence({ call, structured }: { call: ToolCallView; structured?: {
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-border p-2">
       <p>
-        <a href={`#${call.id}`} className="font-medium text-accent-strong hover:underline">
-          #{callNumber(call.id)}
-        </a>{' '}
+        {qs ? (
+          <span className="font-medium">#{callNumber(call.id)}</span>
+        ) : (
+          <a href={`#${call.id}`} className="font-medium text-accent-strong hover:underline">
+            #{callNumber(call.id)}
+          </a>
+        )}{' '}
         <span className="font-medium">{toolActionLabel(call.tool)}</span>{' '}
         <span className="text-caption text-muted-foreground">· {toolCallStatusLabel(call.status)}</span>
       </p>
       {cases && cases.length > 0 ? (
-        <ul className="flex flex-col gap-1">
-          {cases.map((c) => (
-            <li key={c.name} className={failing(c.status) ? 'font-medium text-danger-strong' : 'text-muted-foreground'}>
-              {c.name}
-              {c.group ? ` · nhóm ${c.group}` : ''} · {CASE_STATUS_TEXT[c.status] ?? c.status}
-              {c.diff && <pre className="mt-1 max-h-24 overflow-hidden rounded bg-muted p-1.5 font-mono text-caption">{c.diff.slice(0, 200)}</pre>}
-            </li>
-          ))}
-        </ul>
+        qs ? (
+          <QsCaseList cases={cases} open={passingOpen} onToggle={() => setPassingOpen((v) => !v)} />
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {cases.map((c) => (
+              <CaseLine key={c.name} c={c} />
+            ))}
+          </ul>
+        )
       ) : (
         output && (
           <div className="flex flex-col gap-1">

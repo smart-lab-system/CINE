@@ -68,7 +68,7 @@ async function bootstrap() {
   app.useWebSocketAdapter(new IoAdapter(app));
 
   const config = new DocumentBuilder()
-    .setTitle('ExamCollect API')
+    .setTitle('CINE API')
     .setVersion('0.1.0')
     .addBearerAuth()
     .build();

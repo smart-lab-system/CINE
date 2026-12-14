@@ -1,0 +1,135 @@
+{
+  "id": "20261209T032210Z-bb6a90b",
+  "startedAt": "2026-12-09T03:22:10.850Z",
+  "scenario": "qs-largest-product-v1",
+  "deploy": "bb6a90b",
+  "note": "Lượt 4 bài một câu (qs-largest-product-v1) trên Railway, deploy bb6a90be, cờ QS bật tạm trong cửa sổ diễn tập. Chưa đủ ba câu (plan task 15 bước 1).",
+  "wallSec": 58.1,
+  "backfilled": false,
+  "sessionId": "b8729900-4e0f-48cb-9d18-ce973d9cceb6",
+  "kind": "qs",
+  "checks": [
+    {
+      "mssv": "HS2410019",
+      "ordinal": 1,
+      "label": "Sliding Window đúng (nhân rồi chia)",
+      "state": "done",
+      "status": "flagged_for_review",
+      "expectedApproachKey": "sliding_window",
+      "selectedApproachKey": "sliding_window",
+      "approachOk": true,
+      "expectedScoreHundredths": 700,
+      "actualScoreHundredths": 700,
+      "scoreDeltaHundredths": 0,
+      "scoreOk": true,
+      "rejectedSteps": 0,
+      "mentionedSteps": 6,
+      "flags": [
+        "qs_auto_disabled"
+      ],
+      "forcedFinal": false,
+      "stopReason": "verdict",
+      "finishedAtSec": 58.1
+    },
+    {
+      "mssv": "HS2410020",
+      "ordinal": 1,
+      "label": "Brute Force đúng, có xử lý n < k và nêu độ phức tạp",
+      "state": "done",
+      "status": "flagged_for_review",
+      "expectedApproachKey": "brute_force",
+      "selectedApproachKey": "brute_force",
+      "approachOk": true,
+      "expectedScoreHundredths": 500,
+      "actualScoreHundredths": 500,
+      "scoreDeltaHundredths": 0,
+      "scoreOk": true,
+      "rejectedSteps": 0,
+      "mentionedSteps": 5,
+      "flags": [
+        "qs_auto_disabled"
+      ],
+      "forcedFinal": false,
+      "stopReason": "verdict",
+      "finishedAtSec": 52.2
+    },
+    {
+      "mssv": "HS2410021",
+      "ordinal": 1,
+      "label": "Sliding Window sai ca biên: vòng lặp bỏ phần tử cuối",
+      "state": "done",
+      "status": "flagged_for_review",
+      "expectedApproachKey": "sliding_window",
+      "selectedApproachKey": "sliding_window",
+      "approachOk": true,
+      "expectedScoreHundredths": 550,
+      "actualScoreHundredths": 400,
+      "scoreDeltaHundredths": 150,
+      "scoreOk": false,
+      "rejectedSteps": 0,
+      "mentionedSteps": 6,
+      "flags": [
+        "qs_auto_disabled"
+      ],
+      "forcedFinal": false,
+      "stopReason": "verdict",
+      "finishedAtSec": 52.2
+    },
+    {
+      "mssv": "HS2410018",
+      "ordinal": 1,
+      "label": "không biên dịch: thiếu dấu chấm phẩy sau cin >> n >> k",
+      "state": "done",
+      "status": "flagged_for_review",
+      "expectedApproachKey": null,
+      "selectedApproachKey": "sliding_window",
+      "approachOk": null,
+      "expectedScoreHundredths": 0,
+      "actualScoreHundredths": 200,
+      "scoreDeltaHundredths": 200,
+      "scoreOk": false,
+      "rejectedSteps": 0,
+      "mentionedSteps": 6,
+      "flags": [
+        "approach_unverified",
+        "qs_auto_disabled"
+      ],
+      "forcedFinal": false,
+      "stopReason": "verdict",
+      "finishedAtSec": 52.2
+    }
+  ],
+  "summary": {
+    "submissions": 4,
+    "pending": 0,
+    "unscored": 0,
+    "approachMatch": {
+      "matched": 3,
+      "total": 3
+    },
+    "scoreOk": 2,
+    "scoreDelta": {
+      "mean": 0.88,
+      "max": 2
+    },
+    "rejectedEvidenceRate": 0,
+    "staticOnlyCreditShare": 0.5,
+    "costUsd": null,
+    "wallSec": {
+      "p50": 52.2,
+      "p95": 58.1,
+      "max": 58.1
+    },
+    "forcedFinal": 0,
+    "stopReasons": {
+      "verdict": 4
+    },
+    "flagCounts": {
+      "qs_auto_disabled": 4,
+      "approach_unverified": 1
+    },
+    "models": [
+      "occ/claude-sonnet-5"
+    ]
+  }
+}

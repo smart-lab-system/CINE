@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { NARROW_LIST_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { STATE_LABEL, STATE_ORDER, countStates, sortByState, stateOf, type SessionState } from '@/lib/session-triage';
 import type { GradingResult } from '@/lib/api/grading';
+import type { MatrixStudentRow } from '@/lib/api/grading-evidence';
 import { ResultCards } from './ResultCards';
 import { resultRowView } from './result-row-view';
 
@@ -30,14 +31,16 @@ export function ResultsTable({
   filter,
   onFilterChange,
   usesAiGrading,
+  evidenceByResultId,
 }: {
   sessionId: string;
   sessionClassId: string | null;
   results: GradingResult[];
   filter: ResultsFilter;
   onFilterChange: (filter: ResultsFilter) => void;
-  /** `false` = môn chấm tay: không chip đọc mã / banner chung. */
+  /** `false` = môn chấm thủ công: không chip đọc mã / banner chung. */
   usesAiGrading?: boolean;
+  evidenceByResultId?: Record<string, MatrixStudentRow>;
 }) {
   const narrow = useMediaQuery(NARROW_LIST_QUERY);
   const counts = countStates(results);
@@ -45,6 +48,7 @@ export function ResultsTable({
   const views = shown.map((r) => resultRowView(r, { sessionId, sessionClassId, usesAiGrading }));
   const sharedReadingCode = views.length >= 2 && views.every((v) => v.method === 'reading-code');
   const showMethodChip = !sharedReadingCode;
+  const hasEvidenceCol = Boolean(evidenceByResultId && Object.keys(evidenceByResultId).length > 0);
 
   return (
     <section aria-label="Danh sách bài" className="flex flex-col gap-3">
@@ -77,12 +81,15 @@ export function ResultsTable({
                 <TableHead>Sinh viên</TableHead>
                 <TableHead>Trạng thái</TableHead>
                 <TableHead className="text-right">Điểm</TableHead>
+                {hasEvidenceCol && <TableHead>Kết quả chạy kiểm thử</TableHead>}
                 <TableHead>Lỗi</TableHead>
                 <TableHead>Vì sao cần bạn</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {views.map((v) => (
+              {views.map((v) => {
+                const ev = evidenceByResultId?.[v.id];
+                return (
                 <TableRow key={v.id}>
                   <TableCell>
                     <div className="flex flex-wrap items-center gap-2">
@@ -106,10 +113,59 @@ export function ResultsTable({
                     <span className="font-semibold tabular-nums">{v.score.text}</span>{' '}
                     <span className="text-caption text-muted-foreground">{v.score.tag}</span>
                   </TableCell>
+                  {hasEvidenceCol && (
+                    <TableCell className="min-w-[210px]">
+                      {!ev || (ev.totalCases === 0 && ev.compileOk) ? (
+                        <span className="text-caption text-muted-foreground">Chưa chạy kiểm thử</span>
+                      ) : !ev.compileOk ? (
+                        <span className="text-caption font-semibold text-rose-700">
+                          Biên dịch thất bại (0/{ev.totalCases} ca)
+                        </span>
+                      ) : (
+                        <div className="flex flex-col gap-1">
+                          <div className="flex flex-wrap items-center gap-1.5 text-caption">
+                            <span className="font-semibold tabular-nums text-foreground">
+                              {ev.passCount}/{ev.totalCases} ca đạt
+                            </span>
+                            {ev.probeCount > 0 && (
+                              <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">
+                                +{ev.probeCount} kiểm tra thêm
+                              </span>
+                            )}
+                            {ev.aborted && (
+                              <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                                Dừng sớm
+                              </span>
+                            )}
+                            {ev.injectionSuspected && (
+                              <span className="rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700">
+                                Nghi can thiệp điểm
+                              </span>
+                            )}
+                          </div>
+                          {ev.totalCases > 0 && (
+                            <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                              <div
+                                className="bg-emerald-500"
+                                style={{ width: `${Math.round((ev.passCount / ev.totalCases) * 100)}%` }}
+                              />
+                              <div
+                                className="bg-rose-400"
+                                style={{
+                                  width: `${Math.round(((ev.totalCases - ev.passCount) / ev.totalCases) * 100)}%`,
+                                }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </TableCell>
+                  )}
                   <TableCell className="text-small tabular-nums">{v.errors}</TableCell>
                   <TableCell className="max-w-[360px] text-small text-muted-foreground">{v.reason}</TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         </div>

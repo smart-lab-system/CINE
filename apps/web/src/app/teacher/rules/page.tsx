@@ -12,7 +12,7 @@ import { useRubricErrors, useRubricOverview } from '@/hooks/useRubricErrors';
 import { useLibrary, useProposals } from '@/hooks/useRules';
 import type { OverviewCriterion, RubricErrorItem } from '@/lib/api/rubric-errors';
 import type { ProposalItem } from '@/lib/api/rules';
-import { pushRecent, readRecent, writeRecent } from '@/lib/rubric-board';
+import { pushRecent, qaBoardSummary, qaOverviewsOnly, readRecent, writeRecent } from '@/lib/rubric-board';
 import { rulesHref } from '@/lib/rules-links';
 import { cn } from '@/lib/utils';
 import { AddErrorDrawer } from './_components/AddErrorDrawer';
@@ -23,6 +23,7 @@ import { Onboarding } from './_components/Onboarding';
 import { ProposalsTab } from './_components/ProposalsTab';
 import { ReadinessBanner } from './_components/ReadinessBanner';
 import { RubricDialog } from './_components/RubricDialog';
+import { RubricKpiStrip } from './_components/RubricKpiStrip';
 import { RubricMeta } from './_components/RubricMeta';
 import { RubricSwitcher } from './_components/RubricSwitcher';
 import { WaiverDialog } from './_components/WaiverDialog';
@@ -34,9 +35,8 @@ type Drawer =
   | null;
 
 /**
- * Bảng lỗi theo rubric (spec 2026-10-07): chọn rubric trước, rồi thấy đúng các lỗi của rubric đó, nhóm theo tiêu
- * chí, mỗi lỗi một điểm trừ riêng. Rubric đang mở nằm trong URL (`?rubric=<tên>`) để mở thẳng và giữ khi tải lại.
- * `useSearchParams` đòi ranh giới Suspense khi build tĩnh, nên phần ruột tách ra.
+ * Bảng lỗi theo rubric (chỉ QA - theo tiêu chí): chọn rubric trước, rồi thấy đúng các lỗi của rubric đó,
+ * nhóm theo tiêu chí, mỗi lỗi một điểm trừ riêng. Rubric đang mở nằm trong URL (`?rubric=<tên>`).
  */
 export default function RulesPage() {
   return (
@@ -61,11 +61,10 @@ function RulesContent() {
   const [focus, setFocus] = useState<{ key: string; n: number } | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
 
-  const overviews = useMemo(() => overview.data ?? [], [overview.data]);
+  const allOverviews = useMemo(() => overview.data ?? [], [overview.data]);
+  const overviews = useMemo(() => qaOverviewsOnly(allOverviews), [allOverviews]);
   const wanted = params.get('rubric');
   const found = wanted === null ? undefined : overviews.find((o) => o.rubricName === wanted);
-  // Tên không còn tồn tại (đổi tên, gõ sai) → rubric đầu tiên. Nhưng vừa tạo rubric mà tổng quan còn đang tải lại thì
-  // CHỜ, đừng mở nhầm rubric khác rồi nhảy (Review Focus 2).
   const waiting = wanted !== null && found === undefined && overview.isFetching;
   const current = found ?? (waiting ? undefined : overviews[0]);
   const teacherId = rubrics.data?.[0]?.teacherId ?? null;
@@ -73,9 +72,6 @@ function RulesContent() {
   const errors = useRubricErrors(current?.rubricName);
   const proposals = useProposals(current?.rubricName);
 
-  // "Gần đây": nạp từ localStorage khi biết giảng viên, đẩy rubric đang mở lên đầu, rồi ghi lại. Ba effect riêng để
-  // phần cập nhật state thuần (không ghi lưu trữ trong hàm cập nhật) và để không ghi đè lịch sử bằng danh sách rỗng
-  // trước khi nạp xong (`loadedFor`).
   const loadedFor = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     setRecent(readRecent(teacherId));
@@ -121,6 +117,7 @@ function RulesContent() {
   const rubricRecord = current ? rubrics.data?.find((r) => r.id === current.rubricId) : undefined;
   const errorCounts = Object.fromEntries((current?.criteria ?? []).map((c) => [c.key, c.errorCount]));
   const editRule = drawer?.kind === 'edit' ? library.data?.find((r) => r.id === drawer.ruleId) : undefined;
+  const kpiSummary = qaBoardSummary(overviews, current, errors.data);
 
   const tabButton = (id: RulesTab, label: string, count: number | null, warn = false) => (
     <button
@@ -136,7 +133,6 @@ function RulesContent() {
       {label}
       {count !== null && (
         <>
-          {/* Khoảng trắng thật giữa chữ và số: tên truy cập của tab là "Lỗi theo tiêu chí 2", không dính liền. */}
           {' '}
           <span
             className={cn(
@@ -157,13 +153,11 @@ function RulesContent() {
         title="Bảng lỗi"
         description={
           current
-            ? (current.kind ?? 'qa') === 'qs'
-              ? 'Rubric theo câu hỏi: xem các cách giải và thứ tự từng bước chấm. Tạm thời không gắn lỗi vào bước - AI chọn cách giải khi chấm.'
-              : 'Chọn rubric, rồi ghi lại những lỗi sinh viên hay mắc ở từng tiêu chí và điểm bị trừ cho mỗi lỗi. Bài chấm sẽ trừ điểm đúng theo bảng này.'
+            ? 'Chọn rubric theo tiêu chí, rồi ghi lại những lỗi sinh viên hay mắc ở từng tiêu chí và điểm bị trừ cho mỗi lỗi.'
             : 'Nơi bạn ghi lại những lỗi sinh viên hay mắc và điểm bị trừ cho từng lỗi, để bài thi được chấm đúng theo cách của bạn.'
         }
         actions={
-          current && (current.kind ?? 'qa') !== 'qs' ? (
+          current ? (
             <Button
               type="button"
               variant="primary"
@@ -182,7 +176,9 @@ function RulesContent() {
         </div>
       ) : (
         <>
-          <div className="mt-6">
+          <RubricKpiStrip summary={kpiSummary} onOpenProposals={() => setTab('proposals')} />
+
+          <div className="mt-5">
             <RubricSwitcher
               overviews={overviews}
               current={current}
@@ -196,34 +192,23 @@ function RulesContent() {
           <RubricMeta
             overview={current}
             onEdit={() => {
-              // Cần bản đầy đủ của rubric (từ danh sách rubric) để sửa; chưa tải xong thì chưa mở.
               if (rubricRecord) setRubricDialog('edit');
             }}
           />
-          {(current.kind ?? 'qa') !== 'qs' ? (
-            <ReadinessBanner
-              overview={current}
-              overviews={overviews}
-              errors={errors.data}
-              onAddManually={() => setDrawer({ kind: 'add', criterionKey: null, prefill: null })}
-              onGoToCriterion={goToCriterion}
-              onOpenProposals={() => setTab('proposals')}
-              onOpenDangling={() => goToCriterion(DANGLING_KEY)}
-            />
-          ) : null}
+          <ReadinessBanner
+            overview={current}
+            overviews={overviews}
+            errors={errors.data}
+            onAddManually={() => setDrawer({ kind: 'add', criterionKey: null, prefill: null })}
+            onGoToCriterion={goToCriterion}
+            onOpenProposals={() => setTab('proposals')}
+            onOpenDangling={() => goToCriterion(DANGLING_KEY)}
+          />
 
           <div role="tablist" aria-label="Nội dung" className="mt-6 flex gap-1 overflow-x-auto border-b border-border">
-            {tabButton(
-              'errors',
-              (current.kind ?? 'qa') === 'qs' ? 'Cấu trúc cách giải' : 'Lỗi theo tiêu chí',
-              (current.kind ?? 'qa') === 'qs' ? null : current.errorCount,
-            )}
-            {(current.kind ?? 'qa') !== 'qs' ? (
-              <>
-                {tabButton('proposals', 'Lỗi AI đề xuất', current.proposalCount, true)}
-                {tabButton('library', 'Thư viện lỗi', library.data?.length ?? null)}
-              </>
-            ) : null}
+            {tabButton('errors', 'Lỗi theo tiêu chí', current.errorCount)}
+            {tabButton('proposals', 'Lỗi AI đề xuất', current.proposalCount, true)}
+            {tabButton('library', 'Thư viện lỗi', library.data?.length ?? null)}
           </div>
 
           {tab === 'errors' && (
@@ -240,7 +225,7 @@ function RulesContent() {
               onOpenRubric={select}
             />
           )}
-          {tab === 'proposals' && (current.kind ?? 'qa') !== 'qs' && (
+          {tab === 'proposals' && (
             <ProposalsTab
               overview={current}
               proposals={proposals.data}
@@ -249,7 +234,7 @@ function RulesContent() {
               onAdd={(prefill) => setDrawer({ kind: 'add', criterionKey: null, prefill })}
             />
           )}
-          {tab === 'library' && (current.kind ?? 'qa') !== 'qs' && (
+          {tab === 'library' && (
             <LibraryTab
               rules={library.data}
               loading={library.isLoading}
@@ -273,12 +258,13 @@ function RulesContent() {
         open={rubricDialog !== null}
         onOpenChange={(open) => !open && setRubricDialog(null)}
         rubric={rubricDialog === 'edit' ? rubricRecord : undefined}
-        existingNames={overviews.map((o) => o.rubricName)}
+        existingNames={allOverviews.map((o) => o.rubricName)}
         errorCounts={errorCounts}
         overviews={overviews}
         rubrics={rubrics.data ?? []}
+        defaultKind="qa"
+        allowedCreateKinds={['qa']}
         onSaved={(saved) => {
-          // Rubric mới chưa gắn phiên nào nên chưa thuộc học kỳ nào: bỏ lọc để nó không biến mất khỏi danh sách.
           setSem(null);
           select(saved.name);
         }}

@@ -4,7 +4,7 @@ import { ClipboardCheck, FileCheck2, History, ShieldCheck } from 'lucide-react';
 
 /**
  * Cột phải của màn hình đăng nhập trên Desktop (`lg` trở lên):
- * thể hiện bản sắc thương hiệu ExamCollect (Deep Indigo -> Teal) và giá trị
+ * thể hiện bản sắc thương hiệu CINE (Deep Indigo -> Teal) và giá trị
  * cốt lõi của hệ thống thu bài + chấm điểm có minh chứng.
  *
  * Ẩn hoàn toàn dưới `lg` để màn hình di động (`390px`) tập trung trọn vẹn
@@ -13,7 +13,7 @@ import { ClipboardCheck, FileCheck2, History, ShieldCheck } from 'lucide-react';
 export function LoginShowcasePanel() {
   return (
     <section
-      aria-label="Giới thiệu hệ thống ExamCollect"
+      aria-label="Giới thiệu hệ thống CINE"
       className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-primary via-primary-strong to-accent-strong p-8 text-primary-foreground lg:col-span-6 lg:flex xl:col-span-7 xl:p-12"
     >
       <div
@@ -36,7 +36,7 @@ export function LoginShowcasePanel() {
             <ClipboardCheck className="h-5 w-5" aria-hidden="true" />
           </span>
           <div>
-            <div className="text-h3 font-bold tracking-tight text-primary-foreground">ExamCollect</div>
+            <div className="text-h3 font-bold tracking-tight text-primary-foreground">CINE</div>
             <div className="text-caption text-primary-foreground/75">Thu bài &amp; Chấm điểm thông minh</div>
           </div>
         </div>

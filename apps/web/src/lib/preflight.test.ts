@@ -373,4 +373,21 @@ describe('preflightOf - D10: rubric theo câu hỏi + bài chạy bằng đườ
     expect(r.text).toMatch(/chưa chấm được/);
     expect(r.text).not.toMatch(/Dùng rubric chung/);
   });
+
+  // Spec B D8: máy chủ báo cờ QS_INVESTIGATION_ENABLED qua tổng quan phiên. Chỉ đúng `true` mới bỏ dòng chặn; vắng hay
+  // `false` giữ nguyên hành vi của kế hoạch chốt chặn (các ca ở trên không truyền trường này).
+  it('cờ bật (qsInvestigationEnabled true): không còn dòng chặn, bắt đầu được', () => {
+    const input = withQs({ qsInvestigationEnabled: true });
+    expect(preflightOf(input).rows.find((r) => r.key === 'qs_investigator')).toBeUndefined();
+    expect(preflightOf(input).canStart).toBe(true);
+    expect(preflightOf(withQs({ qsInvestigationEnabled: true, mode: 'review' })).rows.find((r) => r.key === 'qs_investigator')).toBeUndefined();
+  });
+
+  it('cờ tắt (false) hay vắng: vẫn chặn như kế hoạch chốt chặn', () => {
+    for (const input of [withQs({ qsInvestigationEnabled: false }), withQs()]) {
+      expect(row(input, 'qs_investigator').status).toBe('block');
+      expect(preflightOf(input).canStart).toBe(false);
+      expect(preflightOf(input).reason).toMatch(/Rubric theo câu hỏi chưa chấm được bằng đường điều tra/);
+    }
+  });
 });

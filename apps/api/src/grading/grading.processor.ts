@@ -244,6 +244,10 @@ function redactIfFromApi(error: unknown): unknown {
  * request, và cả hai đều cần người sửa chứ không cần chờ.
  */
 function isPermanentFailure(error: unknown): boolean {
+  // Hết bậc cho request mà sàn không nhận (rubric QS): `noTierAvailableError`, không có `status`.
+  if ((error as { unrecoverable?: unknown })?.unrecoverable === true) {
+    return true;
+  }
   const status = (error as { status?: unknown })?.status;
   if (typeof status !== 'number') {
     return false;

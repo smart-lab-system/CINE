@@ -9,7 +9,8 @@ import {
 } from './ai-grading-provider';
 
 /**
- * The provider that runs when no model is configured.
+ * The provider that runs when no model is configured, and the last-resort floor of
+ * the tier chain when models are configured (it never throws, so a result always exists).
  *
  * It is NOT a pretend model and does not want to be mistaken for one — it
  * reports itself as `keyword-match@1`, so a grading result graded by it says

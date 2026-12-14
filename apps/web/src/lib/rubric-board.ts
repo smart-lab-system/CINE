@@ -285,5 +285,55 @@ export function overCap(deductions: (string | null)[], max: number): number | nu
   return hundredths > Math.round(max * 100) ? hundredths / 100 : null;
 }
 
+/** Lọc danh sách tổng quan chỉ lấy rubric QA (dùng cho trang Bảng lỗi). */
+export function qaOverviewsOnly(all: RubricOverview[]): RubricOverview[] {
+  return all.filter((o) => (o.kind ?? 'qa') !== 'qs');
+}
+
+/**
+ * Tính % bao phủ an toàn: chặn chia 0 và không bao giờ làm tròn 199/200 thành 100%.
+ */
+export function safeCoveragePercent(covered: number, total: number): number {
+  if (total <= 0 || covered <= 0) return 0;
+  if (covered >= total) return 100;
+  return Math.min(99, Math.floor((covered / total) * 100));
+}
+
+export interface QaBoardSummary {
+  totalRubrics: number;
+  readyRubrics: number;
+  currentErrorCount: number;
+  pricedErrorCount: number;
+  pricedPercent: number;
+  pendingProposals: number;
+  autoCount: number;
+  aiCount: number;
+}
+
+/** Số liệu KPI cho dải tóm tắt trên Bảng lỗi (QA). */
+export function qaBoardSummary(
+  allQa: RubricOverview[],
+  current?: RubricOverview,
+  errors?: { deduction: string | null; predicate: { kind: string } | null }[],
+): QaBoardSummary {
+  const readyRubrics = allQa.filter((o) => statusOf(o).status === 'ready').length;
+  const currentErrorCount = current?.errorCount ?? 0;
+  const pricedErrorCount = errors
+    ? errors.filter((e) => e.deduction !== null).length
+    : Math.max(0, currentErrorCount - (current?.unpricedCount ?? 0));
+  const autoCount = errors ? errors.filter((e) => e.predicate?.kind === 'test_group_failed').length : 0;
+  const aiCount = errors ? errors.length - autoCount : 0;
+  return {
+    totalRubrics: allQa.length,
+    readyRubrics,
+    currentErrorCount,
+    pricedErrorCount,
+    pricedPercent: safeCoveragePercent(pricedErrorCount, currentErrorCount),
+    pendingProposals: current?.proposalCount ?? 0,
+    autoCount,
+    aiCount,
+  };
+}
+
 /** Tổng điểm hiện "10,0 điểm" - dùng chung cho ô chọn và thanh thông tin rubric. */
 export const pointsText = (value: number): string => `${formatVnPoints(value)} điểm`;

@@ -6,12 +6,14 @@ import { countNoErrorLabelsSinceReset, countRuleLabelsSinceReset, isNoErrorBreak
 import { confidenceTerms, ConfidenceTerm } from '../decision/confidence';
 import type { RulePredicate } from '../decision/types';
 import { CurrentScore, currentScore } from './current-score';
-import { buildTestBundleView, TestBundleView } from './test-bundle-view';
+import { buildTestBundleView, TestBundleInput, TestBundleView } from './test-bundle-view';
+import { rubricKindOfResult } from './rubric-kind';
 import { latestComputationRow, loadRuleSnapshots, teacherOfResult } from './score-inputs';
 import type { ScoreBreakdown } from './score-core';
 import type { StoredInvestigation } from './stored-investigation';
 import type { CaseLensNote, ChallengeStatus } from '../investigator/challenge';
 import type { TestCaseResult } from '../investigator/types';
+import type { QsApproachRecord, QsInvestigation, QsStoredChallenge } from '../qs/investigation-types';
 
 /** Một kết luận của MỘT lăng kính per-error (Tính đúng, Quá tay) về MỘT lỗi. */
 export interface ChallengeVerdictDetail {
@@ -46,6 +48,19 @@ export interface ResultDetailError {
   agreement: Agreement;
 }
 
+/**
+ * Hồ sơ từng bước của bài rubric theo câu hỏi (spec B §5.9, §5.10), chép từ `stored.qs` của lượt chấm hiện hành: cách
+ * giải agent đã xác minh (tối đa hai) với bản ghi từng bước sau sàn bằng chứng, lý do agent chọn, cách giải và bước bị
+ * từ chối, phản biện theo bước. Điểm và bước đã tính nằm ở `breakdown.qs`.
+ */
+export interface ResultDetailQs {
+  selectionReason: string | null;
+  approaches: QsApproachRecord[];
+  rejectedApproaches: QsInvestigation['rejectedApproaches'];
+  rejectedSteps: QsInvestigation['rejectedSteps'];
+  challenge: QsStoredChallenge | null;
+}
+
 export interface ResultDetail {
   pipeline: GradingPipeline;
   currentScore: number | null;
@@ -65,6 +80,12 @@ export interface ResultDetail {
   noErrorAgreement: Agreement;
   /** Gói test và quy tắc trừ điểm của bài (E1, §5.8c). `null` khi bài không ghim gói test. */
   testBundle: TestBundleView | null;
+  /**
+   * Bài rubric theo câu hỏi: hồ sơ từng bước (`stored.qs`). `null` với rubric chung, và khi hồ sơ không có khối `qs`
+   * (điều tra không chấm được). `loadResultDetail` LUÔN đặt trường này; nó tuỳ chọn trên kiểu chỉ vì bản hồ sơ mù
+   * (`blindResultDetail`, bài đang kiểm mẫu) không mang nó — bài QS không bao giờ tự quyết nên không vào kiểm mẫu.
+   */
+  qs?: ResultDetailQs | null;
 }
 
 interface ScoreSourceRow {
@@ -94,7 +115,9 @@ export async function loadResultDetail(ds: DataSource, result: GradingResultEnti
     ? await ds.query(`SELECT investigation FROM examcollect.grading_attempt WHERE id = $1`, [result.currentAttemptId])
     : [null];
   const stored = attempt?.investigation as StoredInvestigation | undefined;
-  const challengeNotes = stored?.challenge?.caseNotes ?? [];
+  const qs = qsDetailOf(stored);
+  // Bài QS: phản biện theo bước (và ghi chú Bỏ sót/Gian lận) nằm trong `qs.challenge`; `stored.challenge` của nó null.
+  const challengeNotes = qs ? (qs.challenge?.caseNotes ?? []) : (stored?.challenge?.caseNotes ?? []);
   const challengeVerdicts: ChallengeVerdictDetail[] = (stored?.challenge?.perError ?? []).flatMap((c) =>
     c.perError.map((e) => ({
       lens: c.challenger,
@@ -109,7 +132,14 @@ export async function loadResultDetail(ds: DataSource, result: GradingResultEnti
   let confidence: ConfidenceTerm[] = [];
   let noErrorAgreement: Agreement = NO_AGREEMENT;
   let testBundle: TestBundleView | null = null;
-  if (computation) {
+  if (computation && (await rubricKindOfResult(ds.manager, result.id)) === 'qs') {
+    // Spec B §5.9: điểm theo cách giải và bước — không có luật, giá, độ khớp hay cầu dao nào để đọc (`loadRuleSnapshots`
+    // theo TÊN rubric có thể khớp luật của một rubric chung cùng tên). `errors` của lượt tính QS luôn rỗng.
+    breakdown = { ...computation.breakdown, errors: [] };
+    if (computation.testBundleId) {
+      testBundle = await loadTestBundle(ds, { testBundleId: computation.testBundleId, stored, loadRules: async () => [] });
+    }
+  } else if (computation) {
     const ruleIds = computation.breakdown.errors.map((e) => e.ruleId);
     const rules = new Map<string, { name: string; description: string; predicate: RulePredicate | null }>();
     if (ruleIds.length > 0) {
@@ -145,12 +175,15 @@ export async function loadResultDetail(ds: DataSource, result: GradingResultEnti
     };
     if (computation.testBundleId) {
       testBundle = await loadTestBundle(ds, {
-        resultId: result.id,
-        teacherId,
         testBundleId: computation.testBundleId,
-        priceTableVersionId: computation.priceTableVersionId,
-        breakdownErrors: computation.breakdown.errors,
         stored,
+        loadRules: () =>
+          loadBundleRules(ds, {
+            resultId: result.id,
+            teacherId,
+            priceTableVersionId: computation.priceTableVersionId,
+            breakdownErrors: computation.breakdown.errors,
+          }),
       });
     }
   }
@@ -202,22 +235,36 @@ export async function loadResultDetail(ds: DataSource, result: GradingResultEnti
     confidenceTerms: confidence,
     noErrorAgreement,
     testBundle,
+    qs,
   };
 }
 
 /**
- * Gói test của bài (§5.8c): đọc gói, ca và luật của rubric, rồi ghép với kết quả chạy gần nhất trong hồ sơ điều
- * tra. Chỉ đọc. Ca không có kết quả chạy là `not_run` trong `buildTestBundleView`.
+ * Khối `qs` của hồ sơ → hình giao diện. Vắng hay JSON `null` (rubric chung, hồ sơ cũ, điều tra QS không chấm được) →
+ * `null`. Không kiểm sâu: bộ đọc nghiêm (`readStoredInvestigation`) là việc của đường tính điểm; đây chỉ chép ra.
+ */
+function qsDetailOf(stored: StoredInvestigation | undefined): ResultDetailQs | null {
+  const q = stored?.qs;
+  if (!q) return null;
+  return {
+    selectionReason: q.selectionReason ?? null,
+    approaches: q.approaches,
+    rejectedApproaches: q.rejectedApproaches,
+    rejectedSteps: q.rejectedSteps,
+    challenge: q.challenge ?? null,
+  };
+}
+
+/**
+ * Gói test của bài (§5.8c): đọc gói và ca, lấy luật bằng `loadRules` (chỉ khi gói có thật), rồi ghép với kết quả chạy
+ * gần nhất trong hồ sơ điều tra. Chỉ đọc. Ca không có kết quả chạy là `not_run` trong `buildTestBundleView`.
  */
 async function loadTestBundle(
   ds: DataSource,
   ctx: {
-    resultId: string;
-    teacherId: string;
     testBundleId: string;
-    priceTableVersionId: string | null;
-    breakdownErrors: ScoreBreakdown['errors'];
     stored: StoredInvestigation | undefined;
+    loadRules: () => Promise<TestBundleInput['rules']>;
   },
 ): Promise<TestBundleView | null> {
   const [bundle]: {
@@ -244,6 +291,31 @@ async function loadTestBundle(
        FROM examcollect.grading_test_case WHERE bundle_id = $1 ORDER BY case_key`,
     [bundle.id],
   );
+  return buildTestBundleView({
+    id: bundle.id,
+    version: bundle.version,
+    origin: bundle.origin,
+    filename: bundle.filename,
+    approvedAt: bundle.approved_at,
+    cases,
+    runs: latestRunCases(ctx.stored),
+    rules: await ctx.loadRules(),
+  });
+}
+
+/**
+ * Luật đang dùng của rubric ĐÃ GHIM (theo tên, mọi phiên bản; giá ở phiên bản bảng giá của lượt tính) cho bản đồ gói
+ * test, đánh dấu luật đang trừ ở lượt tính này. Chỉ đường rubric chung gọi.
+ */
+async function loadBundleRules(
+  ds: DataSource,
+  ctx: {
+    resultId: string;
+    teacherId: string;
+    priceTableVersionId: string | null;
+    breakdownErrors: ScoreBreakdown['errors'];
+  },
+): Promise<TestBundleInput['rules']> {
   const [rubric]: { name: string }[] = await ds.query(
     `SELECT rb.name FROM examcollect.grading_result g
        JOIN examcollect.rubric rb ON rb.id = g.rubric_id_version
@@ -254,22 +326,13 @@ async function loadTestBundle(
     ? await loadRuleSnapshots(ds.manager, ctx.teacherId, rubric.name, ctx.priceTableVersionId)
     : [];
   const triggered = new Set(ctx.breakdownErrors.filter((e) => e.counted === 'counted').map((e) => e.ruleId));
-  return buildTestBundleView({
-    id: bundle.id,
-    version: bundle.version,
-    origin: bundle.origin,
-    filename: bundle.filename,
-    approvedAt: bundle.approved_at,
-    cases,
-    runs: latestRunCases(ctx.stored),
-    rules: rules.map((r) => ({
-      ruleId: r.ruleId,
-      ruleKey: r.ruleKey,
-      predicate: r.predicate,
-      deductionHundredths: r.deductionHundredths,
-      triggered: triggered.has(r.ruleId),
-    })),
-  });
+  return rules.map((r) => ({
+    ruleId: r.ruleId,
+    ruleKey: r.ruleKey,
+    predicate: r.predicate,
+    deductionHundredths: r.deductionHundredths,
+    triggered: triggered.has(r.ruleId),
+  }));
 }
 
 /**

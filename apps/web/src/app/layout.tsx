@@ -4,7 +4,7 @@ import { Inter } from 'next/font/google';
 import { ThemeProvider } from '@/components/layout/theme-provider';
 
 export const metadata = {
-  title: 'ExamCollect - Thu bài & Chấm điểm thông minh',
+  title: 'CINE - Thu bài & Chấm điểm thông minh',
   description:
     'Thu bài thi tự động từ phòng máy và chấm điểm có AI hỗ trợ, cho giảng viên và quản trị viên.',
 };

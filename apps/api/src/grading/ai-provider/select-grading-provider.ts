@@ -64,8 +64,9 @@ export function readTier(index: number): OpenAICompatibleConfig | null {
  *   tầng 3    Claude, nếu có `ANTHROPIC_API_KEY`
  *   sàn       KeywordGradingProvider — luôn có, không cần cấu hình
  *
- * Sàn không bao giờ vắng mặt, và đó là lý do `FallbackGradingProvider`
- * không cần xử lý ca "hết bậc" như một trạng thái bình thường.
+ * Sàn không bao giờ vắng mặt, nên với bài thường `FallbackGradingProvider`
+ * không có ca "hết bậc". Ngoại lệ là rubric QS: sàn không nhận (`skipForQs`),
+ * hết bậc model thì bài thành ungradable cho giảng viên chấm tay.
  */
 export function selectGradingProvider(
   claude: ClaudeGradingProvider,
@@ -88,7 +89,7 @@ export function selectGradingProvider(
   }
 
   const logger = new Logger('GradingModule');
-  const tiers: { provider: AIGradingProvider; label: string }[] = [];
+  const tiers: { provider: AIGradingProvider; label: string; skipForQs?: boolean }[] = [];
   let topCeiling: number | undefined;
 
   // Quét tới MAX_TIERS chứ không cố định [1, 2]: thêm một bậc phải đúng là
@@ -112,7 +113,11 @@ export function selectGradingProvider(
 
   // Sàn, LUÔN có mặt: không có nó thì một ngày mọi nhà cung cấp cùng hỏng
   // sẽ thành một lượt chấm không có kết cục nào.
-  tiers.push({ provider: keyword, label: `sàn (${keyword.name})` });
+  //
+  // NGOẠI LỆ: rubric QS. Sàn không chọn được cách giải (không đặt `selectedApproachKey`), nên để nó
+  // chấm là lặng lẽ chọn hướng điểm cao nhất mà không ai biết. Với QS, hết bậc model thì bài thành
+  // ungradable (lớp `system`) cho giảng viên chấm tay: kết cục vẫn có, chỉ không phải một điểm đoán.
+  tiers.push({ provider: keyword, label: `sàn (${keyword.name})`, skipForQs: true });
 
   if (tiers.length === 1) {
     // NÓI RA, không im lặng rơi về đếm từ. Không có bậc thật nào thì hệ

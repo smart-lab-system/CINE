@@ -53,6 +53,19 @@ function syntheticCall(id: string, tool: ToolCall['tool'], args: Record<string, 
 
 export type LensEnd = 'final' | 'max_rounds' | 'max_wall' | 'max_tool_calls' | 'models_exhausted' | 'deadline';
 
+/** Tuỳ chọn của MỘT lượt lăng kính (theo lời gọi, không theo lăng kính: lăng kính là singleton). */
+export interface LensRunOptions {
+  /**
+   * Hạn chót tuyệt đối do người gọi đặt, CÙNG đồng hồ với `deps.now` — vd hạn của pha phản biện rubric theo câu hỏi.
+   * Mọi lần hỏi model và mọi lời gọi công cụ của lượt này dừng ở min(trần riêng `LENS_BUDGET.maxWallMs`, hạn này).
+   * Vắng mặt = hành vi cũ, không đổi gì.
+   */
+  deadline?: number;
+}
+
+/** Đuôi của `failure` khi hạn của người gọi đến trước trần riêng — chỉ vào log và `failure`, không vào chữ giảng viên. */
+const CALLER_DEADLINE = 'chạm hạn chót do người gọi đặt';
+
 export interface LensRunResult<TConclusion> {
   /** null = mọi bậc model hỏng, hay cạn ngân sách trước khi có kết luận. */
   conclusion: TConclusion | null;
@@ -101,10 +114,15 @@ export async function runLensLoop<TReply extends { action: 'call' | 'final'; cal
   deps: LensDeps,
   /** MỘT sink cho MỘT lượt chấm (P0): lăng kính là singleton nên sink đi theo lời gọi, không ở trong lăng kính. */
   sink?: UsageSink,
+  options: LensRunOptions = {},
 ): Promise<LensRunResult<TConclusion>> {
   const now = deps.now ?? Date.now;
   const started = now();
-  const deadline = started + LENS_BUDGET.maxWallMs;
+  const ownDeadline = started + LENS_BUDGET.maxWallMs;
+  // Hạn của người gọi chỉ có tác dụng khi nó đến TRƯỚC trần riêng; vắng mặt thì `deadline` y như trước.
+  const callerFirst = options.deadline !== undefined && options.deadline < ownDeadline;
+  const deadline = callerFirst ? (options.deadline as number) : ownDeadline;
+  const callerDetail = callerFirst ? CALLER_DEADLINE : null;
   const workspace = Workspace.fromContext(ctx);
   const runner = new ToolRunner(ctx, workspace, deps.sandbox, now, deadline);
   const pool = new ModelPool(deps.models, { sleep: deps.sleep });
@@ -114,6 +132,7 @@ export async function runLensLoop<TReply extends { action: 'call' | 'final'; cal
   const messages: { role: 'user' | 'assistant'; content: string }[] = [{ role: 'user', content: userMessage }];
   let rounds = 0;
   let stop: LensStop = 'max_rounds';
+  let stopDetail: string | null = null;
 
   const done = (reply: TReply): LensRunResult<TConclusion> => ({ conclusion: extractConclusion(reply), toolCalls, end: 'final', failure: null });
   const failed = (end: Exclude<LensEnd, 'final'>, detail: string | null = null): LensRunResult<TConclusion> => {
@@ -142,6 +161,7 @@ export async function runLensLoop<TReply extends { action: 'call' | 'final'; cal
   for (;;) {
     if (rounds >= LENS_BUDGET.maxRounds) { stop = 'max_rounds'; break; }
     if (now() - started >= LENS_BUDGET.maxWallMs) { stop = 'max_wall'; break; }
+    if (callerFirst && now() >= deadline) { stop = 'max_wall'; stopDetail = callerDetail; break; }
     if (toolCalls.length >= LENS_BUDGET.maxToolCalls) { stop = 'max_tool_calls'; break; }
 
     let reply: TReply;
@@ -149,7 +169,7 @@ export async function runLensLoop<TReply extends { action: 'call' | 'final'; cal
       reply = (await ask()).value;
     } catch (error) {
       if (error instanceof ModelsExhaustedError) return failed('models_exhausted', error.reasons.join('; '));
-      if (error instanceof DeadlineExceededError) return failed('deadline');
+      if (error instanceof DeadlineExceededError) return failed('deadline', callerDetail);
       throw error;
     }
     rounds++;
@@ -196,5 +216,5 @@ export async function runLensLoop<TReply extends { action: 'call' | 'final'; cal
       return failed(stop, why);
     }
   }
-  return failed(stop);
+  return failed(stop, stopDetail);
 }

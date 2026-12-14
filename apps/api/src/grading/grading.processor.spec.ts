@@ -1,4 +1,5 @@
 import { Job, UnrecoverableError } from 'bullmq';
+import { noTierAvailableError } from './ai-provider/provider-failure';
 import { GradingProcessor } from './grading.processor';
 import { GradingService } from './grading.service';
 import { GradeSubmissionJob, GRADE_JOB_TIMEOUT_MS } from './grading.queue';
@@ -10,6 +11,7 @@ import { GradeSubmissionJob, GRADE_JOB_TIMEOUT_MS } from './grading.queue';
  */
 describe('GradingProcessor', () => {
   const gradeOneById = jest.fn();
+  const markUngradable = jest.fn();
   let processor: GradingProcessor;
 
   function jobFor(overrides: Partial<GradeSubmissionJob> = {}): Job<GradeSubmissionJob> {
@@ -27,7 +29,9 @@ describe('GradingProcessor', () => {
   beforeEach(() => {
     gradeOneById.mockReset();
     gradeOneById.mockResolvedValue(undefined);
-    processor = new GradingProcessor({ gradeOneById } as unknown as GradingService);
+    markUngradable.mockReset();
+    markUngradable.mockResolvedValue(undefined);
+    processor = new GradingProcessor({ gradeOneById, markUngradable } as unknown as GradingService);
   });
 
   it('uỷ quyền một job cho GradingService.gradeOneById', async () => {
@@ -75,6 +79,30 @@ describe('GradingProcessor', () => {
     );
 
     await expect(processor.process(jobFor())).rejects.toBeInstanceOf(UnrecoverableError);
+  });
+
+  it('hết bậc cho bài QS (noTierAvailableError) → KHÔNG retry, và lý do đi nguyên văn, không bị cắt thành câu chung', async () => {
+    // Không có `status` nên `describeError` giữ nguyên message: đó là chữ giảng viên sẽ đọc ở
+    // `ungradable_reason`. Có `status` thì nó thành "HTTP 4xx … (nội dung lỗi bị cắt)".
+    const message = 'các bậc model đã gọi đều trả output không dùng được, và sàn không chọn được cách giải của rubric QS — bài cần giảng viên chấm tay';
+    gradeOneById.mockRejectedValue(noTierAvailableError(message));
+
+    const caught = (await processor.process(jobFor()).catch((e: unknown) => e)) as Error;
+
+    expect(caught).toBeInstanceOf(UnrecoverableError);
+    expect(caught.message).toBe(message);
+  });
+
+  describe('onFailed với lỗi hết bậc của bài QS', () => {
+    const message = 'các bậc model đã gọi đều không dùng được, và sàn không chọn được cách giải của rubric QS — bài cần giảng viên chấm tay';
+    const failedJob = (attemptsMade: number) =>
+      ({ id: 'j1', attemptsMade, opts: { attempts: 3 }, data: { submissionId: 's1' } }) as unknown as Job<GradeSubmissionJob>;
+
+    it('lỗi không-thử-lại (UnrecoverableError) → markUngradable ngay với đúng message, dù còn lượt', async () => {
+      await processor.onFailed(failedJob(1), new UnrecoverableError(message));
+
+      expect(markUngradable).toHaveBeenCalledWith('s1', message);
+    });
   });
 
   it('KHÔNG đưa văn bản lỗi của API vào chỗ nào đọc được', async () => {

@@ -52,20 +52,22 @@ export function AuditReview({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-surface p-5 shadow-sm">
         <Link
           href={`/teacher/grading?sessionId=${sessionId}`}
-          className="flex w-fit items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground"
+          className="flex w-fit items-center gap-1.5 text-caption font-medium text-accent-strong hover:underline"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Về phiên chấm
         </Link>
-        <Badge variant="info" className="w-fit">
-          Kiểm mẫu
-        </Badge>
-        <h1 className="text-h1">{studentName}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-h1">{studentName}</h1>
+          <Badge variant="info" className="w-fit">
+            Kiểm mẫu
+          </Badge>
+        </div>
         <p className="text-caption text-muted-foreground">
-          <span className="font-mono">{studentMssv}</span>
+          <span className="font-mono font-medium">{studentMssv}</span>
         </p>
       </div>
 
@@ -78,15 +80,7 @@ export function AuditReview({
           }}
         />
       ) : (
-        <>
-          <Alert variant="info">
-            <AlertDescription>
-              Bài này được hệ thống chọn ngẫu nhiên để kiểm - không dựa vào điểm của nó. Hệ thống đã chấm xong, nhưng
-              điểm và lỗi hệ thống đã giữ đang được ẩn cho tới khi bạn ghi nhận xét của mình. Bước này gần như chấm
-              lại từ đầu, nên tốn công hơn một bài cần xem.
-            </AlertDescription>
-          </Alert>
-          <SubmissionDownload resultId={resultId} />
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
           <ReviewForm
             pending={record.isPending}
             error={record.isError ? record.error : null}
@@ -101,7 +95,17 @@ export function AuditReview({
               })
             }
           />
-        </>
+          <aside className="flex flex-col gap-3 rounded-xl border border-info/40 bg-info-subtle p-4 lg:sticky lg:top-4">
+            <Alert variant="info" className="border-0 bg-transparent p-0 shadow-none">
+              <AlertDescription>
+                Bài này được hệ thống chọn ngẫu nhiên để kiểm - không dựa vào điểm của nó. Hệ thống đã chấm xong, nhưng
+                điểm và lỗi hệ thống đã giữ đang được ẩn cho tới khi bạn ghi nhận xét của mình. Bước này gần như chấm
+                lại từ đầu, nên tốn công hơn một bài cần xem.
+              </AlertDescription>
+            </Alert>
+            <SubmissionDownload resultId={resultId} />
+          </aside>
+        </div>
       )}
     </div>
   );

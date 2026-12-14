@@ -23,17 +23,27 @@ export function CaseFlagsBanner({
   const unpriced = errorFlags.filter((f) => f.code === 'unpriced');
   if (caseFlags.length === 0 && unpriced.length === 0) return null;
 
+  const totalFlags = unpriced.length + caseFlags.length;
+
   return (
-    <section role="status" className="flex flex-col gap-2.5 rounded-lg border border-warning bg-warning/5 p-4">
-      <h2 className="flex items-center gap-2 text-small font-semibold text-warning-strong">
-        <TriangleAlert className="h-4 w-4" aria-hidden="true" />
-        Cần bạn xem
-      </h2>
-      <ul className="flex flex-col gap-2">
+    <section
+      role="status"
+      className="overflow-hidden rounded-xl border border-warning/60 border-l-4 border-l-warning bg-warning-subtle shadow-sm"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warning/30 px-4 py-2.5">
+        <h2 className="flex items-center gap-2 text-small font-semibold text-warning-strong">
+          <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+          Cần bạn xem
+        </h2>
+        <span className="rounded-full bg-surface px-2.5 py-0.5 text-caption font-semibold tabular-nums text-warning-strong">
+          {totalFlags} mục cần xử lý
+        </span>
+      </div>
+      <ul className="divide-y divide-warning/20 bg-surface/60">
         {unpriced.map((f) => (
-          <li key={f.ruleKey} className="flex flex-wrap items-center justify-between gap-2 text-small">
+          <li key={f.ruleKey} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-small">
             <span>
-              Quy tắc <span className="font-mono">{f.ruleKey}</span> chưa có giá
+              Quy tắc <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-caption font-semibold">{f.ruleKey}</span> chưa có giá
             </span>
             <Button asChild size="sm" variant="outline">
               <Link href={rulesHref}>Đặt giá</Link>
@@ -41,8 +51,8 @@ export function CaseFlagsBanner({
           </li>
         ))}
         {caseFlags.map((flag, i) => (
-          <li key={i} className="flex flex-col gap-0.5 text-small">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <li key={i} className="flex flex-col gap-1 px-4 py-2.5 text-small">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <span>{caseFlagLabel(flag.code, flag.detail)}</span>
               {RULE_FIXABLE.has(flag.code) ? (
                 <Button asChild size="sm" variant="outline">

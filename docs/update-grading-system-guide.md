@@ -1,6 +1,6 @@
-# Hệ thống chấm điểm — hướng dẫn cho người tiếp nhận (rev 4)
+# Hệ thống chấm điểm — hướng dẫn cho người tiếp nhận (rev 5)
 
-**Cập nhật:** 2026-10-22 (rev 4 — thay rev 3 ngày 2026-09-29) · **Trạng thái code:** `main` = `a643cae` (merge PR #92, nhánh `feat/cham-diem-duyet-nhanh-p1`, ngày 2026-10-21) · **Baseline của rev 3:** `main` = `4cb6bca` (332 commit trước đó)
+**Cập nhật:** 2026-12-08 (rev 5 — thay rev 4 ngày 2026-10-22; thêm §2.3 đường điều tra rubric theo câu hỏi và một dòng cờ ở §7) · **Trạng thái code:** `main` = `a643cae` như rev 4; rev 5 đo trên nhánh `feat/qs-investigation` ở thời điểm xong task 14 và review toàn nhánh (chưa merge, chưa đo lại `main`) · **Baseline của rev 4:** `main` = `a643cae` (merge PR #92, nhánh `feat/cham-diem-duyet-nhanh-p1`, ngày 2026-10-21)
 
 Tài liệu này dành cho người **sẽ sửa code này sau tôi**. Nó mô tả hệ thống **như đang có** trên `main`, không phải thiết kế mong muốn. Chỗ nào chưa làm, nó nói thẳng là chưa làm. Chỗ nào chưa kiểm lại trong lượt này, nó ghi *(chưa xác minh)*.
 
@@ -100,7 +100,7 @@ API (NestJS) — 61 route khai báo trong 7 controller của grading/, @Roles('t
 HÀNG ĐỢI (BullMQ, Redis) — GradingProcessor
   concurrency 5 · 10 job/giây · attempts 3 · jobId = grade-{submissionId}
   Trần một job = investigate (300 s) + 60 s + pha phản biện (330 s) = 690 s (§7)
-  Hết lượt thử → markUngradable(system) · 4xx (trừ 408/429) không thử lại
+  Hết lượt thử → markUngradable(system) · 4xx (trừ 408/429) không thử lại · hết bậc của bài QS (`NoTierAvailableError`) không thử lại
         │
         ▼
 GradingService.gradeOneById() — rẽ nhánh theo grading_result.pipeline (gán một lần lúc startGrading)
@@ -124,7 +124,8 @@ CHỐT — finalizeGrades: từ chối (409) nếu còn bài ở BLOCKS_FINALIZE
   → finalized · xuất file điểm (grade_export_row, chỉ thêm; trạng thái `exported` chưa có người ghi)
 
 TIER MODEL — hai cơ chế, không phải một
-  TierChain (one_shot + Advocate): GRADING_TIER1…5 → Claude (nếu có ANTHROPIC_API_KEY) → sàn từ khoá
+  TierChain (one_shot): GRADING_TIER1…5 → Claude (nếu có ANTHROPIC_API_KEY) → sàn từ khoá (bài QS BỎ QUA sàn: hết bậc model thì `ungradable` lớp `system`, giảng viên chấm tay)
+  TierChain (Advocate): cùng các bậc model, KHÔNG có sàn: hết bậc thì bỏ ý kiến phản biện, bài vẫn đi tiếp (`fallback-advocate.provider.ts`)
   ModelPool (điều tra + 4 lăng kính): CHỈ GRADING_TIER1…5, không Claude, không sàn
 
 SANDBOX — worker riêng (apps/api/src/sandbox-worker), nói chuyện với API qua Redis
@@ -182,12 +183,14 @@ tự chốt ⇔ bài code ∧ qua sàn ∧ mọi luật của mọi tiêu chí �
 | Nguồn | Khi nào | Trần |
 |---|---|---|
 | `deterministic` | Luật máy kiểm, code quyết từ `run_tests` đã lưu | 1,0 |
-| `llm_with_tools` | Model đề xuất, và trích ít nhất một lời gọi `run`/`run_tests` | 0,85 |
+| `llm_with_tools` | Model đề xuất, và trích ít nhất một lời gọi `run`/`run_tests` | 0,8 |
 | `llm_only` | Model đề xuất, chỉ trích `read_file`/`list_files` | `min(0,5, trần bậc model)` |
 
 Không lỗi nào có giá → `1` nếu độ phủ đầy đủ, `0` nếu không. Sau đó `min` với `confidenceCap` của cuộc điều tra (replay lệch → 0,5), với `nothing_passed` (0,5), và với `unverified` (0,5).
 
 > **Hệ quả của trung bình có trọng số:** một lỗi chắc chắn có thể che một lỗi do model. Ví dụ có thật trong diễn tập: sai ca biên (deterministic) + thiếu chú thích (`llm_only`) cho ra độ tin cậy 0,875 ≥ 0,85, nên bài được tự chốt. Đây là điểm để cân nhắc khi đổi chính sách (§12), không phải lỗi cài đặt.
+
+> **Trần `llm_with_tools` (0,8) thấp hơn θ mặc định (0,85) — cố ý** (`cf59dad1`, 2026-10-23). Với θ mặc định, một bài chỉ có lỗi do model được chống lưng bằng lời gọi công cụ, không kèm lỗi máy kiểm, có độ tin cậy tối đa 0,8 (thấp hơn nữa nếu dính trần 0,5 của replay lệch, `nothing_passed` hay lăng kính chưa xác minh), nên không qua θ và bị gắn `low_confidence` (hoặc bị gắn cờ khác nếu đã có cờ khác). Với lỗi `deterministic` mức trừ a và lỗi `llm_with_tools` mức trừ b, trung bình `(a + 0,8·b) / (a + b)` đạt 0,85 khi a ≥ b/3; đó mới chỉ là điều kiện `confidence ≥ θ`, bài còn phải không có cờ nào. Đặt `GRADING_AUTO_THRESHOLD` ≤ 0,8 thì một lỗi `llm_with_tools` đứng một mình qua được θ, miễn không dính trần 0,5 nào ở trên.
 
 ### 2.2 Điểm là **hàm** của chẩn đoán, bảng giá và rubric
 
@@ -215,6 +218,73 @@ Ba điều dễ sai:
 - **Tính lại có thể đổi trạng thái.** `ruleLayerTransition`: lượt mới ra `auto` thì `flagged_for_review → auto_approved`; không thì `auto_approved → flagged_for_review`. Sửa một giá có thể đưa cả loạt bài sang "đã tự chốt" — §10 bẫy 15.
 
 `tier3_rule` và `case_dropped` có trong enum nhưng không code nào ghi *(đã grep)*.
+
+### 2.3 Rubric theo câu hỏi — đường điều tra QS (spec B, rev 5)
+
+Rubric có `kind = 'qs'` chấm bài code C++/Python bằng đường điều tra. Rubric QS **không có bảng lỗi**: điểm lấy từ các bước của MỘT cách giải do agent chọn, không trừ lỗi. Đường này **chỉ chạy khi cờ `QS_INVESTIGATION_ENABLED` bật** (§7, mặc định tắt). Khi tắt, ba lối vào của đường điều tra bị chặn (mục "Bật và tắt" dưới đây). Lối chấm một lượt (`one_shot`) không bị cờ này chặn, kể cả khi rubric là QS (xem "Chưa làm").
+
+**Bản đồ hàm** — đường đi của một lượt, từ `InvestigatorRunService.run` (`pipeline/investigator-run.service.ts`):
+
+1. **Nhận diện rubric QS** — loại rubric đọc từ `rubric.kind` của rubric đã ghim (`grading_result.rubric_id_version`), không suy từ `pipeline`. Đường chạy thật (`InvestigationContextService.build`, `loadScoreContext`) đọc `rb.kind` ngay trong câu truy vấn của chúng rồi qua `asRubricKind`; `rubricKindOfResult` (`scoring/rubric-kind.ts`) là bản truy vấn riêng cho nơi không có sẵn hàng đó (chi tiết kết quả, ngoại lệ lỗi, chấm tay). `loadQsApproaches` nạp các cách giải và bước theo `sort_order`.
+2. **Ngữ cảnh** — `InvestigationContextService.build` (`pipeline/investigation-context.service.ts`) đọc rubric QS đã **ghim** cho câu của kết quả thành `ctx.qs`. `ctx.rules` và `ruleTable` luôn rỗng, kể cả khi giảng viên có lỗi gán vào đúng tên rubric.
+3. **Khoá phía worker** — ngay sau `build`, `run()` kiểm cờ: cờ tắt mà có `ctx.qs` thì `finishUngradable` lớp `system`, không gọi model và không gọi sandbox.
+4. **Điều tra** — `investigateQs` (`investigator/qs/investigate-qs.ts`) chạy cùng vòng lặp, công cụ và ngân sách với đường bảng lỗi; giao thức ở `investigator/qs/protocol.ts`. Sàn bằng chứng theo bước, `floorQsVerdict` (`investigator/qs/evidence-floor.ts`): bước `executed` cần lời gọi `run`/`run_tests` ok; bước `static` cần `read_file`/`list_files` ok. Bằng chứng hỏng thì bước thành `not_met` và nằm trong danh sách bị từ chối.
+5. **Phản biện** — `runQsChallengePhase` (`investigator/qs/challenge-phase.ts`): Tính đúng xét từng bước đã khẳng định; Bỏ sót và Gian lận xét cả bài. Bước không xét kịp thành `unverified`, không bao giờ `refuted` vì lăng kính hỏng.
+6. **Chấm** — `ScoreService.finishAttempt` → `compute` → `computeQsScore` (`scoring/score-qs-core.ts`) → `decideQs` (`decision/decide-qs.ts`) → `scoreQsInvestigation` (`qs/score-qs-investigation.ts`) → `scoreQs` (`qs/score-qs.ts`). Mọi con số điểm do code tính; số của model không vào điểm.
+7. **Ghi** — `writeInitial` ghi `ai_total_score` và `selected_approach_key` trong MỘT UPDATE. Hai cột này đều nằm dưới guard bất biến (`database/migrations/support/ai-immutable-guard.ts`), nên phải ghi cùng lúc. `score_computation.breakdown.qs` giữ hồ sơ điểm; `grading_result.criterion_results` giữ `[]`.
+8. **Hồ sơ cho giảng viên** — `GET /grading-results/:id/investigation` (`grading.controller.ts`) → `loadResultDetail` (`scoring/result-detail.ts`) → khối `qs`: cách giải, bước, bằng chứng từng bước, bước bị từ chối, phản biện theo bước.
+
+**Chọn cách giải và tính điểm** (`qs/score-qs-investigation.ts`, `qs/score-qs.ts`):
+
+- Tối đa **hai** cách giải ứng viên (D6). Cách thứ ba trở đi bị từ chối (`extra_approach`).
+- Bước thành `not_met` nếu bị từ chối ở sàn bằng chứng, hoặc bị phản biện `refuted`. Điểm bước: `met` = đủ điểm bước; `partially_met` = `Math.round(max / 2)` hundredths (D7).
+- Cách được chọn là cách có điểm đạt cao nhất trong các cách đã xác minh; hoà thì theo thứ tự rubric.
+- **M** = tổng điểm lớn nhất trong MỌI cách giải của rubric, kể cả cách không được xác minh. Điểm bài = điểm đạt của cách được chọn, quy trên M. Phiên QS không truyền điểm câu (K1), nên điểm câu bằng M.
+
+**Thứ tự kiểm của `decideQs`** (`decision/decide-qs.ts`, đọc từ mã). Sàn đứng trước điểm:
+
+1. Cuộc điều tra `ungradable`: giữ lớp và lý do.
+2. Gói test rỗng → `system`.
+3. Còn ca chưa có kết quả (`uncoveredCases`) → `system`, nêu số ca và nhóm.
+4. Thiếu hồ sơ từng bước (`qs` null hoặc vắng) → `system`.
+5. Cạn ngân sách (`BUDGET_STOPS`) mà không bước nào đạt điểm → `system`. Không phải bài 0 điểm (T-FLOOR-1).
+6. Không có cách giải hợp lệ (`scoreQsInvestigation` trả `null`) → `system`.
+7. Có điểm: gắn cờ rồi trả `flagged`. Không bao giờ `auto` (D5).
+
+**Bảng cờ của đường QS** (`CaseFlagCode`, `decision/types.ts`):
+
+| Mã | Ý nghĩa | Gắn khi |
+|---|---|---|
+| `approach_ambiguous` | Hai cách đứng đầu sát điểm | Chênh không quá `round(M × 0,1)` (`QS_AMBIGUITY_RATIO`); không tính khi cả hai bằng 0 |
+| `approach_unverified` | Cách tốt nhất đạt dưới 50% max của chính nó, và còn cách chưa xác minh | `QS_APPROACH_UNVERIFIED_RATIO` = 0,5 |
+| `qs_auto_disabled` | Cờ chính sách D5 | Luôn có ở kết quả có điểm |
+
+Cờ dùng chung với đường bảng lỗi cũng xuất hiện ở đây: `investigation_flag` (kể cả `evidence_rejected`), `challenge_suspected`, `challenge_incomplete` (lăng kính cấp bài chưa xét xong, hoặc bước `unverified` CỦA CÁCH ĐƯỢC CHỌN; bước ở cách không được chọn không tính vì không đổi được điểm), `ruler_unverified`. Ngưỡng 10% và 50% là giá trị khởi đầu, **chưa đo** (Task 15).
+
+**Vì sao không tự chốt (D5)**: bản đầu của đường QS không bao giờ tự chốt. Kết quả có điểm luôn `flagged_for_review`; kết quả dưới sàn luôn `ungradable`. `qs_auto_disabled` gắn để giảng viên thấy đúng lý do. Plan chốt điều này cho bản đầu; chưa có số đo thật nào để xét nới (Task 15 chưa chạy).
+
+**Bật và tắt**:
+
+- Biến `QS_INVESTIGATION_ENABLED` (`qs-investigator-guard.ts`) chỉ nhận đúng `true` hoặc `false` sau khi bỏ khoảng trắng. Không đặt, hoặc `false`, là tắt. Giá trị khác (`TRUE`, `1`, rỗng) cũng là tắt, và lúc khởi động có cảnh báo (`pipeline/investigator-deps.ts`).
+- Đặt ở **dịch vụ API** (nơi có hàng đợi chấm và cổng bắt đầu chấm). Không cần đặt ở máy sandbox.
+- Cờ được đọc lại ở mỗi lần kiểm, không đệm. Có ba nơi chặn khi tắt:
+  1. `startGrading` (`grading-run.service.ts`): từ chối cả lượt, thông báo `QS_ON_INVESTIGATOR_MESSAGE` (bắt đầu bằng "Rubric theo câu hỏi chưa chấm được bằng đường điều tra bài code").
+  2. Chấm lại: `RegradeService` (`regrade.service.ts`, bốn chỗ gọi `isQsOnInvestigator`) và `regradeStuck` (`grading-run.service.ts`).
+  3. Worker: `InvestigatorRunService.run`, cho job đã xếp sẵn trước khi cờ tắt. Job kết thúc `ungradable` lớp `system`, lý do nhắc cờ.
+- Web đọc cùng cờ qua `qsInvestigationEnabled` trong tổng quan bài nộp (`submission-overview.service.ts`), đọc lại ở mỗi request.
+
+**Chỗ loại bài QS khỏi các đường chỉ dành cho bảng lỗi** (bài QS không có lỗi, nên các đường này nếu đụng tới sẽ tính sai thang): tính lại sau khi đổi luật (`ScoreService.recomputeForTeacher`, cả phạm vi `noErrors`), áp lại giá và xem trước áp lại (`planReapply`, `reapplyFinalizedSession`), xem trước giá (`price.service.ts`), nhóm duyệt nhanh (`review-group.query.ts`); đều lọc bằng `isQsRubricSql` (`scoring/rubric-kind.ts`). Ngoại lệ lỗi (`setErrorException`) trả 409 cho bài QS; trần điểm chấm tay của bài QS là M chứ không phải tổng mọi tiêu chí. Vì vậy §2.2 (áp lại luật, giá) và §3.4 (gom nhóm) mô tả bài rubric chung; bài QS không đi qua chúng.
+
+**Chưa làm** (có chủ đích):
+
+- **Lối chấm một lượt cho rubric QS, chưa bị cờ chặn**: `pipelineFor` (`pipeline.ts`) gửi về `one_shot` mọi bài không phải code, bài code khai ngôn ngữ khác cpp/python/java (JavaScript, TypeScript, node…), và bài Java không có bộ chạy gọi hàm trong gói test đã ghim. Bài Java CÓ bộ chạy đi đường `investigator`; với rubric QS đường đó đóng ở `QS_JAVA_UNSUPPORTED_REASON` (spec C). `gradeOne` (`grading.service.ts`) nạp cách giải bằng `rubrics.loadQsApproaches` cho MỌI rubric và chấm QS bằng `resolveAndScoreQs`, không đọc cờ. Hành vi này có trước commit này. Chưa rõ đây có phải ý định sản phẩm không, và chưa có test nào phủ ca này.
+
+- **Java** (spec C): `QS_JAVA_UNSUPPORTED_REASON` (`investigator/qs/investigate-qs.ts`) đóng bài Java về giảng viên, không gọi model. Bộ chạy Java cho QS là spec C riêng.
+- **Nhóm duyệt nhanh cho bài QS**: chưa có. Bài QS chỉ xác nhận từng bài bằng khoá `qs:<resultId>` (`review-group/review-group-confirm.service.ts`).
+- **Điểm câu của phiên QS (K1)**: điểm câu bằng M, không đọc `exam_problem.points_hundredths`. Nhãn "/ M điểm câu" trên giao diện và mẫu số `pointsHundredths` của tổng điểm sinh viên cho phiên QS **chưa sửa**. Mục này lấy từ plan K1 và chưa đối chiếu lại trong lượt này.
+- **Diễn tập thật (Task 15)**: chưa chạy. Chưa có số đo chi phí, thời gian, tỉ lệ khớp cách giải hay tỉ lệ bằng chứng bị từ chối. Ngân sách agent QS (25 lời gọi, 12 vòng, 300 giây, 150 000 token) giữ nguyên, chưa có số đo để nới.
+
+**Kiểm chứng gần nhất**: `test/qs-investigation-end-to-end.e2e-spec.ts` (bảy ca: bật đầu đến cuối, bài hoàn hảo vẫn về giảng viên, thiếu gói test, cờ tắt với job đã xếp sẵn, phiên hai câu) và `pipeline/investigator-run.service.spec.ts` (khoá phía worker).
 
 ---
 
@@ -382,16 +452,16 @@ Việc model nào chấm được quyết ở **hai** chỗ:
 | | `one_shot` + Advocate | `investigator` + bốn lăng kính |
 |---|---|---|
 | Cơ chế | `TierChain` (`ai-provider/tier-chain.ts`) qua `selectGradingProvider()` | `ModelPool` (`investigator/model-pool.ts`) qua `buildInvestigatorTiers()` |
-| Bậc | `GRADING_TIER1…5_*` → Claude (nếu có `ANTHROPIC_API_KEY`) → sàn từ khoá | **Chỉ** `GRADING_TIER1…5_*`. Không Claude, không sàn |
-| Hết bậc | Không xảy ra — sàn luôn có | `ungradable(system)`. Không rơi về đếm từ |
+| Bậc | `GRADING_TIER1…5_*` → Claude (nếu có `ANTHROPIC_API_KEY`) → sàn từ khoá (sàn chỉ có ở one_shot; bài QS bỏ qua sàn; Advocate không có sàn) | **Chỉ** `GRADING_TIER1…5_*`. Không Claude, không sàn |
+| Hết bậc | one_shot bài thường: không xảy ra, sàn luôn có. Bài QS: sàn không nhận → `ungradable(system)` kèm lý do (`NoTierAvailableError`). Advocate: bỏ ý kiến phản biện, bài vẫn đi tiếp | `ungradable(system)`. Không rơi về đếm từ |
 | Trần `ceiling` | Trần của bậc đã trả lời → `Math.min` với guard | **Chỉ** kéo nguồn `llm_only` xuống (`min(0,5, ceiling)`). Trần model không áp cho `deterministic` hay `llm_with_tools` |
 | Bậc chết | Breaker nghỉ 60s, thăm dò half-open | Loại **trong vòng lặp đó**. Điều tra và từng lăng kính mỗi bên dựng `ModelPool` riêng |
-| Lỗi thoáng qua | Ném cho BullMQ chạy lại cả job | Thử lại trong bậc ≤2 lần (nghỉ 1s, 2s) |
+| Lỗi thoáng qua | Ném cho BullMQ chạy lại cả job (trừ 4xx và hết bậc của bài QS: không thử lại) | Thử lại trong bậc ≤2 lần (nghỉ 1s, 2s) |
 | Đồng hồ | Trần job | `deadline` cứng: mỗi lượt thử chỉ được `min(timeout, phần còn lại)`; còn < 1s thì ném `DeadlineExceeded` |
 
 Hệ quả đáng biết:
 
-- **Không có Claude vẫn có tự chốt** — nếu có luật máy kiểm (`deterministic`, trần 1,0) hoặc lỗi có lời gọi công cụ chống lưng (`llm_with_tools`, 0,85).
+- **Không có Claude vẫn có tự chốt** — nhờ luật máy kiểm (`deterministic`, trần 1,0). Lỗi chỉ có lời gọi công cụ chống lưng (`llm_with_tools`, trần 0,8) đứng một mình luôn dưới θ 0,85 nên bị gắn `low_confidence`; nó chỉ tự chốt khi đi cùng đủ lỗi `deterministic` (§2.1).
 - **Bốn lăng kính dùng lại các bậc của đường chấm,** nghĩa là cùng họ model chấm và phản biện. `model-family.ts::warnIfSameFamily` cảnh báo lúc khởi động. Đây là đánh đổi có ý thức cho một demo, không phải sự cố.
 - **Cảnh báo "không có bài nào được tự duyệt" lúc khởi động** (`select-grading-provider.ts`, khi trần cao nhất của các bậc < 0,85) nằm trong logic của đường một-phát. Trong diễn tập 22/10 cảnh báo này xuất hiện nhưng đường điều tra vẫn tự chốt 7–8 bài mỗi lượt. Đọc từ code: đường điều tra không dùng trần đó. *(chưa xác minh đầy đủ)*
 - `GRADING_TIERn_*` khai thiếu một trong ba biến → bậc đó bị bỏ qua và ghi log.
@@ -423,6 +493,7 @@ Tất cả biến đọc từ `process.env` trong code chạy thật (không tí
 | `GRADING_AUDIT_SAMPLE_PERCENT` | `20` (sàn `5`) | Tỉ lệ rút mẫu kiểm. Dưới `NODE_ENV=test` tắt, trừ khi đặt tường minh |
 | `AUDIT_MIN_PER_SESSION` | `2` | Số sinh viên tối thiểu trong mẫu mỗi phiên. **Chờ chủ đồ án xác nhận** |
 | `GRADING_ANCHORS_ENABLED` | `false` | Anchor (one_shot). `=== 'true'` |
+| `QS_INVESTIGATION_ENABLED` | `false` (không đặt) | Bật đường điều tra cho rubric theo câu hỏi (D8). Chỉ `true`/`false` sau khi bỏ khoảng trắng; đặt ở dịch vụ API, không cần ở sandbox. Xem §2.3 |
 
 **Cuộc điều tra** (`investigator/budget.ts`)
 
@@ -638,7 +709,7 @@ Mỗi dòng đã tốn ít nhất một buổi.
 11. **Đề bài PDF làm cả phiên code ra `ungradable(system)`.** Đường một-phát gửi PDF nguyên bản cho Claude; đường điều tra cần chữ (`extractText`), mà PDF/DOC/ảnh cho chuỗi rỗng có chủ đích. Kết quả: "đề bài chưa đọc được thành chữ" cho mọi bài của phiên. `grading-readiness` báo theo cấu hình, không đọc file.
 12. **Tên file có dấu → `ungradable(system)`, dù lỗi là của sinh viên.** Sandbox chỉ nhận tên Latin không dấu, số, `_ . -` và `/` (`safePath` trong `sandbox/contract.ts`). File đơn không nén được đặt tên `main.cpp`/`main.py`. Trần giải nén: 500 file · 8 MiB tổng · 1 MiB mỗi file. Cùng nhóm: RAR không đọc được; Python nhiều file bắt buộc có `main.py`; mọi ca chạy qua stdin/stdout — `ctx.driver` luôn `null`, nên bài dạng "hàm + driver của đề" chưa nối.
 13. **Luật với mẫu chưa đo được làm mọi bài dính tiêu chí đó bị gắn cờ.** `complexity_exceeds_required`, `calls_function`, `no_recursion` luôn ra `unmeasured` → `criterion_untouched` cho mọi bài → không bài nào tự chốt. Trang Bảng lỗi phân biệt ba loại (`matchKindOf`) nhưng không cảnh báo hậu quả này. Muốn tự chốt thì luật phải là `test_group_failed` hoặc luật lời (không predicate).
-14. **θ và phép so số thực — ĐÃ SỬA** (`e5d22ca`, 2026-10-21): `AUTO_THETA_EPSILON = 1e-9` trong `decision/threshold.ts`. Trước đó, một lỗi `llm_with_tools` mức trừ 13 cho 0,8499999999999999 < 0,85 và bị gắn `low_confidence` oan. Công thức `confidence` không đổi, chỉ phép so sánh.
+14. **θ và phép so số thực — ĐÃ SỬA** (`e5d22ca`, 2026-10-21): `AUTO_THETA_EPSILON = 1e-9` trong `decision/threshold.ts`. Trước đó, một lỗi `llm_with_tools` mức trừ 13 cho 0,8499999999999999 < 0,85 và bị gắn `low_confidence` oan. Công thức `confidence` không đổi, chỉ phép so sánh. Lúc đó trần `llm_with_tools` là 0,85; `cf59dad1` (2026-10-23) hạ xuống 0,8 có chủ ý, nên ví dụ hiện hành là mức trừ 43 với θ 0,8 (`decide.spec.ts`).
 15. **Sửa một giá / một luật là thao tác tác động rộng.** Nó tính lại mọi bài chưa chốt của giảng viên, trong một transaction giữ khoá giảng viên, và có thể thăng cả loạt `flagged_for_review → auto_approved`. Bài đó rồi chốt thẳng, không ai xem (nếu không rơi vào mẫu kiểm). Web có khối "Lưu thì áp vào đâu" (`POST rules/preview`, `…/price/preview`) — dùng nó, và đừng gọi `PriceService.setPrice` trong vòng lặp.
 16. **Thứ tự khoá.** `lockTeacherScoring` (advisory lock theo giảng viên) phải xin trước mọi `FOR UPDATE` một dòng `grading_result`. Ngược lại thì ôm chết. `finalizeGrades`, `markUngradable`, `startAttempt`, cầu dao và xác nhận nhóm đều tuân thủ.
 17. **GitNexus: hai repo cùng tên `CINE`.** Luôn truyền đường dẫn tuyệt đối. `gitnexus clean --force` xoá cả `.gitnexus/`. Lỗi `file_fts inconsistent` tái diễn sau `analyze` tăng dần — `clean --force` rồi analyze lại.

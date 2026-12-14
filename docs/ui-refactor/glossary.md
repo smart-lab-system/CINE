@@ -37,6 +37,24 @@ Trạng thái: các dòng đánh dấu **(đã áp dụng)** đã nằm trong m�
 | Có đề bài / Chỉ có thang chấm | Mức 2 / Mức 1 | Hai mức dữ liệu đầu vào của lượt chấm | đã áp dụng |
 | chấm bằng cách đọc mã, không chạy thử | chấm bằng đọc mã, không chạy | | đã áp dụng |
 | Về phiên chấm | Về màn Điều phối | Liên kết quay lại phiên chấm từ trang chi tiết bài | đã áp dụng |
+| cách giải | approach, phương án | Một lời giải được chấp nhận của rubric theo câu hỏi, có các bước và điểm riêng; điểm bài lấy theo cách giải đã chọn | đã áp dụng |
+| bước | step, tiêu chí (khi nói rubric theo câu hỏi) | Một mục chấm trong một cách giải, có điểm tối đa | đã áp dụng |
+| bằng chứng | evidence | Lượt kiểm tra (chạy chương trình, chạy gói test, đọc file) mà kết luận về một bước dựa vào | đề xuất |
+| đã chạy | executed | Loại bằng chứng: bước dựa trên kết quả chạy mã hoặc chạy gói test | đề xuất |
+| chỉ đọc mã | static | Loại bằng chứng: bước chỉ dựa trên đọc file, không chạy | đề xuất |
+| có lượt dẫn | cited_unscored | Chip của bước không có điểm (không đạt, bị loại) mà hệ thống vẫn dẫn lượt kiểm tra hợp lệ; khác "không có bằng chứng" là không dẫn lượt nào | đề xuất |
+| Không dùng bảng lỗi | Không lỗi nào (cho bài rubric theo câu hỏi) | Cột "Lỗi" của bài chấm theo rubric theo câu hỏi: bài chấm theo bước, không tìm lỗi | đã áp dụng |
+| Không được tính | Bị loại, không tính điểm | Nhãn của bước hệ thống ghi đạt hoặc đạt một phần nhưng không dẫn lượt kiểm tra nào ở trạng thái "Xong", hoặc dẫn một lượt không có trong hồ sơ chạy thật; bước được 0 điểm | đã áp dụng |
+| Hệ thống đã bỏ qua N mục khi chấm | Bị lỗi, bị reject, rejectedSteps | Dòng tóm tắt của danh sách cách giải và bước hệ thống không dùng để tính điểm (cách thứ ba trở đi, khoá lạ, nêu trùng, bước bị loại bằng chứng); là chỗ duy nhất nói lý do một cách giải bị bỏ và thấy khoá lạ hay lần nêu thêm (bước bị loại còn hiện ở bảng bước với nhãn "Không được tính"; cách thứ ba còn hiện ở khối cách giải như "chưa được kiểm tra") | đề xuất |
+| Chưa được xét | Bỏ sót, không kiểm tra | Nhãn của bước agent không nhắc tới; được 0 điểm, khác với "Chưa đạt" | đã áp dụng |
+| Được chấm | Đã chọn, cách chính | Nhãn của cách giải có điểm tính ra cho bài | đã áp dụng |
+| Đã kiểm tra | Đã xét, đã duyệt | Nhãn của cách giải hệ thống đã xem nhưng không được chọn để chấm | đã áp dụng |
+| Nên xem kỹ | Đáng ngờ, cần kiểm tra lại | Cờ của bước nên đối chiếu với bài nộp trước; lý do ghi ngay sau nhãn | đã áp dụng |
+| Hệ thống nhận định | Nhận xét của AI, kết luận của AI | Phần nhận định của hệ thống trong thân bước | đã áp dụng |
+| Mất điểm | Trừ điểm | Số điểm bước hoặc cách giải không đạt, kèm lý do. Rubric theo câu hỏi không trừ theo lỗi | đã áp dụng |
+| Cộng các bước | Tổng cộng | Dòng tổng của biên lai điểm từng bước | đã áp dụng |
+| Quy về thang của câu | Chia tỷ lệ, quy đổi tự do | Đổi điểm cách giải về thang chung của rubric rồi nhân với điểm của câu | đã áp dụng |
+| Lượt kiểm tra khác | Lượt không gắn | Các lượt của hồ sơ không thuộc bước nào của cách giải đang xem | đã áp dụng |
 
 ## Thu bài và phiên thi
 

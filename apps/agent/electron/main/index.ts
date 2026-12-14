@@ -113,7 +113,7 @@ function createWindow(): BrowserWindow {
 
 function createTray(): Tray {
   const t = new Tray(nativeImage.createFromPath(trayIconPath));
-  t.setToolTip('ExamCollect Agent');
+  t.setToolTip('CINE Agent');
   t.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Xem chi tiết', click: () => showDetailOrJoinWindow() },

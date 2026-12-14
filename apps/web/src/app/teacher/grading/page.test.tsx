@@ -299,11 +299,11 @@ describe('session header (spec §3.3)', () => {
     expect(link.className).toContain('bg-surface');
   });
 
-  it('finalizing is not offered before anything was graded - said, not silently dead', () => {
+  it('finalizing is not offered on the prepare screen before anything was graded', () => {
     h.results = { ...h.results, data: [] };
     render(<GradingPage />);
     expect(screen.queryByRole('link', { name: 'Chốt điểm phiên' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Chốt điểm phiên' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Chốt điểm phiên' })).not.toBeInTheDocument();
   });
 
   it('"Chấm lại N bài lỗi hệ thống" is a real button that counts only SYSTEM-class results', () => {

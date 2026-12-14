@@ -1,6 +1,6 @@
-# CINE — ExamCollect
+# CINE
 
-Web app + backend for **ExamCollect** — a system that automates exam
+Web app + backend for **CINE** — a system that automates exam
 submission collection and AI-assisted grading for teachers, built as a KLTN
 (graduation thesis) project.
 
@@ -30,7 +30,7 @@ implements the web app + API only.
 **Foundation reused, full domain schema in place.** Auth (login/logout/
 refresh) and account management (create/search/edit/delete, `admin`-only)
 still work end-to-end through both the API and the admin UI. The database
-schema now covers the entire ExamCollect domain — courses/semesters/classes/
+schema now covers the entire CINE domain — courses/semesters/classes/
 enrollments, exam sessions, submissions, versioned rubrics, AI grading
 results, grade export, admin/cost/audit tables (21 tables total; see
 `CLAUDE.md`'s Database Schema section and the entity classes under

@@ -46,6 +46,11 @@ export interface PreflightInput {
    * trên đáp án mẫu.
    */
   usesAiGrading?: boolean;
+  /**
+   * Cờ `QS_INVESTIGATION_ENABLED` của máy chủ (spec B D8), đọc từ tổng quan phiên. Chỉ đúng `true` mới bỏ dòng chặn D10;
+   * vắng hay `false` = chốt chặn có hiệu lực, như kế hoạch chốt chặn (máy chủ cũ không gửi trường này).
+   */
+  qsInvestigationEnabled?: boolean;
 }
 
 export type PreflightStatus = 'ok' | 'warn' | 'block';
@@ -120,7 +125,8 @@ export function preflightOf(input: PreflightInput): {
 
   // D10: dòng chặn sớm. LƯU Ý giới hạn: `PreflightInput` chỉ có rubric của câu mặc định, không có rubric từng câu của
   // phiên nhiều câu, nên đây chỉ là gợi ý; máy chủ kiểm theo rubric của TỪNG bài và nêu đúng câu bị chặn khi bấm.
-  if (qs && investigators.length > 0) {
+  // Cờ bật (spec B D8) thì máy chủ không chặn nữa, nên dòng này cũng không: so `=== true`, không so truthy.
+  if (qs && investigators.length > 0 && input.qsInvestigationEnabled !== true) {
     rows.push({
       key: 'qs_investigator',
       label: 'Rubric theo câu hỏi',

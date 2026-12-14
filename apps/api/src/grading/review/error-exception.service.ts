@@ -6,11 +6,17 @@ import { TeacherReviewEntity } from '../entities/teacher-review.entity';
 import type { ExceptionDirection } from '../grading-model.types';
 import { GradingService } from '../grading.service';
 import { advanceStatus } from '../lifecycle/advance';
+import { scaleMaxHundredths } from '../qs/score-qs';
 import { ErrorRuleService } from '../rules/error-rule.service';
 import { formatHundredths, parseHundredths } from '../scoring/hundredths';
 import { AuditLogService } from '../../admin/audit-log.service';
+import { loadQsApproaches, rubricKindOfResult } from '../scoring/rubric-kind';
 import { latestComputationRow, loadCurrentScore, lockTeacherScoring } from '../scoring/score-inputs';
 import { ScoreService } from '../scoring/score.service';
+
+/** Bỏ / giữ lỗi trên bài rubric theo câu hỏi (spec B §5.9). */
+const QS_NO_ERRORS =
+  'Bài chấm theo rubric theo câu hỏi không có lỗi để bỏ hay giữ — điểm theo cách giải và bước; sửa điểm bằng chấm tay cả bài';
 
 /**
  * Trạng thái mà giảng viên sửa được một bài lẻ. `audit_pending` KHÔNG ở đây: bài đang kiểm mẫu đi
@@ -54,6 +60,11 @@ export class ErrorExceptionService {
       if (row.pipeline !== 'investigator') {
         throw new ConflictException('Chỉ bài chấm theo bảng lỗi mới bỏ hay giữ được một lỗi');
       }
+      // Spec B §5.9: rubric theo câu hỏi chấm theo cách giải và bước, không theo lỗi. Từ chối TRƯỚC khi đọc lượt tính,
+      // nên bài QS không bao giờ tới `recomputeOne` bên dưới (lượt tính lại theo bảng lỗi không có nghĩa với nó).
+      if ((await rubricKindOfResult(m, resultId)) === 'qs') {
+        throw new ConflictException(QS_NO_ERRORS);
+      }
       const last = await latestComputationRow(m, resultId);
       if (!last || !last.breakdown.errors.some((e) => e.ruleId === ruleId)) {
         throw new BadRequestException('Lỗi này không có trong lượt tính mới nhất của bài');
@@ -85,12 +96,9 @@ export class ErrorExceptionService {
     await this.grading.findResultForOwner(resultId, teacherId);
     return this.ds.transaction(async (m) => {
       const row = await this.lockEditable(m, teacherId, resultId, PUBLISHED);
-      const [{ max }] = await m.query(
-        `SELECT COALESCE(sum(max_points), 0)::text AS max FROM examcollect.rubric_criterion WHERE rubric_id = $1`,
-        [row.rubric_id_version],
-      );
-      if (hundredths > parseHundredths(max)) {
-        throw new BadRequestException(`Điểm vượt trần của rubric (${formatHundredths(parseHundredths(max))})`);
+      const max = await this.manualScoreCeiling(m, resultId, row.rubric_id_version);
+      if (hundredths > max) {
+        throw new BadRequestException(`Điểm vượt trần của rubric (${formatHundredths(max)})`);
       }
       const formatted = formatHundredths(hundredths);
       // Điểm đã công bố đổi → nhật ký, CÙNG transaction (Security rule 4; spec UI 3.10). Đọc điểm
@@ -122,6 +130,23 @@ export class ErrorExceptionService {
       await advanceStatus(m, resultId, ['auto_approved', 'flagged_for_review'], 'teacher_reviewed', { flagForReview: false });
       return { score: formatted, status: 'teacher_reviewed' };
     });
+  }
+
+  /**
+   * Trần của chấm tay, phần trăm điểm, theo rubric ĐÃ GHIM của bài (`rubricKindOfResult`), cho cả hai đường:
+   * - rubric theo câu hỏi: M = tổng cao nhất giữa các cách giải (`scaleMaxHundredths`), đúng thang mà cả đường điều tra
+   *   lẫn đường một lượt chấm ("Tích lớn nhất": 7, không phải 28 = tổng mọi bước của mọi cách giải);
+   * - rubric chung: tổng mọi tiêu chí, như trước spec B.
+   */
+  private async manualScoreCeiling(m: EntityManager, resultId: string, rubricId: string): Promise<number> {
+    if ((await rubricKindOfResult(m, resultId)) === 'qs') {
+      return scaleMaxHundredths(await loadQsApproaches(m, rubricId));
+    }
+    const [{ max }] = await m.query(
+      `SELECT COALESCE(sum(max_points), 0)::text AS max FROM examcollect.rubric_criterion WHERE rubric_id = $1`,
+      [rubricId],
+    );
+    return parseHundredths(max);
   }
 
   /** Khoá giảng viên (không lượt tính lại nào chen giữa) rồi khoá dòng, và đòi trạng thái sửa được. */

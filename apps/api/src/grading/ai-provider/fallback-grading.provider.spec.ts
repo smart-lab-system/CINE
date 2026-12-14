@@ -9,6 +9,8 @@ const REQUEST: GradingRequest = {
   criteria: [{ id: 'c1', description: 'Tiêu chí 1', maxPoints: 10 }],
 };
 
+const QS_REQUEST: GradingRequest = { ...REQUEST, qsApproaches: [{ key: 'bubble', name: 'Nổi bọt' }] };
+
 function outcome(modelUsed: string, ceiling = 1): GradingOutcome {
   return {
     modelUsed,
@@ -114,6 +116,197 @@ describe('FallbackGradingProvider', () => {
 
     expect(out.modelUsed).toBe('flaky');
     expect(bottom.calls).toBe(0);
+  });
+
+  describe('rubric QS: bậc sàn đánh dấu skipForQs', () => {
+    it('mọi bậc AI chết → KHÔNG rơi xuống sàn: lỗi không-thử-lại, không có status, lý do đọc được', async () => {
+      const dead = stub('dead', [httpProviderError(403, 'access_denied', 'hết tiền')]);
+      const floor = stub('floor', [outcome('floor', 0.2)]);
+      const chain = new FallbackGradingProvider([
+        { provider: dead, label: 'bậc 1' },
+        { provider: floor, label: 'sàn', skipForQs: true },
+      ]);
+
+      const error = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+
+      expect(floor.calls).toBe(0);
+      expect(error).toMatchObject({ name: 'NoTierAvailableError', unrecoverable: true });
+      // Có `status` thì processor cắt message thành "HTTP 4xx … (nội dung lỗi bị cắt)" và lý do mất.
+      expect((error as { status?: unknown }).status).toBeUndefined();
+      expect(String((error as Error).message)).toMatch(
+        /các bậc model đã gọi đều không dùng được, và sàn không chọn được cách giải của rubric QS — bài cần giảng viên chấm tay/,
+      );
+    });
+
+    it('bậc AI trả output hỏng hai lần → cùng kết cục, và message nói đúng loại hỏng', async () => {
+      const broken = stub('broken', [badOutputError('cụt'), badOutputError('cụt')]);
+      const floor = stub('floor', [outcome('floor', 0.2)]);
+      const chain = new FallbackGradingProvider([
+        { provider: broken, label: 'bậc 1' },
+        { provider: floor, label: 'sàn', skipForQs: true },
+      ]);
+
+      const error = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+
+      expect(broken.calls).toBe(2);
+      expect(floor.calls).toBe(0);
+      expect(String((error as Error).message)).toContain('output không dùng được');
+    });
+
+    it('breaker đang mở và sàn từ chối → vẫn là lỗi này (không gọi ai), message nói không bậc nào được gọi', async () => {
+      const dead = stub('dead', [httpProviderError(403, 'access_denied', 'hết tiền')]);
+      const floor = stub('floor', [outcome('floor', 0.2)]);
+      const chain = new FallbackGradingProvider([
+        { provider: dead, label: 'bậc 1' },
+        { provider: floor, label: 'sàn', skipForQs: true },
+      ]);
+
+      await chain.grade(QS_REQUEST).catch(() => undefined);
+      const second = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+
+      expect(dead.calls).toBe(1);
+      expect(floor.calls).toBe(0);
+      // Không còn bậc nào để gọi và sàn từ chối: kết thúc ngay (thử lại bằng BullMQ không cứu được).
+      expect(second).toMatchObject({ name: 'NoTierAvailableError', unrecoverable: true });
+      expect((second as { status?: unknown }).status).toBeUndefined();
+      expect(String((second as Error).message)).toContain('không bậc model nào được gọi; 1 bậc đang nghỉ');
+    });
+
+    it('bậc 1 đang nghỉ, bậc 2 trả rác → message tách "đã gọi" khỏi "đang nghỉ", không nói "mọi bậc"', async () => {
+      const dead = stub('dead', [httpProviderError(403, 'access_denied', 'hết tiền')]);
+      const broken = stub('broken', [badOutputError('cụt'), badOutputError('cụt')]);
+      const chain = new FallbackGradingProvider([
+        { provider: dead, label: 'bậc 1' },
+        { provider: broken, label: 'bậc 2' },
+        { provider: stub('floor', [outcome('floor', 0.2)]), label: 'sàn', skipForQs: true },
+      ]);
+      await chain.grade(QS_REQUEST).catch(() => undefined); // bậc 1 chết → breaker mở
+
+      const error = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+
+      expect(dead.calls).toBe(1);
+      const message = String((error as Error).message);
+      expect(message).toContain('các bậc model đã gọi đều trả output không dùng được; 1 bậc đang nghỉ');
+      expect(message).not.toContain('mọi bậc');
+    });
+
+    it('lượt thăm dò đang bay: bài QS khác cũng kết thúc ngay (không có bậc để gọi, không đoán bằng sàn)', async () => {
+      let release!: (o: GradingOutcome) => void;
+      let calls = 0;
+      const tier: AIGradingProvider = {
+        name: 'tier',
+        async grade() {
+          calls++;
+          if (calls === 1) throw httpProviderError(403, 'access_denied', 'hết tiền');
+          return new Promise<GradingOutcome>((resolve) => {
+            release = resolve;
+          });
+        },
+      };
+      const chain = new FallbackGradingProvider([
+        { provider: tier, label: 'bậc 1' },
+        { provider: stub('floor', [outcome('floor', 0.2)]), label: 'sàn', skipForQs: true },
+      ]);
+      await chain.grade(QS_REQUEST).catch(() => undefined); // mở breaker (tried > 0 → kết thúc, đúng)
+
+      const realNow = Date.now;
+      Date.now = () => realNow() + 61_000;
+      try {
+        const probe = chain.grade(QS_REQUEST); // đồng bộ tới `tier.run`: probing = true
+        const other = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+
+        expect(other).toMatchObject({ name: 'NoTierAvailableError', unrecoverable: true });
+        expect(calls).toBe(2); // chỉ lượt thăm dò gọi bậc
+        release(outcome('tier'));
+        expect((await probe).modelUsed).toBe('tier');
+      } finally {
+        Date.now = realNow;
+      }
+    });
+
+    it('thăm dò gặp lỗi TẠM THỜI: ném thẳng như cũ; lần sau trong cửa sổ nguội kết thúc ngay (đánh đổi đã biết)', async () => {
+      let calls = 0;
+      const tier: AIGradingProvider = {
+        name: 'tier',
+        async grade() {
+          calls++;
+          throw calls === 1
+            ? httpProviderError(403, 'access_denied', 'hết tiền')
+            : httpProviderError(503, undefined, 'tạm nghẽn');
+        },
+      };
+      const chain = new FallbackGradingProvider([
+        { provider: tier, label: 'bậc 1' },
+        { provider: stub('floor', [outcome('floor', 0.2)]), label: 'sàn', skipForQs: true },
+      ]);
+      await chain.grade(QS_REQUEST).catch(() => undefined); // mở breaker
+
+      const realNow = Date.now;
+      Date.now = () => realNow() + 61_000;
+      try {
+        const probe = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+        expect(probe).toMatchObject({ status: 503 }); // transient ném thẳng như cũ
+        // Breaker vừa được đặt lại (mọi lỗi thăm dò đều đặt lại) nên không bậc nào được gọi.
+        const next = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+        expect(next).toMatchObject({ name: 'NoTierAvailableError', unrecoverable: true });
+      } finally {
+        Date.now = realNow;
+      }
+    });
+
+    it('bậc 1 hết tiền, bậc 2 trả rác → message nói đúng cả hai, không chỉ lỗi của bậc cuối', async () => {
+      const dead = stub('dead', [httpProviderError(403, 'access_denied', 'hết tiền')]);
+      const broken = stub('broken', [badOutputError('cụt'), badOutputError('cụt')]);
+      const chain = new FallbackGradingProvider([
+        { provider: dead, label: 'bậc 1' },
+        { provider: broken, label: 'bậc 2' },
+        { provider: stub('floor', [outcome('floor', 0.2)]), label: 'sàn', skipForQs: true },
+      ]);
+
+      const error = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+
+      expect(error).toMatchObject({ unrecoverable: true });
+      expect(String((error as Error).message)).toContain('không dùng được hoặc trả output không dùng được');
+    });
+
+    it('cùng chuỗi, bài KHÔNG phải QS → sàn vẫn chấm (không đổi)', async () => {
+      const dead = stub('dead', [httpProviderError(403, 'access_denied', 'hết tiền')]);
+      const floor = stub('floor', [outcome('floor', 0.2)]);
+      const chain = new FallbackGradingProvider([
+        { provider: dead, label: 'bậc 1' },
+        { provider: floor, label: 'sàn', skipForQs: true },
+      ]);
+
+      const out = await chain.grade(REQUEST);
+
+      expect(out.modelUsed).toBe('floor');
+    });
+
+    it('bậc AI chạy được → sàn không liên quan', async () => {
+      const top = stub('top', [outcome('top')]);
+      const floor = stub('floor', [outcome('floor', 0.2)]);
+      const chain = new FallbackGradingProvider([
+        { provider: top, label: 'bậc 1' },
+        { provider: floor, label: 'sàn', skipForQs: true },
+      ]);
+
+      expect((await chain.grade(QS_REQUEST)).modelUsed).toBe('top');
+      expect(floor.calls).toBe(0);
+    });
+
+    it('lỗi TẠM THỜI vẫn ném thẳng (BullMQ retry), KHÔNG biến thành lỗi không-thử-lại', async () => {
+      const flaky = stub('flaky', [httpProviderError(503, undefined, 'tạm nghẽn')]);
+      const floor = stub('floor', [outcome('floor', 0.2)]);
+      const chain = new FallbackGradingProvider([
+        { provider: flaky, label: 'bậc 1' },
+        { provider: floor, label: 'sàn', skipForQs: true },
+      ]);
+
+      const error = await chain.grade(QS_REQUEST).catch((e: unknown) => e);
+
+      expect(error).toMatchObject({ status: 503 });
+      expect((error as { unrecoverable?: unknown }).unrecoverable).toBeUndefined();
+    });
   });
 
   it('breaker: bậc đã chết KHÔNG bị gọi lại ở bài sau', async () => {

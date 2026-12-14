@@ -31,6 +31,15 @@ describe('resultRowView', () => {
     expect(resultRowView(result({ triage: counted }), ctx).errors).toBe('1 đã trừ · 1 chờ giá');
   });
 
+  // Spec B: bài rubric theo câu hỏi không có lỗi để tìm - `counts` toàn 0 không có nghĩa là "không lỗi nào".
+  it('errors: a question-specific rubric result says the error board is not used, and its reason names the new flags', () => {
+    const qsTriage = { ...emptyTriage, qs: true as const, caseFlags: [{ code: 'qs_auto_disabled', detail: 'chính sách' }] };
+    const view = resultRowView(result({ status: 'flagged_for_review', triage: qsTriage }), ctx);
+    expect(view.errors).toBe('Không dùng bảng lỗi');
+    expect(view.errors).not.toBe('Không lỗi nào');
+    expect(view.reason).toBe('Rubric theo câu hỏi chấm bằng điều tra chưa tự chốt - luôn do bạn duyệt');
+  });
+
   it('reason: ungradable keeps the system reason verbatim, a needs-you result without triage points at the dossier, others are "-"', () => {
     const ungradable = result({ status: 'flagged_for_review', ungradableReason: 'Môi trường chạy bài hết giờ', currentScore: null });
     expect(resultRowView(ungradable, ctx).reason).toBe('Môi trường chạy bài hết giờ');

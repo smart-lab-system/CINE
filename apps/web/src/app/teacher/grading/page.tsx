@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -9,6 +9,13 @@ import {
   useGradingProgress,
   useGradingResults,
 } from '@/hooks/useGrading';
+import {
+  useSaveReconcileDecision,
+  useSessionEvidenceMatrix,
+  useSessionReconciliation,
+  useToggleEvidenceFlag,
+} from '@/hooks/useGradingEvidence';
+import type { MatrixStudentRow } from '@/lib/api/grading-evidence';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useRulesLink } from '@/hooks/useRulesLink';
 import { useSessionOverview } from '@/hooks/useSubmissionOverview';
@@ -22,6 +29,8 @@ import { OverviewBar } from './_components/OverviewBar';
 import { PreparePanel } from './_components/PreparePanel';
 import { RulerOriginNote } from './_components/RulerOriginNote';
 import { ResultsTable, type ResultsFilter } from './_components/ResultsTable';
+import { TestEvidenceMatrix } from './_components/TestEvidenceMatrix';
+import { GradingReconciliationView } from './_components/GradingReconciliationView';
 import { ReviewGroupsPanel } from './_components/ReviewGroupsPanel';
 import { RunningPanel } from './_components/RunningPanel';
 import { SessionIncidents, aiServiceIncident } from './_components/SessionIncidents';
@@ -106,6 +115,21 @@ function SessionScreen({
   const online = useOnlineStatus();
   const rulesLink = useRulesLink(session.rubricId);
   const [filter, setFilter] = useState<ResultsFilter>(() => (isFilter(initialState) ? initialState : 'all'));
+  const [sessionViewTab, setSessionViewTab] = useState<'list' | 'matrix' | 'reconcile'>('list');
+  const [excludeFlagged, setExcludeFlagged] = useState(false);
+
+  const evidenceMatrix = useSessionEvidenceMatrix(sessionId);
+  const reconciliation = useSessionReconciliation(sessionId, excludeFlagged);
+  const toggleFlag = useToggleEvidenceFlag(sessionId);
+  const saveDecision = useSaveReconcileDecision(sessionId);
+
+  const evidenceByResultId = useMemo(() => {
+    const map: Record<string, MatrixStudentRow> = {};
+    for (const row of evidenceMatrix.data?.rows ?? []) {
+      map[row.resultId] = row;
+    }
+    return map;
+  }, [evidenceMatrix.data?.rows]);
 
   const list = results.data ?? [];
   const counts = countStates(list);
@@ -128,6 +152,13 @@ function SessionScreen({
   const showPrepareLink = !loading && !showReview && !editablePrepare;
   // Khi `RunningPanel` hiện, chính nó vẽ thông báo sự cố (lỗi dịch vụ AI cùng bài kẹt, bài dừng): không vẽ lần hai ở đây.
   const runningPanelShown = !loading && !showReview && running;
+  const headerPhase = loading
+    ? 'list'
+    : running
+      ? 'running'
+      : editablePrepare
+        ? 'prepare'
+        : 'list';
   const listHref = gradingSessionHref(sessionId, { state: initialState });
   const prepareHref = gradingSessionHref(sessionId, { view: 'prepare', state: initialState });
 
@@ -139,6 +170,7 @@ function SessionScreen({
       filter={filter}
       onFilterChange={setFilter}
       usesAiGrading={session.usesAiGrading}
+      evidenceByResultId={evidenceByResultId}
     />
   );
 
@@ -153,6 +185,7 @@ function SessionScreen({
         allFinalized={allFinalized}
         stuck={progress.data ? stuckCountOf(progress.data, online, progress.isError ? progress.error : null) : 0}
         prepareReviewHref={showPrepareLink ? prepareHref : null}
+        phase={headerPhase}
       />
       <RulerOriginNote sessionId={sessionId} />
 
@@ -213,7 +246,97 @@ function SessionScreen({
           <OverviewBar counts={counts} />
           <LeverageLine leverage={leverageOf(needsYou)} rulesHref={rulesLink} />
           <BulkAcceptEssays sessionId={sessionId} results={list} />
-          {table}
+
+          {/* Thanh chuyển 3 góc nhìn: Danh sách bài | Ma trận Ca kiểm thử × Sinh viên | Đối chiếu điểm chấm ↔ Kiểm thử */}
+          <div
+            role="tablist"
+            aria-label="Góc nhìn phiên chấm điểm"
+            className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-surface p-1.5 shadow-sm"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sessionViewTab === 'list'}
+              onClick={() => setSessionViewTab('list')}
+              className={`rounded-lg px-3.5 py-2 text-small font-semibold transition-colors ${
+                sessionViewTab === 'list'
+                  ? 'bg-accent-subtle text-accent-strong'
+                  : 'text-muted-foreground hover:bg-surface-2 hover:text-foreground'
+              }`}
+            >
+              Danh sách bài ({list.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sessionViewTab === 'matrix'}
+              onClick={() => setSessionViewTab('matrix')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-small font-semibold transition-colors ${
+                sessionViewTab === 'matrix'
+                  ? 'bg-accent-subtle text-accent-strong'
+                  : 'text-muted-foreground hover:bg-surface-2 hover:text-foreground'
+              }`}
+            >
+              <span>Ma trận Ca kiểm thử × Sinh viên</span>
+              {(evidenceMatrix.data?.anomalies.length ?? 0) > 0 && (
+                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-900">
+                  {evidenceMatrix.data!.anomalies.length} bất thường
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sessionViewTab === 'reconcile'}
+              onClick={() => setSessionViewTab('reconcile')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-small font-semibold transition-colors ${
+                sessionViewTab === 'reconcile'
+                  ? 'bg-accent-subtle text-accent-strong'
+                  : 'text-muted-foreground hover:bg-surface-2 hover:text-foreground'
+              }`}
+            >
+              <span>Đối chiếu điểm chấm ↔ Kiểm thử</span>
+              {(reconciliation.data?.counts.mismatched ?? 0) > 0 && (
+                <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[11px] font-bold text-rose-800">
+                  {reconciliation.data!.counts.mismatched} cần rà soát
+                </span>
+              )}
+            </button>
+          </div>
+
+          {sessionViewTab === 'list' && table}
+          {sessionViewTab === 'matrix' &&
+            (evidenceMatrix.isLoading ? (
+              <Skeleton className="h-72 w-full" />
+            ) : evidenceMatrix.data ? (
+              <TestEvidenceMatrix
+                sessionId={sessionId}
+                matrix={evidenceMatrix.data}
+                togglingCase={toggleFlag.isPending ? (toggleFlag.variables?.caseName ?? null) : null}
+                onToggleFlag={(caseName, reason) => toggleFlag.mutate({ caseName, reason })}
+              />
+            ) : (
+              <Alert variant="destructive">
+                <AlertDescription>Không tải được ma trận kiểm thử của phiên này.</AlertDescription>
+              </Alert>
+            ))}
+          {sessionViewTab === 'reconcile' &&
+            (reconciliation.isLoading ? (
+              <Skeleton className="h-72 w-full" />
+            ) : reconciliation.data ? (
+              <GradingReconciliationView
+                sessionId={sessionId}
+                data={reconciliation.data}
+                excludeFlagged={excludeFlagged}
+                onToggleExcludeFlagged={setExcludeFlagged}
+                savingResultId={saveDecision.isPending ? (saveDecision.variables?.resultId ?? null) : null}
+                onDecide={(resultId, decision) => saveDecision.mutate({ resultId, decision })}
+              />
+            ) : (
+              <Alert variant="destructive">
+                <AlertDescription>Không tải được bảng đối chiếu điểm chấm và kết quả kiểm thử.</AlertDescription>
+              </Alert>
+            ))}
         </>
       )}
     </div>

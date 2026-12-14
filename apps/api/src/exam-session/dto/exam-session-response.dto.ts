@@ -79,6 +79,8 @@ export class ExamSessionResponseDto {
   rubricVersion!: number | null;
   /** Gói test đã ghim cho đường điều tra (§14.1) — null nếu chưa ghim. */
   testBundleId!: string | null;
+  /** AI Agent tùy chỉnh đã gắn cho phiên chấm (null = dùng mặc định hệ thống). */
+  aiAgentId!: string | null;
   /**
    * Thời điểm giảng viên xác nhận đề cương. Null = chưa xác nhận.
    * Chọn file đề hay đáp án mẫu không ghi cột này.

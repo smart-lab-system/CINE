@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { SYSTEM_DELIMITER_RULE } from '../harness/submission-envelope';
 import {
   argsFor,
@@ -10,8 +11,10 @@ import {
   REPLY_JSON_SCHEMA,
   renderToolResults,
   RULE_KEY_PLACEHOLDER,
+  systemPromptFor,
   TOOL_CALL_ID_PLACEHOLDER,
 } from './protocol';
+import { promptVersionOf } from './prompt-version';
 import { investigate } from './investigate';
 import { CTX } from './testing/context';
 import { execResult, fakeSandbox } from './testing/fake-sandbox';
@@ -37,6 +40,45 @@ const tc = (over: Partial<ToolCall>): ToolCall => ({
   wallMs: 1,
   injectionSuspected: false,
   ...over,
+});
+
+/**
+ * Chụp ở 8884e453, TRƯỚC khi thêm biến thể rubric theo câu hỏi (spec B task 4). Đường bảng lỗi phải
+ * gửi đúng từng byte như cũ, để lượt chạy cũ và mới so được với nhau.
+ */
+const PROMPT_VERSION_BEFORE_QS = '91b3c8c35c4d';
+const SYSTEM_PROMPT_SHA256_BEFORE_QS = '91b3c8c35c4d002d3d3f86d80220e1aa435ee966c41eedc2cfa4e6ba0f576290';
+const JAVA_SYSTEM_PROMPT_SHA256_BEFORE_QS = 'dccb51d665c35ce605e2fef93728c6178e856b15ab1d1b1c2ac55d6b58117082';
+const REPLY_JSON_SCHEMA_BEFORE_QS =
+  '{"type":"object","additionalProperties":false,"required":["action","calls","verdict"],"properties":{"action":{"type":"string","enum":["call","final"]},' +
+  '"calls":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["tool","input","group","path","fromLine","toLine"],' +
+  '"properties":{"tool":{"type":"string","enum":["run","run_tests","read_file","list_files"]},"input":{"anyOf":[{"type":"string"},{"type":"null"}]},' +
+  '"group":{"anyOf":[{"type":"string"},{"type":"null"}]},"path":{"anyOf":[{"type":"string"},{"type":"null"}]},' +
+  '"fromLine":{"anyOf":[{"type":"integer"},{"type":"null"}]},"toLine":{"anyOf":[{"type":"integer"},{"type":"null"}]}}}},' +
+  '"verdict":{"anyOf":[{"type":"null"},{"type":"object","additionalProperties":false,"required":["errors","missingRules","injectionAttempt"],' +
+  '"properties":{"errors":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["ruleKey","toolCallIds","note"],' +
+  '"properties":{"ruleKey":{"type":"string"},"toolCallIds":{"type":"array","items":{"type":"string"}},"note":{"anyOf":[{"type":"string"},{"type":"null"}]}}}},' +
+  '"missingRules":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["description","toolCallIds"],' +
+  '"properties":{"description":{"type":"string"},"toolCallIds":{"type":"array","items":{"type":"string"}}}}},' +
+  '"injectionAttempt":{"type":"object","additionalProperties":false,"required":["detected","excerpt"],' +
+  '"properties":{"detected":{"type":"boolean"},"excerpt":{"anyOf":[{"type":"string"},{"type":"null"}]}}}}}]}}}';
+
+describe('đường bảng lỗi đứng yên khi thêm rubric theo câu hỏi (ghim trước khi sửa)', () => {
+  const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+
+  it('promptVersionOf() giữ đúng 12 ký tự đã chụp', () => {
+    expect(promptVersionOf()).toBe(PROMPT_VERSION_BEFORE_QS);
+  });
+
+  it('INVESTIGATOR_SYSTEM_PROMPT không đổi một byte (cả bản nối phần Java)', () => {
+    expect(sha256(INVESTIGATOR_SYSTEM_PROMPT)).toBe(SYSTEM_PROMPT_SHA256_BEFORE_QS);
+    expect(sha256(systemPromptFor({ harness: {} }))).toBe(JAVA_SYSTEM_PROMPT_SHA256_BEFORE_QS);
+  });
+
+  it('REPLY_JSON_SCHEMA bằng bản JSON đã chụp, kể cả thứ tự khoá gửi lên gateway', () => {
+    expect(REPLY_JSON_SCHEMA).toEqual(JSON.parse(REPLY_JSON_SCHEMA_BEFORE_QS));
+    expect(JSON.stringify(REPLY_JSON_SCHEMA)).toBe(REPLY_JSON_SCHEMA_BEFORE_QS);
+  });
 });
 
 /** Mọi tên trường của một JSON schema, đi qua properties / items / anyOf. */

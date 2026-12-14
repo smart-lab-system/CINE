@@ -12,6 +12,7 @@ import type { BulkRule } from './bulk-rules';
 import { AuditLogService } from '../admin/audit-log.service';
 import { BLOCKS_FINALIZE } from './lifecycle/grading-transitions';
 import { AdvanceExtra, advanceStatus } from './lifecycle/advance';
+import { rubricKindOfResult } from './scoring/rubric-kind';
 import { currentPriceVersion, latestComputationRow, lockTeacherScoring } from './scoring/score-inputs';
 
 /**
@@ -85,8 +86,12 @@ export class TeacherReviewService {
     // Đường này tính điểm từ verdict từng tiêu chí của `criterion_results` — khuôn one_shot, bài
     // đường điều tra không có — và dòng `review` không phải điểm hiện tại của đường đó (§14.2).
     if (result.pipeline === 'investigator') {
+      // Rubric theo câu hỏi (spec B §5.9) không có lỗi để bỏ: chỉ nhắc chấm thủ công. Loại rubric theo rubric ĐÃ GHIM.
+      const qs = (await rubricKindOfResult(this.dataSource.manager, result.id)) === 'qs';
       throw new ConflictException(
-        'Bài chấm theo bảng lỗi - sửa điểm bằng bỏ lỗi hoặc chấm thủ công, không bằng sửa tiêu chí',
+        qs
+          ? 'Bài chấm theo rubric theo câu hỏi - sửa điểm bằng chấm thủ công cả bài, không bằng sửa tiêu chí'
+          : 'Bài chấm theo bảng lỗi - sửa điểm bằng bỏ lỗi hoặc chấm thủ công, không bằng sửa tiêu chí',
       );
     }
     if (!this.isReviewable(result)) {
@@ -116,7 +121,7 @@ export class TeacherReviewService {
    * nằm ngoài `reviewWithin`, không nằm trong.
    */
   isReviewable(result: GradingResultEntity): boolean {
-    // Bài đường điều tra sửa điểm qua ngoại lệ cấp lỗi / chấm thủ công; duyệt hàng loạt bỏ qua nó.
+    // Bài đường điều tra sửa điểm qua ngoại lệ cấp lỗi / chấm tay; duyệt hàng loạt bỏ qua nó.
     return result.pipeline !== 'investigator' && REVIEWABLE.includes(result.status);
   }
 
@@ -254,7 +259,7 @@ export class TeacherReviewService {
         );
       }
 
-      // Đường điều tra: điểm công bố là lượt tính mới nhất - nên bài chưa chấm thủ công mà lượt tính mới
+      // Đường điều tra: điểm công bố là lượt tính mới nhất — nên bài chưa chấm tay mà lượt tính mới
       // nhất KHÔNG mang điểm (dưới sàn theo bảng lỗi hiện hành, review I2) thì không có gì để công
       // bố. Kiểm cả phiên TRƯỚC khi ghi gì, để lời báo đếm đủ.
       const latestById = new Map<string, Awaited<ReturnType<typeof latestComputationRow>>>();
@@ -273,7 +278,7 @@ export class TeacherReviewService {
       }
       if (withoutScore > 0) {
         throw new ConflictException(
-          `${withoutScore} bài không còn điểm theo bảng lỗi hiện hành (dưới sàn) - hãy chấm thủ công trước khi chốt điểm.`,
+          `${withoutScore} bài không còn điểm theo bảng lỗi hiện hành (dưới sàn) — hãy chấm tay trước khi chốt điểm.`,
         );
       }
 
@@ -296,7 +301,7 @@ export class TeacherReviewService {
           const latest = latestById.get(result.id) ?? null;
           const moved = await this.advance(result.id, [result.status], 'finalized', manager, {
             ...stamp,
-            // Chỉ trỏ lượt tính MANG điểm; bài chấm thủ công mà lượt tính dưới sàn thì điểm công bố là điểm tay.
+            // Chỉ trỏ lượt tính MANG điểm; bài chấm tay mà lượt tính dưới sàn thì điểm công bố là điểm tay.
             finalizedComputationId: latest?.score != null ? latest.id : null,
           });
           if (!moved) {

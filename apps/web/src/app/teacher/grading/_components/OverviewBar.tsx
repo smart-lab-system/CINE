@@ -38,11 +38,16 @@ export function OverviewBar({ counts }: { counts: Record<SessionState, number> }
   const chips = STATE_ORDER.filter((s) => ALWAYS.includes(s) || counts[s] > 0);
 
   return (
-    <section aria-label="Tổng quan phiên" className="flex flex-col gap-3">
+    <section aria-label="Tổng quan phiên" className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">
+          Tổng quan phiên · <span className="tabular-nums text-foreground">{total} bài</span>
+        </span>
+      </div>
       <div
         role="img"
         aria-label={`Tổng quan ${total} bài: ${summary}`}
-        className="flex h-3 w-full overflow-hidden rounded-full bg-border"
+        className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-surface-2"
       >
         {present.map((s) => (
           <span
@@ -54,14 +59,15 @@ export function OverviewBar({ counts }: { counts: Record<SessionState, number> }
           />
         ))}
       </div>
-      <ul aria-label="Số bài theo trạng thái" className="flex flex-wrap gap-x-6 gap-y-2">
+      <ul aria-label="Số bài theo trạng thái" className="flex flex-wrap gap-x-5 gap-y-2">
         {chips.map((s) => {
           const Icon = ICON[s];
           return (
             <li key={s} className="flex items-center gap-2 text-small">
-              <Icon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              <span>{STATE_LABEL[s]}</span>
-              <span className="font-semibold tabular-nums">{counts[s]}</span>
+              <span className={`h-2 w-2 rounded-full ${SEGMENT[s]}`} aria-hidden="true" />
+              <Icon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              <span className="text-muted-foreground">{STATE_LABEL[s]}</span>
+              <span className="font-semibold tabular-nums text-foreground">{counts[s]}</span>
             </li>
           );
         })}

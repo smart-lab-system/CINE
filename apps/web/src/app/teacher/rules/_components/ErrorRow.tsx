@@ -11,8 +11,8 @@ import { ErrorMenu } from './ErrorMenu';
 import { PricePopover } from './PricePopover';
 import { UsesMore } from './UsesMore';
 
-/** Lưới của một dòng lỗi (từ lg trở lên): lỗi · cách phát hiện · điểm trừ · đã gặp · ⋯. Dưới lg các ô xếp dọc. */
-export const ROW_GRID = 'lg:grid lg:grid-cols-[minmax(0,1fr)_150px_190px_130px_40px] lg:items-center lg:gap-3.5';
+/** Lưới của một dòng lỗi (từ lg trở lên): lỗi · cách phát hiện · điểm trừ · đã gặp · thao tác. Dưới lg các ô xếp dọc. */
+export const ROW_GRID = 'lg:grid lg:grid-cols-[minmax(0,1fr)_140px_190px_130px_84px] lg:items-center lg:gap-3.5';
 
 export function ErrorRow({
   item,
@@ -110,7 +110,18 @@ export function ErrorRow({
         {item.appliedTo.results > 0 ? `${item.appliedTo.results} bài · ${item.appliedTo.sessions} phiên` : 'Chưa gặp bài nào'}
       </div>
 
-      <div className="flex lg:justify-end">
+      <div className="flex items-center gap-1 lg:justify-end">
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8 text-muted-foreground hover:text-foreground"
+          aria-label={`Sửa ${item.name}`}
+          title="Sửa tên, mô tả, cách phát hiện"
+          onClick={onEdit}
+        >
+          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+        </Button>
         <ErrorMenu item={item} onEdit={onEdit} onMove={onMove} onRemove={onRemove} />
       </div>
     </div>

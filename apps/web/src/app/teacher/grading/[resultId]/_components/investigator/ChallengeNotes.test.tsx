@@ -23,6 +23,15 @@ describe('ChallengeNotes', () => {
     expect(screen.getByText(/đã chạy đủ/)).toBeInTheDocument();
   });
 
+  it('rubric theo câu hỏi (qs): góc Bỏ sót hỏi về bước đã làm đúng; rubric bảng lỗi giữ nhãn cũ', () => {
+    const notes = [{ lens: 'bo_sot', suspected: true, note: 'bước 2 có chạy' }];
+    const { unmount } = render(<ChallengeNotes notes={notes} qs />);
+    expect(screen.getByText('Có bước nào làm đúng mà bị bỏ sót không?')).toBeInTheDocument();
+    unmount();
+    render(<ChallengeNotes notes={notes} />);
+    expect(screen.getByText('Có bỏ sót lỗi nào không?')).toBeInTheDocument();
+  });
+
   it('không bao giờ nói "lăng kính" với giảng viên (spec §2.2, sửa vi phạm #4)', () => {
     const { container } = render(
       <ChallengeNotes

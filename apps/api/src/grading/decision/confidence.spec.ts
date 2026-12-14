@@ -14,7 +14,7 @@ describe('confidence theo nguồn gốc (§4.2)', () => {
   it('T-SRC-2 — llm_only chịu trần 0,5 kể cả khi bậc model khai trần 1; thấp hơn nữa nếu bậc thấp hơn', () => {
     expect(capOf('llm_only', 1)).toBe(0.5);
     expect(capOf('llm_only', 0.3)).toBe(0.3);
-    expect(capOf('llm_with_tools', 0.3)).toBe(0.85); // trần bậc model không chạm tới llm_with_tools
+    expect(capOf('llm_with_tools', 0.3)).toBe(0.8); // trần bậc model không chạm tới llm_with_tools
   });
 
   it('T-AUTO-1 (phần số) — 60% mức trừ máy quyết + 40% llm_only → 0,80', () => {

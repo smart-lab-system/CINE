@@ -288,4 +288,8 @@ export class ExamSessionEntity extends BaseEntity {
   /** Bảng giá ghim LÚC CHỐT (§2.2). */
   @Column({ name: 'pinned_price_version_id', type: 'uuid', nullable: true })
   pinnedPriceVersionId!: string | null;
+
+  /** AI Agent tùy chỉnh của giảng viên gắn cho phiên chấm này (null = dùng pipeline mặc định hệ thống). */
+  @Column({ name: 'ai_agent_id', type: 'uuid', nullable: true })
+  aiAgentId!: string | null;
 }

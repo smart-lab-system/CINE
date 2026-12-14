@@ -356,7 +356,7 @@ on the roster is refused** — that is step 9b.
 the window fills with a green checkmark, **Nguyễn Văn A** (the roster
 name, not what you typed) and the session name, and a badge:
 **"Đã điểm danh lúc HH:MM:SS"**. After ~3 seconds it **minimizes to the
-system tray on its own** — a tray icon appears, tooltip "ExamCollect
+system tray on its own** — a tray icon appears, tooltip "CINE
 Agent".
 
 Check the files (Electron writes into the OS's own Documents folder, not

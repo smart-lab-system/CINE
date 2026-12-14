@@ -417,4 +417,32 @@ describe('Submission overview (e2e)', () => {
 
     expect(items.some((item) => item.id === foreign.body.id)).toBe(false);
   }, 30_000);
+
+  it('qsInvestigationEnabled đi theo cờ QS_INVESTIGATION_ENABLED, đọc lại ở MỖI request (spec B D8)', async () => {
+    // Màn chuẩn bị chấm dùng trường này để biết có giữ dòng chặn D10 hay không. Cờ đọc mỗi lần (không đệm), nên đổi
+    // `process.env` giữa hai request phải đổi câu trả lời. Khôi phục giá trị gốc dù test đỏ: cờ TẮT ở mọi nơi.
+    const session = await createSession(`QsFlag ${stamp}`, ['Cau1.docx'], {
+      startOffsetMs: -7_200_000,
+      endOffsetMs: -3_600_000,
+    });
+    const flagOf = async () => bySessionId(await fetchOverview(), session.id).qsInvestigationEnabled;
+    const saved = process.env.QS_INVESTIGATION_ENABLED;
+    try {
+      delete process.env.QS_INVESTIGATION_ENABLED;
+      expect(await flagOf()).toBe(false);
+
+      process.env.QS_INVESTIGATION_ENABLED = 'true';
+      expect(await flagOf()).toBe(true);
+
+      // Gõ nhầm là TẮT (readQsInvestigationEnabled), không lặng lẽ bật đường chưa nghiệm thu.
+      process.env.QS_INVESTIGATION_ENABLED = 'TRUE';
+      expect(await flagOf()).toBe(false);
+
+      process.env.QS_INVESTIGATION_ENABLED = 'false';
+      expect(await flagOf()).toBe(false);
+    } finally {
+      if (saved === undefined) delete process.env.QS_INVESTIGATION_ENABLED;
+      else process.env.QS_INVESTIGATION_ENABLED = saved;
+    }
+  }, 30_000);
 });

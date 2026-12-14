@@ -18,6 +18,7 @@ import {
   Puzzle,
   Terminal,
   BookMarked,
+  Bot,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -80,6 +81,7 @@ export const ADMIN_NAV: NavEntry[] = [
     ],
   },
   { label: 'Tiện ích IDE', href: '/admin/ide-utilities', icon: Puzzle },
+  { label: 'AI Agent & Chi tiêu', href: '/admin/ai-agents', icon: Bot },
   { label: 'Nhật ký thao tác', href: '/admin/audit-log', icon: ScrollText },
 ];
 
@@ -120,6 +122,7 @@ export const TEACHER_NAV: NavEntry[] = [
     children: [
       { label: 'Rubric theo câu hỏi', href: '/teacher/rubrics', icon: BookOpen },
       { label: 'Bảng lỗi', href: '/teacher/rules', icon: ScrollText },
+      { label: 'AI Agent chấm bài', href: '/teacher/ai-agents', icon: Bot },
     ],
   },
   {

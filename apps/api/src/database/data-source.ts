@@ -63,6 +63,13 @@ import { LabMgmtMachineEntity } from '../ide-extensions/entities/lab-mgmt-machin
 import { LabRoomProposalEntity } from '../ide-extensions/entities/lab-room-proposal.entity';
 import { LabRoomProposalMachineEntity } from '../ide-extensions/entities/lab-room-proposal-machine.entity';
 import { PlaygroundRunEntity } from '../playground/entities/playground-run.entity';
+import { TeacherAiAgentEntity } from '../grading/entities/teacher-ai-agent.entity';
+import { GradingSandboxCaptureEntity } from '../grading/entities/grading-sandbox-capture.entity';
+import { GradingSourceSnapshotEntity } from '../grading/entities/grading-source-snapshot.entity';
+import {
+  GradingEvidenceFlagEntity,
+  GradingReconcileDecisionEntity,
+} from '../grading/entities/grading-evidence-flag.entity';
 
 /**
  * TLS for the Postgres connection, decided by env so one build runs
@@ -180,6 +187,11 @@ export const dataSourceOptions: DataSourceOptions = {
     LabRoomProposalEntity,
     LabRoomProposalMachineEntity,
     PlaygroundRunEntity,
+    TeacherAiAgentEntity,
+    GradingSandboxCaptureEntity,
+    GradingSourceSnapshotEntity,
+    GradingEvidenceFlagEntity,
+    GradingReconcileDecisionEntity,
   ],
   migrations: [__dirname + '/migrations/*.{js,ts}'],
   // The initial migration's SQL file already wraps itself in BEGIN/COMMIT

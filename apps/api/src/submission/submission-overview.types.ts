@@ -24,6 +24,11 @@ export interface SessionOverviewItem {
    * `false` → bắt đầu chấm mở form nhập điểm tay theo rubric.
    */
   usesAiGrading: boolean;
+  /**
+   * Cờ `QS_INVESTIGATION_ENABLED` (spec rubric theo câu hỏi chấm bằng đường điều tra, D8), đọc lại ở mỗi request. Giống
+   * nhau ở mọi phiên. `false` → màn chuẩn bị chấm giữ dòng chặn D10 (cùng chốt chặn với `startGrading`).
+   */
+  qsInvestigationEnabled: boolean;
   classId: string;
   className: string | null;
   roomName: string;

@@ -65,6 +65,20 @@ import { InvestigationContextService } from './pipeline/investigation-context.se
 import { buildInvestigatorDeps, INVESTIGATOR_DEPS, InvestigatorDepsLifecycle } from './pipeline/investigator-deps';
 import { InvestigatorRunService } from './pipeline/investigator-run.service';
 import { TeacherReviewEntity } from './entities/teacher-review.entity';
+import { TeacherAiAgentEntity } from './entities/teacher-ai-agent.entity';
+import { ExamSessionEntity } from '../exam-session/entities/exam-session.entity';
+import { GradingPipelineConfigEntity } from '../admin/entities/grading-pipeline-config.entity';
+import { TeacherAiAgentsController } from './ai-agents/teacher-ai-agents.controller';
+import { TeacherAiAgentsService } from './ai-agents/teacher-ai-agents.service';
+import { GradingSandboxCaptureEntity } from './entities/grading-sandbox-capture.entity';
+import { GradingSourceSnapshotEntity } from './entities/grading-source-snapshot.entity';
+import {
+  GradingEvidenceFlagEntity,
+  GradingReconcileDecisionEntity,
+} from './entities/grading-evidence-flag.entity';
+import { SandboxCaptureService } from './evidence/sandbox-capture.service';
+import { GradingEvidenceService } from './evidence/grading-evidence.service';
+import { GradingEvidenceController } from './evidence/grading-evidence.controller';
 import { AdminModule } from '../admin/admin.module';
 import { GradingController } from './grading.controller';
 import { AI_GRADING_PROVIDER } from './ai-provider/ai-grading-provider';
@@ -151,6 +165,13 @@ export function selectAdvocateProvider(claude: ClaudeAdvocateProvider): Advocate
       RubricErrorEntity,
       RubricErrorPriceEntity,
       ErrorRuleSightingEntity,
+      TeacherAiAgentEntity,
+      ExamSessionEntity,
+      GradingPipelineConfigEntity,
+      GradingSandboxCaptureEntity,
+      GradingSourceSnapshotEntity,
+      GradingEvidenceFlagEntity,
+      GradingReconcileDecisionEntity,
     ]),
     StorageModule,
     ExamSessionModule,
@@ -169,9 +190,14 @@ export function selectAdvocateProvider(claude: ClaudeAdvocateProvider): Advocate
     ProblemController,
     AuditReviewController,
     RegradeController,
+    TeacherAiAgentsController,
+    GradingEvidenceController,
   ],
   providers: [
     GradingService,
+    TeacherAiAgentsService,
+    SandboxCaptureService,
+    GradingEvidenceService,
     TestBundleService,
     TestRunService,
     TestRunStore,
