@@ -105,7 +105,12 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
     );
   }
 
-  const header = (status: string, ungradableReason: string | null, showManualScore: boolean) => (
+  const header = (
+    status: string,
+    ungradableReason: string | null,
+    showManualScore: boolean,
+    showEvidenceButton = false,
+  ) => (
     <DossierHeader
       resultId={resultId}
       sessionId={sessionId}
@@ -116,13 +121,17 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
       status={status}
       ungradableReason={ungradableReason}
       onOpenManualScore={showManualScore ? () => setOpenManual(true) : undefined}
-      onOpenEvidence={() => {
-        setShowAllSections(false);
-        setActiveTab('testmap');
-        setTimeout(() => {
-          document.getElementById('sandbox-evidence-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 50);
-      }}
+      onOpenEvidence={
+        showEvidenceButton
+          ? () => {
+              setShowAllSections(false);
+              setActiveTab('testmap');
+              setTimeout(() => {
+                document.getElementById('sandbox-evidence-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }, 50);
+            }
+          : undefined
+      }
       courseCode={session?.courseCode}
       deliverableType={result.deliverableType ?? 'code_project'}
       deliverableLanguage={result.deliverableLanguage ?? null}
@@ -202,7 +211,9 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
   ];
   const effectiveTab: WorkbenchTab | null = availableTabs.includes(activeTab)
     ? activeTab
-    : (availableTabs[0] ?? null);
+    : !d.breakdown && !d.testBundle && availableTabs.includes('trail')
+      ? 'trail'
+      : (availableTabs[0] ?? null);
 
   const handleWorkbenchClick = (e: MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
@@ -219,9 +230,11 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
     }
   };
 
+  const hasEvidenceSection = Boolean(qsDetail && qsBreakdown) || Boolean(d.testBundle || d.investigation);
+
   return (
     <div className="flex flex-col gap-4">
-      {header(d.status, d.ungradableReason, false)}
+      {header(d.status, d.ungradableReason, false, hasEvidenceSection)}
       <RulerOriginNote sessionId={sessionId} />
       {handGraded && (
         <Alert variant="info">
@@ -241,18 +254,23 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
       {/* Giữ đúng MỘT DecisionBlock trong DOM cho cả 390px và 1280px bằng `contents lg:flex` + `order-1..4`
           (đánh đổi nhẹ thứ tự Tab của CriteriaTable/CoverageSection trên < lg để không nhân đôi node hay rẽ nhánh JS). */}
       {qsDetail && qsBreakdown ? (
-        <QsDossier
-          sessionId={sessionId}
-          resultId={resultId}
-          studentMssv={result.studentMssv}
-          studentName={result.studentName}
-          detail={d}
-          qs={qsDetail}
-          breakdownQs={qsBreakdown}
-          rubric={rubric?.approaches}
-          paused={agreement.paused}
-          onOpenManualScore={() => setOpenManual(true)}
-        />
+        <div className="flex flex-col gap-5">
+          <QsDossier
+            sessionId={sessionId}
+            resultId={resultId}
+            studentMssv={result.studentMssv}
+            studentName={result.studentName}
+            detail={d}
+            qs={qsDetail}
+            breakdownQs={qsBreakdown}
+            rubric={rubric?.approaches}
+            paused={agreement.paused}
+            onOpenManualScore={() => setOpenManual(true)}
+          />
+          <section id="sandbox-evidence-section" className="scroll-mt-4">
+            <SandboxEvidenceInspector resultId={resultId} />
+          </section>
+        </div>
       ) : (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
           <div className="order-1 grid gap-4 md:grid-cols-2 lg:order-none lg:col-start-1 lg:row-start-1">
@@ -423,7 +441,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
             {(d.testBundle || d.investigation) && (
               <div
                 id="sandbox-evidence-section"
-                className={`flex flex-col gap-5 ${showAllSections || effectiveTab === 'testmap' ? '' : 'hidden'}`}
+                className={`flex scroll-mt-4 flex-col gap-5 ${showAllSections || effectiveTab === 'testmap' ? '' : 'hidden'}`}
               >
                 {(showAllSections || effectiveTab === 'testmap') && <SandboxEvidenceInspector resultId={resultId} />}
                 {d.testBundle && <TestBundleMap bundle={d.testBundle} rulesHref={rulesHref(rubric?.name)} />}

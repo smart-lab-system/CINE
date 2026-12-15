@@ -28,6 +28,13 @@ vi.mock('@/hooks/useReviewGroups', () => ({
   useReviewGroups: () => ({ data: [], isSuccess: true }),
   useConfirmReviewGroup: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null, data: undefined }),
 }));
+vi.mock('@/hooks/useGradingEvidence', () => ({
+  useResultEvidence: () => ({ data: undefined, isLoading: false, isError: false, error: null }),
+  useResultSourceSnapshot: () => ({ data: undefined, isLoading: false, isError: false, error: null }),
+  useCaptureRaw: () => ({ data: undefined, isLoading: false, isError: false, error: null }),
+  useCapturePngObjectUrl: () => ({ data: null, isLoading: false, isError: false }),
+  useEvidencePlayground: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null, data: undefined }),
+}));
 vi.mock('@/app/teacher/grading/_components/RegradeButton', () => ({
   RegradeButton: ({ scope, label }: { scope: unknown; label: string }) => (
     <button type="button" data-scope={JSON.stringify(scope)}>
