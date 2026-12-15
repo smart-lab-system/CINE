@@ -10,6 +10,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { RolesGuard } from '../../auth/roles.guard';
@@ -89,6 +90,7 @@ export class GradingEvidenceController {
 
   @Post('grading/results/:resultId/playground-run')
   @Roles('teacher')
+  @Throttle({ default: { ttl: 60_000, limit: 15 } })
   async runPlayground(
     @Param('resultId', ParseUUIDPipe) resultId: string,
     @Body() dto: EvidencePlaygroundRunDto,

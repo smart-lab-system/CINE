@@ -1,4 +1,5 @@
 import { Body, Controller, HttpCode, Post, Req } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
@@ -15,12 +16,14 @@ export class AuthController {
   // safe role to hand out at self-signup time anyway.
   @Post('login')
   @HttpCode(200)
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   login(@Body() dto: LoginDto) {
     return this.auth.login(dto);
   }
 
   @Post('refresh')
   @HttpCode(200)
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
   refresh(@Req() req: Request) {
     // The refresh token lives in an httpOnly cookie the browser can't read,
     // so it arrives on the request rather than in a body — same place

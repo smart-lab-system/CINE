@@ -1,8 +1,11 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { HttpThrottlerGuard } from './common/http-throttler.guard';
 import { HealthModule } from './health/health.module';
 import { AuthModule } from './auth/auth.module';
 import { AccountsModule } from './accounts/accounts.module';
@@ -86,6 +89,13 @@ import { dataSourceOptions } from './database/data-source';
     // on module destroy, so `app.close()` in the e2e specs leaves no
     // timer behind.
     ScheduleModule.forRoot(),
+    // Global HTTP rate limiting: 120 req/min per IP by default; sensitive auth/sandbox routes
+    // override with tighter `@Throttle(...)` limits. Disabled in `NODE_ENV=test` unless
+    // `ENABLE_THROTTLER_IN_TEST=1` so existing e2e suites remain deterministic.
+    ThrottlerModule.forRoot({
+      throttlers: [{ name: 'default', ttl: 60_000, limit: 120 }],
+      skipIf: () => process.env.NODE_ENV === 'test' && process.env.ENABLE_THROTTLER_IN_TEST !== '1',
+    }),
     HealthModule,
     AuthModule,
     AccountsModule,
@@ -100,5 +110,6 @@ import { dataSourceOptions } from './database/data-source';
     IdeExtensionsModule,
     PlaygroundModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: HttpThrottlerGuard }],
 })
 export class AppModule {}

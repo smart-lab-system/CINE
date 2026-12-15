@@ -20,6 +20,7 @@ import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { PostgresExceptionFilter } from './common/postgres-exception.filter';
@@ -49,6 +50,13 @@ ensureDockerOnPath();
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  // Trust the first reverse-proxy hop (Railway / Nginx / Cloudflare) so `req.ip` reflects
+  // the real client IP for `@nestjs/throttler` rate limiting.
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  // Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `HSTS`, `Referrer-Policy`, ...).
+  // `crossOriginResourcePolicy: 'cross-origin'` allows the Vercel web app to render PNG captures
+  // and files fetched from the Railway API origin.
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   // Manually instantiated (`new`), so Nest's DI never runs property
@@ -67,13 +75,15 @@ async function bootstrap() {
   // node_modules/@nestjs/core for this NestJS 10.4.4 install.
   app.useWebSocketAdapter(new IoAdapter(app));
 
-  const config = new DocumentBuilder()
-    .setTitle('CINE API')
-    .setVersion('0.1.0')
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api-docs', app, document);
+  if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_SWAGGER === 'true') {
+    const config = new DocumentBuilder()
+      .setTitle('CINE API')
+      .setVersion('0.1.0')
+      .addBearerAuth()
+      .build();
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api-docs', app, document);
+  }
 
   app.enableCors({
     origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000',
