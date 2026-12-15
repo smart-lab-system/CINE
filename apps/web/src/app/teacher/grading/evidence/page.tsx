@@ -102,7 +102,7 @@ function GradingEvidenceContent() {
           </Badge>
         )}
         <span aria-hidden="true">›</span>
-        <span className="font-medium text-foreground">Kiểm tra kiểm thử</span>
+        <span className="font-medium text-foreground">Ma trận Kiểm thử</span>
       </nav>
 
       {/* Header */}
@@ -110,7 +110,7 @@ function GradingEvidenceContent() {
         <div>
           <div className="flex items-center gap-2">
             <FlaskConical className="h-5 w-5 text-accent-strong" />
-            <h1 className="text-h1 text-foreground">Kiểm tra kiểm thử — {session.name}</h1>
+            <h1 className="text-h1 text-foreground">Ma trận Kiểm thử — {session.name}</h1>
           </div>
           <p className="mt-1 text-small text-muted-foreground">
             Theo dõi toàn bộ kết quả chạy kiểm thử trên máy chấm, phát hiện ca bất thường và đối chiếu với điểm chấm phiên.
@@ -161,7 +161,7 @@ function GradingEvidenceContent() {
       {/* Chuyển 2 tab lớn: Ma trận & Đối chiếu */}
       <div
         role="tablist"
-        aria-label="Khu vực kiểm tra kiểm thử"
+        aria-label="Khu vực ma trận kiểm thử"
         className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-surface p-1.5 shadow-sm"
       >
         <button

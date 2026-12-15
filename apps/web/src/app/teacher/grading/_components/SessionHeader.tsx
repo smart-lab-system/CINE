@@ -56,7 +56,7 @@ export function SessionHeader({
   prepareReviewHref?: string | null;
   /** Trạng thái màn hiện tại: chỉ hiện nút của đúng trạng thái đó. */
   phase?: SessionHeaderPhase;
-  /** Số ca kiểm thử bất thường trong phiên để hiển thị nhãn cảnh báo trên nút Kiểm tra kiểm thử. */
+  /** Số ca kiểm thử bất thường trong phiên để hiển thị nhãn cảnh báo trên nút Ma trận Kiểm thử. */
   evidenceAnomalyCount?: number;
 }) {
   const showFinalize = phase === 'list' && resultCount > 0;
@@ -89,7 +89,7 @@ export function SessionHeader({
             className={buttonVariants({ variant: 'outline' })}
           >
             <FlaskConical className="h-4 w-4" aria-hidden="true" />
-            <span>Kiểm tra kiểm thử</span>
+            <span>Ma trận Kiểm thử</span>
             {evidenceAnomalyCount > 0 && (
               <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-900">
                 {evidenceAnomalyCount}

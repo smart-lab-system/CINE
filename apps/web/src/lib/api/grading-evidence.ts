@@ -180,6 +180,22 @@ export interface PlaygroundRunResultView {
   matchedExpected: boolean | null;
 }
 
+function extractErrorMessage(raw: string, status: number): string {
+  if (!raw) return `Lỗi máy chủ (${status})`;
+  try {
+    const parsed = JSON.parse(raw) as { message?: string | string[] };
+    if (Array.isArray(parsed.message) && parsed.message.length > 0) {
+      return parsed.message.join('; ');
+    }
+    if (typeof parsed.message === 'string' && parsed.message.trim()) {
+      return parsed.message.trim();
+    }
+  } catch {
+    // Plain-text error body
+  }
+  return raw;
+}
+
 async function authFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const token = await getAccessToken();
   const headers = new Headers(init?.headers);
@@ -194,7 +210,7 @@ async function authFetch<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
-    throw new Error(body || `Lỗi máy chủ (${res.status})`);
+    throw new Error(extractErrorMessage(body, res.status));
   }
   return (await res.json()) as T;
 }

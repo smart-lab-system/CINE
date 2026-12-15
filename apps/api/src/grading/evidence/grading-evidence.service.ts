@@ -1,13 +1,16 @@
+import { createHash } from 'node:crypto';
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import type { SandboxLanguage } from '../../sandbox/contract';
+import { sandboxLanguage, type SandboxLanguage } from '../../sandbox/contract';
+import { StorageService } from '../../storage/storage.service';
 import { GradingEvidenceFlagEntity, GradingReconcileDecisionEntity } from '../entities/grading-evidence-flag.entity';
 import { GradingSandboxCaptureEntity } from '../entities/grading-sandbox-capture.entity';
 import { GradingSourceSnapshotEntity } from '../entities/grading-source-snapshot.entity';
 import type { StoredInvestigation } from '../scoring/stored-investigation';
 import type { StructuredResult, ToolCall, VerdictError } from '../investigator/types';
 import { INVESTIGATOR_DEPS, type InvestigatorDeps } from '../pipeline/investigator-deps';
+import { sourceFilesOf } from '../pipeline/source-files';
 import {
   buildConsoleTranscriptLines,
   buildSealId,
@@ -200,6 +203,7 @@ export class GradingEvidenceService {
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
     @Optional() @Inject(INVESTIGATOR_DEPS) private readonly deps?: InvestigatorDeps,
+    @Optional() private readonly storage?: StorageService,
   ) {}
 
   async getSessionEvidenceMatrix(sessionId: string): Promise<SessionEvidenceMatrixView> {
@@ -484,6 +488,7 @@ export class GradingEvidenceService {
               s.exam_session_id AS exam_session_id,
               s.student_mssv AS student_mssv,
               s.student_name_input AS student_name,
+              s.storage_key AS storage_key,
               gr.status AS status,
               gr.ai_total_score AS ai_total_score,
               ga.investigation AS investigation,
@@ -494,7 +499,7 @@ export class GradingEvidenceService {
          LEFT JOIN examcollect.grading_attempt ga ON ga.id = gr.current_attempt_id
         WHERE gr.id = $1`,
       [resultId],
-    )) as (SessionResultRow & { exam_session_id: string })[];
+    )) as (SessionResultRow & { exam_session_id: string; storage_key?: string | null })[];
 
     if (!row) throw new NotFoundException('Không tìm thấy kết quả chấm.');
 
@@ -635,15 +640,73 @@ export class GradingEvidenceService {
         toolCallIds: e.toolCallIds,
         evidence: e.evidence ?? [],
       })),
-      hasSourceSnapshot: snapshotCount > 0,
+      hasSourceSnapshot: snapshotCount > 0 || Boolean(row.storage_key),
     };
   }
 
-  async getResultSourceSnapshot(resultId: string): Promise<SourceSnapshotView> {
+  private async resolveSourceSnapshot(resultId: string): Promise<{
+    language: string;
+    compilerInfo: string | null;
+    sourceSha256: string;
+    files: { path: string; content: string; sha256: string }[];
+  } | null> {
     const snap = await this.ds.getRepository(GradingSourceSnapshotEntity).findOne({
       where: { gradingResultId: resultId },
       order: { createdAt: 'DESC' },
     });
+    if (snap && snap.files.length > 0) {
+      return {
+        language: snap.language,
+        compilerInfo: snap.compilerInfo,
+        sourceSha256: snap.sourceSha256,
+        files: snap.files,
+      };
+    }
+
+    if (!this.storage) return null;
+
+    const [row] = (await this.ds.query(
+      `SELECT s.storage_key, rd.required_filename, rd.language
+         FROM examcollect.grading_result gr
+         JOIN examcollect.submission s ON s.id = gr.submission_id
+         JOIN examcollect.required_deliverable rd ON rd.id = s.required_deliverable_id
+        WHERE gr.id = $1`,
+      [resultId],
+    )) as { storage_key?: string | null; required_filename?: string | null; language?: string | null }[];
+
+    if (!row?.storage_key) return null;
+
+    const parsedLang = sandboxLanguage.safeParse(row.language ?? 'cpp');
+    const lang: SandboxLanguage = parsedLang.success ? parsedLang.data : 'cpp';
+    let bytes: Buffer;
+    try {
+      bytes = await this.storage.getObject(row.storage_key);
+    } catch {
+      return null;
+    }
+
+    const extracted = await sourceFilesOf(bytes, row.required_filename ?? 'main', lang);
+    if (extracted.kind !== 'ok' || extracted.files.length === 0) return null;
+
+    const files = extracted.files.map((f) => ({
+      path: f.path,
+      content: f.content,
+      sha256: createHash('sha256').update(f.content).digest('hex'),
+    }));
+    const sourceSha256 = createHash('sha256')
+      .update(files.map((f) => `${f.path}:${f.sha256}`).join('\n'))
+      .digest('hex');
+
+    return {
+      language: lang,
+      compilerInfo: null,
+      sourceSha256,
+      files,
+    };
+  }
+
+  async getResultSourceSnapshot(resultId: string): Promise<SourceSnapshotView> {
+    const snap = await this.resolveSourceSnapshot(resultId);
     if (!snap) {
       throw new NotFoundException('Chưa có bản chụp mã nguồn cho bài làm này.');
     }
@@ -727,10 +790,7 @@ export class GradingEvidenceService {
   }
 
   async runPlayground(resultId: string, dto: EvidencePlaygroundRunDto): Promise<PlaygroundRunResultView> {
-    const snap = await this.ds.getRepository(GradingSourceSnapshotEntity).findOne({
-      where: { gradingResultId: resultId },
-      order: { createdAt: 'DESC' },
-    });
+    const snap = await this.resolveSourceSnapshot(resultId);
     if (!snap) {
       throw new NotFoundException('Bài làm chưa có bản chụp mã nguồn để chạy thử.');
     }
@@ -749,7 +809,8 @@ export class GradingEvidenceService {
       };
     }
 
-    const language = (snap.language === 'python' || snap.language === 'java' ? snap.language : 'cpp') as SandboxLanguage;
+    const parsedLang = sandboxLanguage.safeParse(snap.language);
+    const language: SandboxLanguage = parsedLang.success ? parsedLang.data : 'cpp';
     const r = await sandbox.exec({
       language,
       program: {

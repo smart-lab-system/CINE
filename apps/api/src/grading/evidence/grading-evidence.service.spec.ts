@@ -153,4 +153,50 @@ describe('GradingEvidenceService', () => {
     // Never executes INSERT/UPDATE/DELETE during playground
     expect(queryMock).not.toHaveBeenCalled();
   });
+
+  it('falls back to original submission storage when grading_source_snapshot is missing', async () => {
+    const queryMock = jest.fn(async (sql: string) => {
+      if (sql.includes('SELECT s.storage_key')) {
+        return [{ storage_key: 'submissions/sub-1.cpp', required_filename: 'main.cpp', language: 'cpp' }];
+      }
+      return [];
+    });
+    const execMock = jest.fn(async () => ({
+      host: { runtime: 'sandbox-worker-01' },
+      compile: { ok: true, log: '', ms: 50 },
+      cases: [{ name: 'playground_custom', group: 'custom', status: 'pass', ms: 10, stdout: '42\n', diff: null }],
+      totalMs: 60,
+      aborted: false,
+      unavailable: null,
+    }));
+    const storageMock = {
+      getObject: jest.fn(async () => Buffer.from('#include <iostream>\nint main(){std::cout<<42<<"\\n";}\n', 'utf8')),
+    };
+
+    const ds = {
+      query: queryMock,
+      getRepository: jest.fn(() => ({
+        findOne: jest.fn(async () => null),
+      })),
+    } as unknown as DataSource;
+
+    const service = new GradingEvidenceService(
+      ds,
+      {
+        models: [],
+        sandbox: { exec: execMock },
+        challengers: [],
+        caseLenses: [],
+        ceilingOf: () => 1,
+      } as never,
+      storageMock as never,
+    );
+
+    const out = await service.runPlayground('res-legacy', { stdin: '0\n', expected: '42\n' });
+    expect(storageMock.getObject).toHaveBeenCalledWith('submissions/sub-1.cpp');
+    expect(out.executed).toBe(true);
+    expect(out.status).toBe('ok');
+    expect(out.matchedExpected).toBe(true);
+    expect(out.stdout).toBe('42\n');
+  });
 });
