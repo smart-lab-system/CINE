@@ -242,7 +242,7 @@ describe('StepPreview - re-export (spec §3.6 "Xuất lại")', () => {
     expect(band).toHaveTextContent('↑ 1 bài tăng');
     expect(band).toHaveTextContent('5 bài không đổi');
     expect(band).toHaveTextContent('Giảm do: luật Sai biên (2 bài)');
-    expect(band).toHaveTextContent('Tăng do: chấm tay (1 bài)');
+    expect(band).toHaveTextContent('Tăng do: chấm thủ công (1 bài)');
   });
 
   // Phát hiện ở browser pass: dải hiện "↓ ↓ 1 bài giảm" vì một icon mũi tên đứng cạnh mũi tên bằng chữ - vẽ MŨI TÊN HAI LẦN.

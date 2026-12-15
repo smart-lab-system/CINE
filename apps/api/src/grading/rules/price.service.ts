@@ -46,7 +46,7 @@ export class PriceService {
   }
 
   /**
-   * Xem trước một giá — KHÔNG ghi gì (T-POL-5). Chỉ bài của rubric đó; bài chấm tay không tính. Bài của rubric theo câu
+   * Xem trước một giá - KHÔNG ghi gì (T-POL-5). Chỉ bài của rubric đó; bài chấm thủ công không tính. Bài của rubric theo câu
    * hỏi không tính dù rubric đó trùng tên (spec B §5.9): giá không đổi điểm của nó, như `recomputeForTeacher` bỏ qua nó.
    */
   async preview(teacherId: string, rubricErrorId: string, deduction: string | null): Promise<PricePreview> {

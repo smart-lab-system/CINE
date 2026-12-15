@@ -62,15 +62,15 @@ describe('ScoreCard', () => {
         breakdown={{ perCriterion: [], ungradable: { class: 'submission', reason: 'Tiêu chí "hieu_nang" chưa có luật nào.' } } as never}
       />,
     );
-    expect(screen.getByText('Điểm - do bạn chấm tay')).toBeInTheDocument();
+    expect(screen.getByText('Điểm - do bạn chấm thủ công')).toBeInTheDocument();
     expect(screen.getByText('7,0')).toBeInTheDocument();
     expect(screen.queryByText(/chưa có luật nào/)).not.toBeInTheDocument();
   });
 
   it('shows a plain note, not a formula, when the score was set by hand', () => {
     render(<ScoreCard currentScore={9} currentScoreSource="manual" breakdown={{ perCriterion, ungradable: null } as never} />);
-    // "chấm tay" legitimately appears twice (the label + the explanatory note) - assert presence.
-    expect(screen.getAllByText(/chấm tay/i).length).toBeGreaterThan(0);
+    // "chấm thủ công" legitimately appears twice (the label + the explanatory note) - assert presence.
+    expect(screen.getAllByText(/chấm thủ công/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/−/)).not.toBeInTheDocument();
   });
 });

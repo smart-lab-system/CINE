@@ -30,14 +30,14 @@ export interface RegradeOutcome {
 export const REGRADE_MESSAGES = {
   in_progress: 'Bài này đang được chấm — chưa cần chấm lại.',
   has_score:
-    'Bài này đã có kết quả — chấm lại là đổi thước sau khi đã đo. Nếu điểm chưa đúng, hãy chấm tay: thao tác đó có ghi nhật ký.',
+    'Bài này đã có kết quả - chấm lại là đổi thước sau khi đã đo. Nếu điểm chưa đúng, hãy chấm thủ công: thao tác đó có ghi nhật ký.',
   submission_class:
-    'Bài này không chấm được vì bài làm không đọc được — chấm lại sẽ ra đúng kết quả cũ, nên lối duy nhất là chấm tay.',
+    'Bài này không chấm được vì bài làm không đọc được - chấm lại sẽ ra đúng kết quả cũ, nên lối duy nhất là chấm thủ công.',
   not_ungradable: 'Bài này không ở trạng thái không chấm được.',
   force_not_allowed:
     'Không ép chấm lại bằng AI được ở trạng thái này (đã chốt / đang chấm / chưa có điểm AI).',
   force_published: 'Bài đã chốt điểm - không ép chấm lại bằng AI. Sửa tay nếu cần.',
-  not_ai_course: 'Môn này chấm tay theo rubric - không chấm lại bằng AI.',
+  not_ai_course: 'Môn này chấm thủ công theo rubric - không chấm lại bằng AI.',
   // D10: rubric theo câu hỏi chưa chấm được bằng đường điều tra (cùng câu với chốt chặn ở startGrading).
   qs_on_investigator: QS_ON_INVESTIGATOR_MESSAGE,
 } as const;

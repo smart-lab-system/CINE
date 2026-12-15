@@ -110,7 +110,7 @@ describe('scoreCell (every score is currentScore; null is "-", never 0)', () => 
     expect(scoreCell(result({ currentScore: 8.5 }), 'auto')).toEqual({ text: '8,5', tag: 'tạm tính' });
   });
   it('a hand-graded score says so', () => {
-    expect(scoreCell(result({ currentScore: 7, currentScoreSource: 'manual' }), 'reviewed')).toEqual({ text: '7,0', tag: 'chấm tay' });
+    expect(scoreCell(result({ currentScore: 7, currentScoreSource: 'manual' }), 'reviewed')).toEqual({ text: '7,0', tag: 'chấm thủ công' });
   });
   it('a finalised score is final', () => {
     expect(scoreCell(result({ currentScore: 6, currentScoreSource: 'finalized' }), 'finalised')).toEqual({ text: '6,0', tag: 'đã chốt' });
@@ -170,8 +170,31 @@ describe('isReadingCode (T-UI-19)', () => {
   it('a code deliverable on the legacy path is graded by reading, not running', () => {
     expect(isReadingCode({ pipeline: 'one_shot', deliverableType: 'code_project' })).toBe(true);
   });
+  it('document zip (form mặc định Tài liệu + gói nộp) vẫn coi là đọc mã - giữ format code', () => {
+    expect(
+      isReadingCode({
+        pipeline: 'one_shot',
+        deliverableType: 'document',
+        requiredFilename: '{SOMAY}_{MSSV}_{HOTEN}.zip',
+      }),
+    ).toBe(true);
+    expect(
+      isReadingCode({
+        pipeline: 'one_shot',
+        deliverableType: 'document',
+        requiredFilename: 'BaiThi.RAR',
+      }),
+    ).toBe(true);
+  });
   it('an essay, an image, and a code result on the investigator path are not', () => {
     expect(isReadingCode({ pipeline: 'one_shot', deliverableType: 'document' })).toBe(false);
+    expect(
+      isReadingCode({
+        pipeline: 'one_shot',
+        deliverableType: 'document',
+        requiredFilename: 'Cau1.docx',
+      }),
+    ).toBe(false);
     expect(isReadingCode({ pipeline: 'one_shot', deliverableType: 'image' })).toBe(false);
     expect(isReadingCode({ pipeline: 'investigator', deliverableType: 'code_project' })).toBe(false);
   });
@@ -209,6 +232,13 @@ describe('reasonOf', () => {
   });
   it('a code result graded by reading says so instead of calling itself an essay', () => {
     expect(reasonOf(flagged({ pipeline: 'one_shot', deliverableType: 'code_project' }))).toBe('Bài code chấm bằng đọc mã - luôn do bạn duyệt');
+  });
+  it('môn chấm tay: Vì sao = Bài chấm thủ công', () => {
+    expect(
+      reasonOf(flagged({ pipeline: 'one_shot', deliverableType: 'code_project' }), {
+        manualCourse: true,
+      }),
+    ).toBe('Bài chấm thủ công');
   });
   it('a flagged code result without triage has no reason (the UI points at the dossier)', () => {
     expect(reasonOf(flagged())).toBeNull();

@@ -50,16 +50,16 @@ describe('words for what happens to a row - every state has words, not just a co
   it('names a cause in Vietnamese', () => {
     expect(causeText({ kind: 'rule', ruleKey: 'sai_bien', ruleName: 'Sai biên', delta: 100 })).toBe('luật Sai biên');
     expect(causeText({ kind: 'rule', ruleKey: 'sai_bien', ruleName: null, delta: 100 })).toBe('luật sai_bien');
-    expect(causeText({ kind: 'manual_score' })).toBe('chấm tay');
+    expect(causeText({ kind: 'manual_score' })).toBe('chấm thủ công');
     expect(causeText({ kind: 'review' })).toBe('duyệt lại bài tự luận');
     expect(causeText({ kind: 'rounding' })).toBe('chỉ do đổi bước làm tròn');
     expect(causeText({ kind: 'unknown' })).toBe('chưa rõ nguyên nhân');
-    expect(causesText([{ kind: 'manual_score' }, { kind: 'rounding' }])).toBe('chấm tay, chỉ do đổi bước làm tròn');
+    expect(causesText([{ kind: 'manual_score' }, { kind: 'rounding' }])).toBe('chấm thủ công, chỉ do đổi bước làm tròn');
   });
   it('a tally of causes reads "cause (N bài)"', () => {
     expect(causeTallyText({ kind: 'rule', ruleKey: 'sai_bien', ruleName: 'Sai biên', students: 2 })).toBe('luật Sai biên (2 bài)');
     expect(causeTallyText({ kind: 'rule', ruleKey: 'sai_bien', ruleName: null, students: 1 })).toBe('luật sai_bien (1 bài)');
-    expect(causeTallyText({ kind: 'manual_score', ruleKey: null, ruleName: null, students: 1 })).toBe('chấm tay (1 bài)');
+    expect(causeTallyText({ kind: 'manual_score', ruleKey: null, ruleName: null, students: 1 })).toBe('chấm thủ công (1 bài)');
     expect(causeTallyText({ kind: 'rounding', ruleKey: null, ruleName: null, students: 3 })).toBe('chỉ do đổi bước làm tròn (3 bài)');
   });
   it('says the direction with an arrow AND words, what was there before, and why (spec §3.6)', () => {

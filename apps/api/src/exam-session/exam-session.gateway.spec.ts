@@ -81,6 +81,7 @@ function makeGateway() {
 
   const attendance = {
     recordJoin: jest.fn().mockResolvedValue(undefined),
+    rememberSeatLabel: jest.fn().mockResolvedValue(undefined),
   } as unknown as AttendanceService;
 
   const storage = {
@@ -122,6 +123,7 @@ function makeGateway() {
     storage,
     materials,
     rooms,
+    computers,
   };
 }
 
@@ -204,5 +206,41 @@ describe('ExamSessionGateway.handleAgentJoin', () => {
     expect(emitted).toHaveLength(1);
     expect(emitted[0].event).toBe('agent:join:error');
     expect(emitted[0].payload).toMatchObject({ code: 'NOT_ENROLLED' });
+  });
+
+  it('stores the resolved seat so collection can render {SOMAY}', async () => {
+    const { gateway, attendance, computers, examSessions } = makeGateway();
+    const qb = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue({ location: 'P01' }),
+    };
+    (computers as unknown as { createQueryBuilder: jest.Mock }).createQueryBuilder = jest.fn(
+      () => qb,
+    );
+    (examSessions.listRequiredDeliverablesWithEntries as jest.Mock).mockResolvedValue([
+      {
+        deliverable: {
+          id: 'd1',
+          requiredFilename: '{SOMAY}_{MSSV}.zip',
+          deliverableType: 'code_project',
+        },
+        entries: [],
+      },
+    ]);
+
+    const { socket, emitted } = makeSocket('sock-seat');
+    await gateway.handleAgentJoin(socket, {
+      fullName: 'SV 20000001',
+      studentId: '20000001',
+      sessionCode: 'abcdef',
+      machineName: 'PC-01',
+    });
+
+    expect(attendance.rememberSeatLabel).toHaveBeenCalledWith('session-1', '20000001', 'P01');
+    expect(socket.data).toMatchObject({ seatLabel: 'P01' });
+    expect(emitted[0].payload).toMatchObject({
+      requiredFiles: ['P01_20000001.zip'],
+    });
   });
 });

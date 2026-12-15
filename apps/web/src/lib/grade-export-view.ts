@@ -44,7 +44,7 @@ export function causeText(cause: Cause): string {
     case 'rule':
       return `luật ${cause.ruleName ?? cause.ruleKey}`;
     case 'manual_score':
-      return 'chấm tay';
+      return 'chấm thủ công';
     case 'review':
       return 'duyệt lại bài tự luận';
     case 'rounding':

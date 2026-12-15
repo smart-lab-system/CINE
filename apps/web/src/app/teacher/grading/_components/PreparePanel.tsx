@@ -219,8 +219,8 @@ export function PreparePanel({
                   ? `Bắt đầu chấm ${preflight.collected} bài`
                   : 'Bắt đầu chấm'
                 : preflight.collected > 0
-                  ? `Bắt đầu chấm tay ${preflight.collected} bài`
-                  : 'Bắt đầu chấm tay'}
+                  ? `Bắt đầu chấm thủ công ${preflight.collected} bài`
+                  : 'Bắt đầu chấm thủ công'}
             </Button>
             {!preflight.canStart && (
               <p data-testid="start-reason" className="text-caption font-medium text-danger-strong">
@@ -236,7 +236,7 @@ export function PreparePanel({
               <Alert variant="success" role="status">
                 <AlertDescription>
                   {start.data.mode === 'manual' || (!usesAi && start.data.queued === 0)
-                    ? `Đã mở chấm tay ${preflight.collected} bài (rubric phiên bản ${start.data.rubricVersion})${
+                    ? `Đã mở chấm thủ công ${preflight.collected} bài (rubric phiên bản ${start.data.rubricVersion})${
                         start.data.alreadyGraded > 0
                           ? `; bỏ qua ${start.data.alreadyGraded} bài đã có kết quả trước đó.`
                           : '.'

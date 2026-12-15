@@ -25,7 +25,7 @@ const QS_NO_ERRORS =
 const EDITABLE: GradingResultStatus[] = ['auto_approved', 'flagged_for_review', 'teacher_reviewed'];
 
 /**
- * Điểm đã công bố. CHẤM TAY vẫn được trên đó — đường sửa một bài lẻ sau khi chốt (khiếu nại, spec
+ * Điểm đã công bố. CHẤM TAY vẫn được trên đó - đường sửa một bài lẻ sau khi chốt (khiếu nại, spec
  * UI 3.10), có nhật ký (review 3c I4). Bỏ / giữ lỗi thì không: nó cần một lượt tính lại, mà điểm
  * công bố của phiên đã chốt chỉ đổi qua *"áp giá mới cho phiên này"* (§2.2).
  */
@@ -84,7 +84,7 @@ export class ErrorExceptionService {
   }
 
   /**
-   * *Chấm tay* — giảng viên đặt điểm cả bài. Từ đó không lượt tính lại nào đổi điểm bài này (§2.2).
+   * *Chấm thủ công* - giảng viên đặt điểm cả bài. Từ đó không lượt tính lại nào đổi điểm bài này (§2.2).
    * Dùng được cho cả hai đường, và cho bài không chấm được lớp `submission`.
    */
   async setManualScore(

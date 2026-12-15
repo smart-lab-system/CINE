@@ -7,7 +7,7 @@
  */
 export const ACTION_LABEL: Record<string, string> = {
   'grading_result.score_edited_after_finalize': 'Sửa điểm sau khi chốt',
-  'grading_result.manual_score_after_finalize': 'Chấm tay sau khi chốt',
+  'grading_result.manual_score_after_finalize': 'Chấm thủ công sau khi chốt',
   'grading_result.score_reapplied_after_finalize': 'Cập nhật mức trừ sau khi chốt',
   'grade_export.score_decreased_confirmed': 'Xác nhận ghi điểm giảm vào sổ điểm',
   'exam_session.reassign_teacher': 'Chuyển phiên thi cho giảng viên khác',

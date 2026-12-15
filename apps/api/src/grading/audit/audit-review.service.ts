@@ -48,7 +48,7 @@ export class AuditReviewService {
    *
    * Bài sang `teacher_reviewed`; điểm là lượt tính mới nhất của hệ thống, KHÔNG đổi, và không có dòng
    * `teacher_review` — `finalizeGrades` chốt bài điều tra `teacher_reviewed` không cần nó. Bất đồng thì giảng
-   * viên dùng đường có sẵn (ngoại lệ, chấm tay): giờ mở vì `teacher_reviewed` sửa được.
+   * viên dùng đường có sẵn (ngoại lệ, chấm thủ công): giờ mở vì `teacher_reviewed` sửa được.
    *
    * Cũng trong transaction này: nhãn của cầu dao tự chốt (spec 2026-10-21 §5.3) và, nếu một phạm vi tắt, lượt hạ bậc
    * các bài chưa chốt thuộc phạm vi đó. Lỗi ở đó lùi cả nhận xét kiểm mẫu — không có nhãn nào "đã ghi mà chưa đếm".
@@ -151,7 +151,7 @@ export class AuditReviewService {
    */
   async submissionDownload(resultId: string): Promise<{ downloadUrl: string; fileName: string }> {
     const [row] = await this.ds.query(
-      `SELECT s.storage_key, s.student_mssv, s.student_name_input,
+      `SELECT s.storage_key, s.student_mssv, s.student_name_input, s.seat_label,
               rd.required_filename, es.room_name
          FROM examcollect.grading_result g
          JOIN examcollect.submission s ON s.id = g.submission_id
@@ -164,7 +164,7 @@ export class AuditReviewService {
     const fileName = renderFilename(row.required_filename as string, {
       studentMssv: row.student_mssv as string,
       studentName: (row.student_name_input as string) ?? '',
-      seatLabel: '',
+      seatLabel: (row.seat_label as string) ?? '',
       roomLabel: (row.room_name as string) ?? '',
     });
     const { downloadUrl } = await this.storage.generateDownloadUrl(row.storage_key as string, {

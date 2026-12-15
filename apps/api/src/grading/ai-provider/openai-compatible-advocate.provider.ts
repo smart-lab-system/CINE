@@ -7,7 +7,7 @@ import {
   copiedAdvocatePlaceholder,
 } from './advocate-schema';
 import { AdvocateProvider, AdvocateRequest } from './advocate-provider';
-import { OpenAITierConfig, postChatJson } from './openai-chat';
+import { isDeepSeekBaseUrl, OpenAITierConfig, postChatJson } from './openai-chat';
 import { badOutputError } from './provider-failure';
 import { SYSTEM_DELIMITER_RULE, wrapSubmission } from '../harness/submission-envelope';
 import { envPositiveInt } from '../env';
@@ -104,12 +104,15 @@ export class OpenAICompatibleAdvocateProvider implements AdvocateProvider {
       .filter(Boolean)
       .join('\n\n');
 
+    // DeepSeek thinking tiêu vào trần; Claude advocate xin 16000.
+    const maxTokens = isDeepSeekBaseUrl(this.config.baseUrl) ? 16_000 : ADVOCATE_MAX_TOKENS;
+
     const { raw, usage } = await postChatJson(this.config, {
       system: SYSTEM_RULES,
       user,
       schemaName: 'advocate',
       schema: ADVOCATE_JSON_SCHEMA,
-      maxTokens: ADVOCATE_MAX_TOKENS,
+      maxTokens,
       timeoutMs: ADVOCATE_TIMEOUT_MS,
     });
 

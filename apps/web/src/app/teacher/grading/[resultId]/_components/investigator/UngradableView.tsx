@@ -73,13 +73,13 @@ export function UngradableView({
               </>
             )}
             <Button variant="outline" onClick={onOpenManualScore}>
-              Chấm tay bài này
+              Chấm thủ công bài này
             </Button>
           </div>
           <p className="text-caption text-muted-foreground">
             {ungradableClass === 'system'
               ? 'Lỗi ở phía hệ thống, không phải ở bài làm.'
-              : 'Bài làm không đọc được - chấm lại sẽ ra đúng kết quả cũ, nên lối duy nhất là chấm tay.'}
+              : 'Bài làm không đọc được - chấm lại sẽ ra đúng kết quả cũ, nên lối duy nhất là chấm thủ công.'}
           </p>
         </div>
       </section>

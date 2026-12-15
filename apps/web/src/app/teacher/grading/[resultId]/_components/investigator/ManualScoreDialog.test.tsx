@@ -26,26 +26,26 @@ describe('ManualScoreDialog', () => {
   it('submits a decimal STRING with a dot, not a number, and includes the resultId', () => {
     render(<ManualScoreDialog {...props()} />);
     fireEvent.change(screen.getByLabelText(/Điểm/i), { target: { value: '8' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Chấm tay' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chấm thủ công' }));
     expect(mutate).toHaveBeenCalledWith({ resultId: 'r1', score: '8' }, expect.anything());
   });
   it('accepts a decimal comma - the page shows "7,5", so the teacher types "7,5" - and sends "7.5"', () => {
     render(<ManualScoreDialog {...props({ currentScore: null })} />);
     fireEvent.change(screen.getByLabelText(/Điểm/i), { target: { value: '7,5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Chấm tay' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chấm thủ công' }));
     expect(mutate).toHaveBeenCalledWith({ resultId: 'r1', score: '7.5' }, expect.anything());
   });
   it('rejects a value above the rubric ceiling before sending anything, in Vietnamese decimal form', () => {
     render(<ManualScoreDialog {...props()} />);
     fireEvent.change(screen.getByLabelText(/Điểm/i), { target: { value: '15' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Chấm tay' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chấm thủ công' }));
     expect(mutate).not.toHaveBeenCalled();
     expect(screen.getByText('Điểm vượt trần của rubric (10,0).')).toBeInTheDocument();
   });
   it('rejects malformed input with a message that names the accepted form', () => {
     render(<ManualScoreDialog {...props()} />);
     fireEvent.change(screen.getByLabelText(/Điểm/i), { target: { value: '7,555' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Chấm tay' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chấm thủ công' }));
     expect(mutate).not.toHaveBeenCalled();
     expect(screen.getByText(/tối đa hai chữ số lẻ/)).toBeInTheDocument();
   });
@@ -55,7 +55,7 @@ describe('ManualScoreDialog', () => {
   it('does not invent a ceiling when the rubric is unknown (maxTotal null) - the server checks it', () => {
     render(<ManualScoreDialog {...props({ maxTotal: null })} />);
     fireEvent.change(screen.getByLabelText(/Điểm/i), { target: { value: '15' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Chấm tay' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chấm thủ công' }));
     expect(mutate).toHaveBeenCalledWith({ resultId: 'r1', score: '15' }, expect.anything());
   });
 
@@ -73,7 +73,7 @@ describe('ManualScoreDialog', () => {
     it('forgets what was typed and any validation error from the previous opening', () => {
       const { rerender } = render(<ManualScoreDialog {...props()} />);
       fireEvent.change(screen.getByLabelText(/Điểm/i), { target: { value: '15' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Chấm tay' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Chấm thủ công' }));
       expect(screen.getByText(/vượt trần/)).toBeInTheDocument();
       rerender(<ManualScoreDialog {...props({ open: false })} />);
       rerender(<ManualScoreDialog {...props({ open: true })} />);
@@ -101,7 +101,7 @@ describe('ManualScoreDialog', () => {
     });
     it('labels the confirm button for what it does', () => {
       render(<ManualScoreDialog {...props({ status: 'finalized' })} />);
-      expect(screen.getByRole('button', { name: 'Chấm tay và ghi nhật ký' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Chấm thủ công và ghi nhật ký' })).toBeInTheDocument();
     });
   });
 });

@@ -2,7 +2,7 @@ import { confirmVerdict, parseConfirmKey, QS_CONFIRM_KEY_PREFIX, type ConfirmCan
 
 const C1 = 'c0000000-0000-4000-8000-000000000001';
 
-/** Bài đủ điều kiện: gắn cờ, đường điều tra, rubric chung, không chấm tay, chấm được, có lượt tính mang điểm, nằm trong nhóm. */
+/** Bài đủ điều kiện: gắn cờ, đường điều tra, rubric chung, không chấm thủ công, chấm được, có lượt tính mang điểm, nằm trong nhóm. */
 function eligible(over: Partial<ConfirmCandidate> = {}): ConfirmCandidate {
   return {
     status: 'flagged_for_review',
@@ -35,7 +35,7 @@ describe('confirmVerdict', () => {
     });
   });
 
-  it('có dòng chấm tay → has_manual', () => {
+  it('có dòng chấm thủ công → has_manual', () => {
     expect(confirmVerdict(eligible({ hasManualScore: true }))).toEqual({ kind: 'skip', reason: 'has_manual' });
   });
 
@@ -62,7 +62,7 @@ describe('confirmVerdict', () => {
     expect(confirmVerdict(eligible({ inGroup: false }))).toEqual({ kind: 'other_group' });
   });
 
-  it('nhiều lý do cùng lúc: báo theo thứ tự trạng thái → đường → chấm tay → không chấm được → không lượt tính', () => {
+  it('nhiều lý do cùng lúc: báo theo thứ tự trạng thái → đường → chấm thủ công → không chấm được → không lượt tính', () => {
     const all = { ungradableClass: 'system', hasManualScore: true, latestComputation: null, inGroup: false };
     expect(confirmVerdict(eligible({ ...all, status: 'teacher_reviewed', pipeline: 'one_shot' }))).toMatchObject({ reason: 'not_flagged' });
     expect(confirmVerdict(eligible({ ...all, pipeline: 'one_shot' }))).toMatchObject({ reason: 'not_investigator' });
@@ -80,14 +80,14 @@ describe('confirmVerdict', () => {
  * Rubric theo câu hỏi (spec B §5.9): bài QS không có lỗi để gom nhóm, nên không thuộc nhóm lỗi nào; nó chỉ được xác
  * nhận qua khoá `qs:<id>` của chính nó (nhóm một bài, `inGroup` đúng với đúng bài đó).
  */
-describe('confirmVerdict — bài rubric theo câu hỏi', () => {
+describe('confirmVerdict - bài rubric theo câu hỏi', () => {
   const qs = (over: Partial<ConfirmCandidate> = {}) => eligible({ rubricKind: 'qs', ...over });
 
   it('bài QS gắn cờ đi qua khoá nhóm thường (nằm ngoài nhóm) → other_group: người gọi từ chối cả lô', () => {
     expect(confirmVerdict(qs({ inGroup: false }))).toEqual({ kind: 'other_group' });
   });
 
-  it('bài QS gắn cờ ngoài nhóm vẫn là other_group dù vướng lý do bỏ qua khác — không bị bỏ qua im lặng', () => {
+  it('bài QS gắn cờ ngoài nhóm vẫn là other_group dù vướng lý do bỏ qua khác - không bị bỏ qua im lặng', () => {
     for (const over of [
       { hasManualScore: true },
       { ungradableClass: 'system' },
@@ -113,7 +113,7 @@ describe('confirmVerdict — bài rubric theo câu hỏi', () => {
     expect(confirmVerdict(qs({ pipeline: 'one_shot', latestComputation: null }))).toEqual({ kind: 'skip', reason: 'not_investigator' });
   });
 
-  it('bài rubric chung: loại rubric không đổi thứ tự lý do — ngoài nhóm mà vướng lý do bỏ qua vẫn là skipped', () => {
+  it('bài rubric chung: loại rubric không đổi thứ tự lý do - ngoài nhóm mà vướng lý do bỏ qua vẫn là skipped', () => {
     expect(confirmVerdict(eligible({ hasManualScore: true, inGroup: false }))).toEqual({ kind: 'skip', reason: 'has_manual' });
     expect(confirmVerdict(eligible({ inGroup: false }))).toEqual({ kind: 'other_group' });
   });

@@ -4,7 +4,8 @@ import { Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 /**
- * Mở tab playground ngay; trang đó tải zip bài nộp, extract workspace, rồi execute.
+ * Mở tab mới. Tab đó giải nén bài, khởi động preview, rồi chuyển sang giao diện bài.
+ * Container tự tắt khi hết hạn.
  */
 export function PlaygroundFromSubmissionButton({
   resultId,

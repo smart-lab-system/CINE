@@ -18,6 +18,7 @@ import {
 import {
   formatJplagRunError,
   isNoNormalizedSnippetError,
+  jplagProfileErrorNote,
   jplagRunStatusLabel,
 } from '@/lib/jplag-run-display';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -172,6 +173,7 @@ export function SessionViolationsPanel({ examSessionId }: { examSessionId: strin
                 <TableHead className="px-3 py-2.5 font-medium">Nhà phát hành</TableHead>
                 <TableHead className="px-3 py-2.5 font-medium">Phát hành gần nhất</TableHead>
                 <TableHead className="px-3 py-2.5 font-medium">JPlag text</TableHead>
+                <TableHead className="px-3 py-2.5 font-medium">JPlag language</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -186,15 +188,20 @@ export function SessionViolationsPanel({ examSessionId }: { examSessionId: strin
                       setExpandedId(expanded ? null : ext.extensionId);
                       setJplagView(null);
                     }}
-                    onOpenJplag={() => {
+                    onOpenJplag={(profile) => {
                       if (ext.jplagRunId && ext.jplagStatus === 'completed') {
-                        setJplagView({ runId: ext.jplagRunId, profile: 'text' });
+                        setJplagView({ runId: ext.jplagRunId, profile });
                       }
                     }}
                     jplagOpen={
                       !!jplagView &&
                       jplagView.runId === ext.jplagRunId &&
                       expanded
+                    }
+                    jplagProfile={
+                      jplagView && jplagView.runId === ext.jplagRunId
+                        ? jplagView.profile
+                        : null
                     }
                     viewerRun={
                       jplagView && jplagView.runId === ext.jplagRunId ? viewerRun : null
@@ -226,6 +233,7 @@ function ViolationRows({
   onToggle,
   onOpenJplag,
   jplagOpen,
+  jplagProfile,
   viewerRun,
   comparisonLoading,
   comparisonError,
@@ -233,8 +241,9 @@ function ViolationRows({
   ext: ViolationExtension;
   expanded: boolean;
   onToggle: () => void;
-  onOpenJplag: () => void;
+  onOpenJplag: (profile: JplagDemoRunProfile) => void;
   jplagOpen: boolean;
+  jplagProfile: JplagDemoRunProfile | null;
   viewerRun: JplagRunView | null;
   comparisonLoading: boolean;
   comparisonError: Error | null | undefined;
@@ -249,7 +258,13 @@ function ViolationRows({
       ? `/teacher/ide-utilities/${ext.catalogExtensionPk}/versions/${ext.primaryVersionId}/browse`
       : null;
   const normalizedHref = browseHref ? `${browseHref}?view=normalized` : null;
-  const canJplag = ext.jplagStatus === 'completed' && !!ext.jplagRunId;
+  const runReady = ext.jplagStatus === 'completed' && !!ext.jplagRunId;
+  const canJplagText = runReady && ext.jplagText != null;
+  const canJplagLanguage = runReady && ext.jplagLanguage != null;
+  const languageNote =
+    runReady && ext.jplagLanguage == null
+      ? jplagProfileErrorNote(ext.jplagError, 'language')
+      : null;
 
   return (
     <>
@@ -279,10 +294,24 @@ function ViolationRows({
             </span>
           )}
         </TableCell>
+        <TableCell className="px-3 py-2.5">
+          {ext.jplagStatus === 'completed' ? (
+            <span className="flex flex-col gap-0.5">
+              <span className="tabular-nums">{pct(ext.jplagLanguage)}</span>
+              {languageNote ? (
+                <span className="max-w-xs text-caption text-muted-foreground">
+                  {languageNote}
+                </span>
+              ) : null}
+            </span>
+          ) : (
+            <span>{jplagStatusLabel(ext.jplagStatus, ext.jplagError)}</span>
+          )}
+        </TableCell>
       </TableRow>
       {expanded && (
         <TableRow className="bg-muted/20">
-          <TableCell colSpan={4} className="px-3 py-3">
+          <TableCell colSpan={5} className="px-3 py-3">
             <div className="flex flex-col gap-4">
               <dl className="grid gap-2 text-small sm:grid-cols-2">
                 <div>
@@ -298,16 +327,21 @@ function ViolationRows({
                   <dd>{ext.extractStatus ?? 'none'}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">JPlag</dt>
+                  <dt className="text-muted-foreground">JPlag vs đáp án</dt>
                   <dd>
                     {jplagStatusLabel(ext.jplagStatus, ext.jplagError)}
-                    {ext.jplagStatus === 'completed' ? ` · text ${pct(ext.jplagText)}` : ''}
+                    {ext.jplagStatus === 'completed'
+                      ? ` · text ${pct(ext.jplagText)} · language ${pct(ext.jplagLanguage)}`
+                      : ''}
                     {ext.jplagStatus === 'failed' &&
                     ext.jplagError &&
                     !isNoNormalizedSnippetError(ext.jplagError) ? (
                       <p className="mt-0.5 text-caption text-destructive">
                         {formatJplagRunError(ext.jplagError)}
                       </p>
+                    ) : null}
+                    {languageNote ? (
+                      <p className="mt-0.5 text-caption text-muted-foreground">{languageNote}</p>
                     ) : null}
                   </dd>
                 </div>
@@ -335,15 +369,32 @@ function ViolationRows({
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
-                  disabled={!canJplag}
-                  title={canJplag ? undefined : 'Chờ kết quả JPlag'}
+                  variant={jplagOpen && jplagProfile === 'text' ? 'default' : 'outline'}
+                  disabled={!canJplagText}
+                  title={canJplagText ? undefined : 'Chờ kết quả JPlag text'}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onOpenJplag();
+                    onOpenJplag('text');
                   }}
                 >
-                  Kết quả JPlag
+                  So sánh text
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={jplagOpen && jplagProfile === 'language' ? 'default' : 'outline'}
+                  disabled={!canJplagLanguage}
+                  title={
+                    canJplagLanguage
+                      ? undefined
+                      : languageNote ?? 'Chờ kết quả JPlag language'
+                  }
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenJplag('language');
+                  }}
+                >
+                  So sánh language
                 </Button>
               </div>
 

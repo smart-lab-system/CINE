@@ -32,7 +32,7 @@ export interface StartGradingResult {
    * `GET /exam-sessions/:id/grading-progress`, không được coi response
    * này là "xong".
    *
-   * Phiên chấm tay (môn ngoài whitelist AI): luôn `0` - bài đã ở
+   * Phiên chấm thủ công (môn ngoài whitelist AI): luôn `0` - bài đã ở
    * `flagged_for_review` chờ nhập điểm theo rubric.
    */
   queued: number;
@@ -331,7 +331,7 @@ export class GradingRunService {
     // D10 — rubric theo câu hỏi chưa chấm được bằng đường điều tra: đường đó nạp mọi tiêu chí của mọi cách giải và
     // ra điểm sai thang. Kiểm theo rubric đã giải ra của TỪNG bài (phiên nhiều câu có thể trộn loại), TRƯỚC kiểm gói
     // test (không để giảng viên ghim gói test cho một lượt rồi mới bị từ chối) và TRƯỚC khi ghi dòng nào: một bài bị
-    // chặn thì cả lượt không bắt đầu. Môn chấm tay không chạy đường điều tra nên không bị chặn.
+    // chặn thì cả lượt không bắt đầu. Môn chấm thủ công không chạy đường điều tra nên không bị chặn.
     if (aiMode) {
       const cells = new Map<string, BlockedCell>();
       for (const submission of todo) {
@@ -361,7 +361,7 @@ export class GradingRunService {
     // khi đã xếp hàng chỉ khiến giảng viên đọc ra từng bài một thay vì một
     // thông báo rõ nghĩa trước khi bấm. Kiểm TRƯỚC khi ghi dòng nào.
     // 5.2: gói test của CÂU của bài (không phải câu mặc định) quyết định bài có thước hay không.
-    // Môn chấm tay không chạy investigator → không đòi gói test.
+    // Môn chấm thủ công không chạy investigator → không đòi gói test.
     const needsBundle =
       aiMode &&
       todo.some((submission) => {
@@ -417,7 +417,7 @@ export class GradingRunService {
             rubricIdVersion: rubricOf(submission),
             gradingTriggeredBy: teacherId,
             status: 'ai_grading',
-            // AI: pipeline theo deliverable. Chấm tay: luôn one_shot (form tiêu chí).
+            // AI: pipeline theo deliverable. Chấm thủ công: luôn one_shot (form tiêu chí).
             pipeline: aiMode
               ? pipelineFor({
                   ...(deliverables.get(submission.requiredDeliverableId) ?? {
@@ -434,7 +434,7 @@ export class GradingRunService {
     }
 
     if (!aiMode) {
-      // Chấm tay: không enqueue. Đưa sang flagged (không ungradableReason) để
+      // Chấm thủ công: không enqueue. Đưa sang flagged (không ungradableReason) để
       // UI xếp "cần bạn xem" và form rubric - không lẫn "không chấm được".
       const manualIds = [...resultIdBySubmission.values()];
       for (const batch of chunk(manualIds, START_GRADING_CHUNK)) {
@@ -447,7 +447,7 @@ export class GradingRunService {
           .execute();
       }
       this.logger.log(
-        `session ${session.id}: mở chấm tay ${todo.length} bài (môn ngoài whitelist AI)`,
+        `session ${session.id}: mở chấm thủ công ${todo.length} bài (môn ngoài whitelist AI)`,
       );
       return {
         rubricId: rubric.id,
@@ -536,7 +536,7 @@ export class GradingRunService {
   ): Promise<{ stuck: number; requeued: number }> {
     if (!usesAiGrading(await this.courseCodeOf(session.id))) {
       throw new ConflictException(
-        'Phiên môn này chấm tay theo rubric - không xếp lại hàng đợi AI.',
+        'Phiên môn này chấm thủ công theo rubric - không xếp lại hàng đợi AI.',
       );
     }
 

@@ -110,7 +110,7 @@ describe('FinalizePanel - ready (T-UI-16: the two numbers add up to the session)
   });
 
   it('shows the server refusal verbatim inside the dialog', () => {
-    state = { isPending: false, isError: true, error: new Error('1 bài không còn điểm theo bảng lỗi hiện hành (dưới sàn) - hãy chấm tay trước khi chốt điểm.') };
+    state = { isPending: false, isError: true, error: new Error('1 bài không còn điểm theo bảng lỗi hiện hành (dưới sàn) - hãy chấm thủ công trước khi chốt điểm.') };
     renderPanel(ready());
     fireEvent.click(finalizeButton());
     expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('dưới sàn');

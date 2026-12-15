@@ -216,6 +216,7 @@ describe('IdeExtensionsService listViolations', () => {
           kind: 'vs_model',
           status: 'completed',
           similarityText: 0.42,
+          similarityLanguage: 0.55,
           createdAt: new Date('2026-11-02T12:00:00Z'),
         },
       ]),
@@ -289,6 +290,7 @@ describe('IdeExtensionsService listViolations', () => {
     expect(rows[0].versions[0].incidents[0].studentMssv).toBe('SV001');
     expect(rows[0].publishedAt).toBe('2026-06-01T00:00:00.000Z');
     expect(rows[0].jplagText).toBe(0.42);
+    expect(rows[0].jplagLanguage).toBe(0.55);
     expect(rows[0].jplagStatus).toBe('completed');
     expect(rows[0].jplagRunId).toBe('run-1');
     expect(rows[0].primaryVersionId).toBe('ver-1');

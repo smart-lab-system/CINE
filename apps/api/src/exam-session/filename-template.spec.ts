@@ -1,6 +1,7 @@
 import {
   FILENAME_TEMPLATE_REGEX,
   isTemplatedFilename,
+  persistableSeatLabel,
   renderFilename,
   resolveSeatLabel,
 } from './filename-template';
@@ -8,7 +9,7 @@ import {
 /**
  * Turning one declared pattern into one filename per student.
  *
- * This is not the system guessing what a file should be called — it is the
+ * This is not the system guessing what a file should be called - it is the
  * server COMPUTING it from data it already owns and then telling the agent.
  * Submission identity is still decided before the exam, which is the rule
  * that matters; what changes is that the decision can now depend on who is
@@ -78,6 +79,14 @@ describe('resolveSeatLabel', () => {
 
   it('returns empty when nothing available', () => {
     expect(resolveSeatLabel({ location: '', roomCode: '', hostname: null })).toBe('');
+  });
+});
+
+describe('persistableSeatLabel', () => {
+  it('keeps a resolved seat and drops a blank one', () => {
+    expect(persistableSeatLabel(' P01 ')).toBe('P01');
+    expect(persistableSeatLabel('')).toBeNull();
+    expect(persistableSeatLabel(null)).toBeNull();
   });
 });
 

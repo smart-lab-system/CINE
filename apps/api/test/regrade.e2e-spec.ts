@@ -104,7 +104,7 @@ describe('Chấm lại bài không chấm được (e2e, hàng đợi bị spy)'
     expect((await rowOf(made.resultId)).ai_total_score).toBe('7.00');
   });
 
-  it('bài lớp submission → 400 nói lối duy nhất là chấm tay, và không đổi gì', async () => {
+  it('bài lớp submission → 400 nói lối duy nhất là chấm thủ công, và không đổi gì', async () => {
     const owner = await login('a3');
     const ctx = await seedSession(ds, 'regrade-a3', { teacherId: owner.id });
     const made = await ungradable(ctx, 'submission', 'Bài nộp là file rỗng.');
@@ -112,7 +112,7 @@ describe('Chấm lại bài không chấm được (e2e, hàng đợi bị spy)'
     const res = await regrade(owner.token, made.resultId);
 
     expect(res.status).toBe(400);
-    expect(res.body.message).toContain('lối duy nhất là chấm tay');
+    expect(res.body.message).toContain('lối duy nhất là chấm thủ công');
     expect(await rowOf(made.resultId)).toMatchObject({ status: 'flagged_for_review', ungradable_class: 'submission' });
     expect(add).not.toHaveBeenCalled();
   });

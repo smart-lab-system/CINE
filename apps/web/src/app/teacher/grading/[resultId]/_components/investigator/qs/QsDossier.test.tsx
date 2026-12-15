@@ -146,10 +146,10 @@ describe('QsDossier', () => {
     expect(within(panelAfter).queryByRole('button', { name: /Khởi tạo biên cửa sổ/ })).toBeNull();
   });
 
-  it('"Chấm tay…" ở khối quyết định gọi onOpenManualScore', () => {
+  it('"Chấm thủ công…" ở khối quyết định gọi onOpenManualScore', () => {
     const onOpenManualScore = vi.fn();
     renderDossier(QS_A, 7, { onOpenManualScore });
-    fireEvent.click(screen.getByRole('button', { name: /Chấm tay/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Chấm thủ công/ }));
     expect(onOpenManualScore).toHaveBeenCalledTimes(1);
   });
 

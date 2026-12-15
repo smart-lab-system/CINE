@@ -12,19 +12,19 @@ export function ScoreCard({
   currentScoreSource: string;
   breakdown: Breakdown | null;
 }) {
-  // Chấm tay thắng mọi thứ: đã có người đặt điểm thì bài CÓ điểm, dù breakdown còn mang lý do "dưới sàn"
+  // Chấm thủ công thắng mọi thứ: đã có người đặt điểm thì bài CÓ điểm, dù breakdown còn mang lý do "dưới sàn"
   // (setManualScore không xoá nó - review I2).
   if (currentScoreSource === 'manual') {
     return (
       <section className="flex flex-col justify-between gap-2.5 rounded-xl border border-border bg-surface p-5 shadow-sm">
         <div className="flex flex-col gap-1">
-          <span className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">Điểm - do bạn chấm tay</span>
+          <span className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">Điểm - do bạn chấm thủ công</span>
           <span className="text-[44px] font-bold leading-none tracking-tight tabular-nums text-foreground">
             {formatVnPoints(currentScore)}
           </span>
         </div>
         <p className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-caption text-muted-foreground">
-          Điểm này không theo công thức quy tắc/giá - bạn đã chấm tay bài này.
+          Điểm này không theo công thức quy tắc/giá - bạn đã chấm thủ công bài này.
         </p>
       </section>
     );
@@ -43,7 +43,7 @@ export function ScoreCard({
         </div>
         <p className="text-small font-medium text-warning-strong">{breakdown.ungradable.reason}</p>
         <p className="text-caption text-muted-foreground">
-          Cuộc điều tra đã đọc và chạy được bài làm này - hệ thống chỉ từ chối tự cho điểm. Chấm tay để bài này có
+          Cuộc điều tra đã đọc và chạy được bài làm này - hệ thống chỉ từ chối tự cho điểm. Chấm thủ công để bài này có
           điểm.
         </p>
       </section>
@@ -100,7 +100,7 @@ export function ScoreCard({
           )}
         </div>
       )}
-      <p className="text-caption text-muted-foreground">Điểm bị trừ lấy từ Bảng lỗi — hệ thống không tự đặt con số nào.</p>
+      <p className="text-caption text-muted-foreground">Điểm bị trừ lấy từ Bảng lỗi - hệ thống không tự đặt con số nào.</p>
     </section>
   );
 }

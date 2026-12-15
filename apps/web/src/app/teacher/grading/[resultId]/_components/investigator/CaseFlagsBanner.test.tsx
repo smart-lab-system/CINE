@@ -39,7 +39,7 @@ describe('CaseFlagsBanner', () => {
     expect(screen.getByRole('link', { name: 'Tạo quy tắc cho tiêu chí này' })).toHaveAttribute('href', '/teacher/rules?rubric=CTDL');
   });
 
-  it('offers "Chấm tay bài này" for a flag with no rule-level fix, and calls the handler', () => {
+  it('offers "Chấm thủ công bài này" for a flag with no rule-level fix, and calls the handler', () => {
     const onManualScore = vi.fn();
     render(
       <CaseFlagsBanner
@@ -48,7 +48,7 @@ describe('CaseFlagsBanner', () => {
         onManualScore={onManualScore}
       />,
     );
-    screen.getByRole('button', { name: 'Chấm tay bài này' }).click();
+    screen.getByRole('button', { name: 'Chấm thủ công bài này' }).click();
     expect(onManualScore).toHaveBeenCalled();
   });
 

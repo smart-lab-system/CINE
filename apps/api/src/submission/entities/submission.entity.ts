@@ -113,10 +113,21 @@ export class SubmissionEntity extends BaseEntity {
 
   // Whatever the student typed into the agent, kept verbatim. Populated
   // from the fullName captured at `agent:join` rather than re-sent on
-  // every submission event — the agent must not get to claim a different
+  // every submission event - the agent must not get to claim a different
   // name per file.
   @Column({ name: 'student_name_input', type: 'varchar', length: 150 })
   studentNameInput!: string;
+
+  /**
+   * Nhãn ghế đã resolve cho `{SOMAY}` lúc sinh viên vào phòng:
+   * Vị trí máy (`computer.location`), hoặc mã phòng / hostname khi không có vị trí.
+   *
+   * Socket đóng sau khi thu bài. Không có cột này thì tên file lúc giảng viên
+   * xem bài nộp render với ghế rỗng và `{SOMAY}` thành `UNKNOWN`, dù thư mục
+   * trên máy thi đã tạo đúng.
+   */
+  @Column({ name: 'seat_label', type: 'varchar', length: 200, nullable: true })
+  seatLabel!: string | null;
 
   @Column({ name: 'home_class_id', type: 'uuid' })
   homeClassId!: string;
@@ -195,9 +206,9 @@ export class SubmissionEntity extends BaseEntity {
   /**
    * BẢN CHỤP danh sách kỳ vọng, đã render token, tại thời điểm em nộp.
    *
-   * Chụp chứ không tra lại: `machineName` chỉ sống trong socket và không
-   * được ghi xuống đâu cả, nên `{SOMAY}` không render lại được sau khi agent
-   * ngắt — render với null cho ra 'UNKNOWN' và đánh trượt oan (spec §5.2).
+   * Chụp chứ không tra lại: job archive-check chạy sau khi socket đóng, và
+   * mẫu entry có thể đổi sau lúc nộp. Tên file ngoài lấy `{SOMAY}` từ
+   * `seat_label`. Bản chụp entry vẫn là kết luận đã chốt lúc nộp (spec §5.2).
    *
    * `ck_submission_archive_snapshot` ép cột này có giá trị mọi lúc
    * `archive_check_status = 'pending'`.

@@ -203,7 +203,7 @@ describe('InvestigatorDossier', () => {
       resultsMock = () => ({ data: [{ ...baseResult, status: 'teacher_reviewed' }], isLoading: false, isError: false });
       detailMock = () => manualDetail as never;
       render(<InvestigatorDossier resultId="r1" sessionId="s1" />);
-      expect(screen.getByText('Điểm - do bạn chấm tay')).toBeInTheDocument();
+      expect(screen.getByText('Điểm - do bạn chấm thủ công')).toBeInTheDocument();
       expect(screen.getByText('7,0')).toBeInTheDocument();
       expect(screen.queryByText(/chưa có điểm nào cho bài này/)).not.toBeInTheDocument();
     });
@@ -220,7 +220,7 @@ describe('InvestigatorDossier', () => {
       resultsMock = () => ({ data: [{ ...baseResult, status: 'teacher_reviewed' }], isLoading: false, isError: false });
       detailMock = () => manualDetail as never;
       render(<InvestigatorDossier resultId="r1" sessionId="s1" />);
-      fireEvent.click(screen.getByRole('button', { name: 'Chấm tay…' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Chấm thủ công…' }));
       expect(screen.getByLabelText(/Điểm/i)).toHaveValue('7');
     });
   });
@@ -243,12 +243,12 @@ describe('InvestigatorDossier', () => {
       manualMutate.mockClear();
     };
     const enter = (value: string) => {
-      fireEvent.click(screen.getByRole('button', { name: 'Chấm tay…' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Chấm thủ công…' }));
       fireEvent.change(screen.getByLabelText(/Điểm/i), { target: { value } });
-      fireEvent.click(screen.getByRole('button', { name: 'Chấm tay' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Chấm thủ công' }));
     };
 
-    it('gộp nút Chấm tay về duy nhất DecisionBlock ở hồ sơ đầy đủ và hiện mức chắc chắn % trong khối quyết định', () => {
+    it('gộp nút Chấm thủ công về duy nhất DecisionBlock ở hồ sơ đầy đủ và hiện mức chắc chắn % trong khối quyết định', () => {
       resultsMock = () => ({ data: [baseResult], isLoading: false, isError: false });
       detailMock = () => ({
         data: {
@@ -260,10 +260,10 @@ describe('InvestigatorDossier', () => {
         isLoading: false,
       });
       render(<InvestigatorDossier resultId="r1" sessionId="s1" />);
-      expect(screen.queryByRole('button', { name: 'Chấm tay bài này' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Chấm thủ công bài này' })).not.toBeInTheDocument();
       const aside = screen.getByRole('complementary', { name: 'Quyết định của bạn' });
       expect(aside).toHaveTextContent(/Mức chắc chắn:\s*90%/);
-      expect(screen.getAllByRole('button', { name: 'Chấm tay…' })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'Chấm thủ công…' })).toHaveLength(1);
     });
 
     it('picks the rubric by id, not by version', () => {
@@ -350,7 +350,7 @@ describe('InvestigatorDossier', () => {
     expect(decisions[0].parentElement).toHaveClass('lg:sticky', 'lg:top-4', 'lg:self-start');
   });
 
-  it('giữ ruleName hợp lệ đầu tiên khi cùng ruleKey lặp lại kèm bản ghi rỗng; ẩn nút Chấm tay header ở UngradableView', () => {
+  it('giữ ruleName hợp lệ đầu tiên khi cùng ruleKey lặp lại kèm bản ghi rỗng; ẩn nút Chấm thủ công header ở UngradableView', () => {
     resultsMock = () => ({ data: [baseResult], isLoading: false, isError: false });
     detailMock = () => ({
       data: {
@@ -382,8 +382,8 @@ describe('InvestigatorDossier', () => {
       isLoading: false,
     });
     render(<InvestigatorDossier resultId="r1" sessionId="s1" />);
-    // Chỉ có đúng 1 nút "Chấm tay bài này" (từ UngradableView, không trùng ở DossierHeader)
-    expect(screen.getAllByRole('button', { name: 'Chấm tay bài này' })).toHaveLength(1);
+    // Chỉ có đúng 1 nút "Chấm thủ công bài này" (từ UngradableView, không trùng ở DossierHeader)
+    expect(screen.getAllByRole('button', { name: 'Chấm thủ công bài này' })).toHaveLength(1);
   });
 });
 

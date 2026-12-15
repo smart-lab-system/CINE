@@ -24,6 +24,7 @@ export function DossierHeader({
   ungradableReason,
   onOpenManualScore,
   onOpenEvidence,
+  courseCode,
   deliverableType,
   deliverableLanguage,
 }: {
@@ -36,10 +37,11 @@ export function DossierHeader({
   ungradableReason: string | null;
   /** Bài nộp gốc được mở trực tiếp trong modal xem bài nộp (kèm nút tải về máy bên trong). */
   resultId: string;
-  /** Bấm "Chấm tay bài này" - hộp thoại thật do `InvestigatorDossier` giữ, để cả trang chỉ có MỘT hộp. Bỏ trống khi trang đã có DecisionBlock hoặc UngradableView. */
+  /** Bấm "Chấm thủ công bài này" - hộp thoại thật do `InvestigatorDossier` giữ, để cả trang chỉ có MỘT hộp. Bỏ trống khi trang đã có DecisionBlock hoặc UngradableView. */
   onOpenManualScore?: () => void;
   /** Bấm để mở nhanh tab Bằng chứng kiểm thử của bài làm này. */
   onOpenEvidence?: () => void;
+  courseCode?: string | null;
   deliverableType?: string | null;
   deliverableLanguage?: string | null;
 }) {
@@ -122,7 +124,7 @@ export function DossierHeader({
           </Button>
           {onOpenManualScore && (
             <Button variant="outline" onClick={onOpenManualScore}>
-              Chấm tay bài này
+              Chấm thủ công bài này
             </Button>
           )}
         </div>

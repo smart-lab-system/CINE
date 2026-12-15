@@ -57,6 +57,7 @@ describe('SessionViolationsPanel', () => {
         primaryVersionId: 'ver-1',
         extractStatus: 'ready',
         jplagText: 0.42,
+        jplagLanguage: 0.55,
         jplagStatus: 'completed',
         jplagRunId: 'run-1',
         versionCount: 1,
@@ -87,9 +88,9 @@ describe('SessionViolationsPanel', () => {
     ]);
     getJplagRunComparisonMock.mockResolvedValue({
       run: { id: 'run-1' },
-      profile: 'text',
+      profile: 'language',
       cliLanguage: 'javascript',
-      similarity: 0.42,
+      similarity: 0.55,
       firstSubmission: 'a',
       secondSubmission: 'b',
       comparison: { files: [], matches: [] },
@@ -101,6 +102,7 @@ describe('SessionViolationsPanel', () => {
     await waitFor(() => expect(screen.getByText('Evil Tool')).toBeInTheDocument());
     expect(screen.getByText('evil')).toBeInTheDocument();
     expect(screen.getByText('42.0%')).toBeInTheDocument();
+    expect(screen.getByText('55.0%')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('violation-row-evil.tool'));
 
@@ -119,9 +121,9 @@ describe('SessionViolationsPanel', () => {
       '/teacher/ide-utilities/cat-1/versions/ver-1/browse?view=normalized',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kết quả JPlag' }));
+    fireEvent.click(screen.getByRole('button', { name: 'So sánh language' }));
     await waitFor(() => expect(screen.getByTestId('jplag-viewer')).toBeInTheDocument());
-    expect(getJplagRunComparisonMock).toHaveBeenCalledWith('run-1', 'text');
+    expect(getJplagRunComparisonMock).toHaveBeenCalledWith('run-1', 'language');
   });
 
   it('disables VSIX buttons when extract is not ready', async () => {
@@ -137,6 +139,7 @@ describe('SessionViolationsPanel', () => {
         primaryVersionId: 'ver-1',
         extractStatus: 'pending',
         jplagText: null,
+        jplagLanguage: null,
         jplagStatus: 'pending',
         jplagRunId: 'run-1',
         versionCount: 1,
@@ -154,6 +157,7 @@ describe('SessionViolationsPanel', () => {
     expect(detail).toBeTruthy();
     expect(within(detail!).getByRole('button', { name: 'Xem nội dung VSIX' })).toBeDisabled();
     expect(within(detail!).getByRole('button', { name: 'Xem mã đã chuẩn hóa' })).toBeDisabled();
-    expect(within(detail!).getByRole('button', { name: 'Kết quả JPlag' })).toBeDisabled();
+    expect(within(detail!).getByRole('button', { name: 'So sánh text' })).toBeDisabled();
+    expect(within(detail!).getByRole('button', { name: 'So sánh language' })).toBeDisabled();
   });
 });

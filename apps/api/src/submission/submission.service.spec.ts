@@ -393,6 +393,55 @@ describe('SubmissionService.listForSession', () => {
     });
     expect(rows[0].filename).toBe(`${MSSV}.cpp`);
   });
+
+  it('renders {SOMAY} from the seat stored at join', async () => {
+    const { service, storage } = createHarness({
+      deliverables: [{ id: DELIVERABLE_ID, requiredFilename: '{SOMAY}_{MSSV}_{HOTEN}.zip' }],
+      submissions: [
+        {
+          studentMssv: MSSV,
+          studentNameInput: 'Nguyen Van A',
+          requiredDeliverableId: DELIVERABLE_ID,
+          seatLabel: 'P01',
+          status: 'collected',
+          submittedAt: new Date('2026-08-29T04:00:00.000Z'),
+          fileSize: '128',
+          storageKey: EXPECTED_KEY,
+          homeClassId: 'class-a',
+        },
+      ],
+    });
+
+    const rows = await service.listForSession(SESSION_ID);
+
+    expect(storage.generateDownloadUrl).toHaveBeenCalledWith(EXPECTED_KEY, {
+      filename: `P01_${MSSV}_NguyenVanA.zip`,
+    });
+    expect(rows[0].filename).toBe(`P01_${MSSV}_NguyenVanA.zip`);
+  });
+
+  it('renders {SOMAY} as UNKNOWN when the seat was never stored', async () => {
+    const { service } = createHarness({
+      deliverables: [{ id: DELIVERABLE_ID, requiredFilename: '{SOMAY}_{MSSV}.zip' }],
+      submissions: [
+        {
+          studentMssv: MSSV,
+          studentNameInput: 'Nguyen Van A',
+          requiredDeliverableId: DELIVERABLE_ID,
+          seatLabel: null,
+          status: 'not_submitted',
+          submittedAt: null,
+          fileSize: null,
+          storageKey: null,
+          homeClassId: 'class-a',
+        },
+      ],
+    });
+
+    const rows = await service.listForSession(SESSION_ID);
+
+    expect(rows[0].filename).toBe(`UNKNOWN_${MSSV}.zip`);
+  });
 });
 
 /**
@@ -559,6 +608,22 @@ describe('SubmissionService.listForTeacher', () => {
       filename: `${MSSV}.cpp`,
     });
     expect(result.items[0].requiredFilename).toBe(`${MSSV}.cpp`);
+  });
+
+  it('renders {SOMAY} from the seat stored on the submission', async () => {
+    const { service } = createTeacherHarness(
+      [
+        row({
+          seatLabel: 'P01',
+          requiredDeliverable: { requiredFilename: '{SOMAY}_{MSSV}_{HOTEN}.zip' },
+        }),
+      ],
+      1,
+    );
+
+    const result = await service.listForTeacher(TEACHER_ID, { page: 1, pageSize: 20 });
+
+    expect(result.items[0].requiredFilename).toBe(`P01_${MSSV}_NguyenVanA.zip`);
   });
 });
 

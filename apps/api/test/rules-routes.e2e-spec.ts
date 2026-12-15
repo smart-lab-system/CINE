@@ -7,7 +7,7 @@ import { PostgresExceptionFilter } from '../src/common/postgres-exception.filter
 import { createTestAccount } from './helpers/create-account';
 import { seedResult, seedSession } from './helpers/grading-seed';
 
-/** Route cho 3f: bảng lỗi, bảng giá, ngoại lệ, chấm tay, áp giá cho phiên đã chốt. */
+/** Route cho 3f: bảng lỗi, bảng giá, ngoại lệ, chấm thủ công, áp giá cho phiên đã chốt. */
 describe('Route bảng lỗi và bảng giá (e2e)', () => {
   let app: INestApplication;
   let ds: DataSource;
@@ -40,7 +40,7 @@ describe('Route bảng lỗi và bảng giá (e2e)', () => {
 
   // POST /rules, /rules/preview, PATCH/state qua route cũ: xoá ở A5; phủ lại ở Task A9.
 
-  it('chấm tay "7.555" hay số → 400; hướng ngoại lệ lạ → 400; áp giá cho phiên chưa chốt → 409', async () => {
+  it('chấm thủ công "7.555" hay số → 400; hướng ngoại lệ lạ → 400; áp giá cho phiên chưa chốt → 409', async () => {
     const ctx = await seedSession(ds, 'routes', { teacherId: idA, startHoursAgo: 30 });
     const { resultId } = await seedResult(ds, ctx);
     const manual = (score: unknown) =>
