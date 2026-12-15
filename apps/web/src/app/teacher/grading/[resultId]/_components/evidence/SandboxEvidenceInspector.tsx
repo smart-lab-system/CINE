@@ -185,8 +185,8 @@ export function SandboxEvidenceInspector({
               onClick={() => setFilter(id)}
               className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
                 filter === id
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-border bg-white text-slate-700 hover:bg-slate-50'
+                  ? 'border-accent/40 bg-accent-subtle text-accent-strong'
+                  : 'border-border bg-surface text-muted-foreground hover:bg-surface-2 hover:text-foreground'
               }`}
             >
               {label}

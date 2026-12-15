@@ -102,10 +102,10 @@ export function TestEvidenceMatrix({
           <button
             type="button"
             onClick={() => setGroupFilter('all')}
-            className={`rounded-full border px-3 py-1 text-caption font-semibold ${
+            className={`rounded-full border px-3 py-1 text-caption font-semibold transition-colors ${
               groupFilter === 'all'
-                ? 'border-slate-900 bg-slate-900 text-white'
-                : 'border-border bg-surface text-foreground hover:bg-surface-2'
+                ? 'border-accent/40 bg-accent-subtle text-accent-strong'
+                : 'border-border bg-surface text-muted-foreground hover:bg-surface-2 hover:text-foreground'
             }`}
           >
             Tất cả ({matrix.columns.length})
@@ -115,10 +115,10 @@ export function TestEvidenceMatrix({
               key={g}
               type="button"
               onClick={() => setGroupFilter(g)}
-              className={`rounded-full border px-3 py-1 text-caption font-medium ${
+              className={`rounded-full border px-3 py-1 text-caption font-semibold transition-colors ${
                 groupFilter === g
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-border bg-surface text-foreground hover:bg-surface-2'
+                  ? 'border-accent/40 bg-accent-subtle text-accent-strong'
+                  : 'border-border bg-surface text-muted-foreground hover:bg-surface-2 hover:text-foreground'
               }`}
             >
               {groupLabelVi(g)}
@@ -351,7 +351,7 @@ export function TestEvidenceMatrix({
               </Button>
               <Link
                 href={`/teacher/grading/${quickCell.row.resultId}?sessionId=${sessionId}`}
-                className="inline-flex h-8 items-center rounded-md bg-slate-900 px-3 text-caption font-semibold text-white hover:bg-slate-800"
+                className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-caption font-semibold text-primary-foreground hover:bg-primary/90"
               >
                 Mở chi tiết bài &amp; Ảnh chụp máy chấm
               </Link>

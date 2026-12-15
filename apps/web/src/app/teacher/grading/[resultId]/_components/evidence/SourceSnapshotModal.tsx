@@ -92,10 +92,10 @@ export function SourceSnapshotModal({ resultId, activeCaseName, open, onClose }:
                       key={f.path}
                       type="button"
                       onClick={() => setSelectedFile(f.path)}
-                      className={`rounded-md px-3 py-1 font-mono text-xs font-semibold transition-colors ${
+                      className={`rounded-md border px-3 py-1 font-mono text-xs font-semibold transition-colors ${
                         activeFile?.path === f.path
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-white text-slate-700 hover:bg-slate-200/70'
+                          ? 'border-accent/40 bg-accent-subtle text-accent-strong'
+                          : 'border-border bg-surface text-muted-foreground hover:bg-surface-2 hover:text-foreground'
                       }`}
                     >
                       {f.path}
