@@ -24,6 +24,7 @@ function makeEntity(overrides: Partial<TeacherAiAgentEntity> = {}): TeacherAiAge
     systemPrompt: 'Chấm nghiêm ngặt độ phức tạp và trích dẫn dòng lỗi cụ thể.',
     confidenceThreshold: '0.900',
     tools: ['sandbox_exec', 'read_files', 'rubric_check'],
+    skills: ['cpp_memory_pointers', 'dsa_complexity_audit'],
     maxTokens: 100_000,
     maxRounds: 8,
     maxToolCalls: 12,
@@ -218,5 +219,37 @@ describe('TeacherAiAgentsService', () => {
     expect(res.checks.some((c) => c.code === 'oneshot_sandbox_unused')).toBe(true);
     expect(res.checks.some((c) => c.code === 'fallback_same_as_primary')).toBe(true);
     expect(res.estimatedCostUsdPerSubmission).toBeGreaterThan(0);
+  });
+
+  it('exposes availableSkills in meta and persists skills on create/dry-run', async () => {
+    const meta = await service.getMeta('teacher-1');
+    expect(meta.availableSkills.length).toBeGreaterThanOrEqual(5);
+    expect(meta.availableSkills.some((s) => s.id === 'cpp_memory_pointers')).toBe(true);
+
+    const created = await service.createForTeacher('teacher-1', {
+      name: 'Agent CTDL Nâng cao',
+      role: 'Kiểm tra bộ nhớ và độ phức tạp',
+      deliverableType: 'code_project',
+      pipeline: 'investigator',
+      primaryModel: 'occ/claude-sonnet-5',
+      systemPrompt: 'Chấm chặt các lỗi con trỏ và trường hợp biên.',
+      confidenceThreshold: 0.9,
+      tools: ['sandbox_exec', 'read_files'],
+      skills: ['cpp_memory_pointers', 'dsa_overflow_edges'],
+      budget: { maxTokens: 100_000, maxRounds: 8, maxToolCalls: 12, maxWallSec: 180 },
+    });
+    expect(created.skills).toEqual(['cpp_memory_pointers', 'dsa_overflow_edges']);
+
+    const dry = await service.dryRunForTeacher('teacher-1', {
+      pipeline: 'investigator',
+      deliverableType: 'code_project',
+      primaryModel: 'occ/claude-sonnet-5',
+      systemPrompt: 'Chấm chặt các lỗi con trỏ và trường hợp biên trong bài nộp.',
+      confidenceThreshold: 0.9,
+      tools: ['sandbox_exec', 'read_files'],
+      skills: ['cpp_memory_pointers'],
+      budget: { maxTokens: 100_000, maxRounds: 8, maxToolCalls: 12, maxWallSec: 180 },
+    });
+    expect(dry.checks.some((c) => c.code === 'skills_attached')).toBe(true);
   });
 });

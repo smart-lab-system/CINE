@@ -7,7 +7,7 @@ import { invalidProgram, investigationRecord } from '../result-shape';
 import { renderQsSummary } from '../summary';
 import { InvestigationContext, InvestigationFlag, InvestigationResult, QsContext, StopReason } from '../types';
 import { floorQsVerdict } from './evidence-floor';
-import { parseQsReply, QS_INVESTIGATOR_SYSTEM_PROMPT, QS_REPLY_JSON_SCHEMA, qsInitialUserMessage, QsRawVerdict } from './protocol';
+import { parseQsReply, QS_REPLY_JSON_SCHEMA, qsInitialUserMessage, QsRawVerdict, qsSystemPromptFor } from './protocol';
 
 export interface QsInvestigateOutput {
   /**
@@ -20,13 +20,15 @@ export interface QsInvestigateOutput {
 }
 
 /** Chế độ QS của vòng lặp chung: chỉ lời nhắc, khuôn kết luận và tin nhắn mở đầu khác đường bảng lỗi. */
-const QS_MODE: AgentMode<QsRawVerdict> = {
-  system: QS_INVESTIGATOR_SYSTEM_PROMPT,
-  schemaName: 'qs_investigator_turn',
-  schema: QS_REPLY_JSON_SCHEMA,
-  parse: parseQsReply,
-  opening: qsInitialUserMessage,
-};
+function qsMode(ctx: InvestigationContext): AgentMode<QsRawVerdict> {
+  return {
+    system: qsSystemPromptFor(ctx),
+    schemaName: 'qs_investigator_turn',
+    schema: QS_REPLY_JSON_SCHEMA,
+    parse: parseQsReply,
+    opening: qsInitialUserMessage,
+  };
+}
 
 /**
  * R-S (chặn hợp nhất spec B + spec C): bài Java chạy bằng bộ gọi hàm, mà lời nhắc QS chưa có đoạn nối Java như
@@ -68,7 +70,7 @@ export async function investigateQs(
     };
   }
   const elapsed = () => now() - started;
-  const loop = await runAgentLoop(ctx, deps, components, QS_MODE, started);
+  const loop = await runAgentLoop(ctx, deps, components, qsMode(ctx), started);
   const { verdict: raw, stop, toolCalls, structured } = loop;
 
   // Sàn bằng chứng theo bước (§5.4): lời khẳng định của model đối chiếu với lời gọi THẬT của harness.

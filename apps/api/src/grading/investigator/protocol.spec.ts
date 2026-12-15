@@ -73,6 +73,15 @@ describe('đường bảng lỗi đứng yên khi thêm rubric theo câu hỏi (
   it('INVESTIGATOR_SYSTEM_PROMPT không đổi một byte (cả bản nối phần Java)', () => {
     expect(sha256(INVESTIGATOR_SYSTEM_PROMPT)).toBe(SYSTEM_PROMPT_SHA256_BEFORE_QS);
     expect(sha256(systemPromptFor({ harness: {} }))).toBe(JAVA_SYSTEM_PROMPT_SHA256_BEFORE_QS);
+    expect(sha256(systemPromptFor({ customGuidance: '   ' }))).toBe(SYSTEM_PROMPT_SHA256_BEFORE_QS);
+  });
+
+  it('systemPromptFor nối thêm customGuidance sau prompt cốt lõi mà không làm hỏng phần gốc', () => {
+    const withGuidance = systemPromptFor({
+      customGuidance: '## Chỉ dẫn riêng của học phần\nKiểm tra tràn số 64-bit.',
+    });
+    expect(withGuidance.startsWith(INVESTIGATOR_SYSTEM_PROMPT + '\n\n')).toBe(true);
+    expect(withGuidance).toContain('Kiểm tra tràn số 64-bit.');
   });
 
   it('REPLY_JSON_SCHEMA bằng bản JSON đã chụp, kể cả thứ tự khoá gửi lên gateway', () => {

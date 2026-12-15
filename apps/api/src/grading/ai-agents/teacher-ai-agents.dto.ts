@@ -21,6 +21,7 @@ import {
   type TeacherAgentPipeline,
   type TeacherAgentTool,
 } from '../entities/teacher-ai-agent.entity';
+import { GRADING_SKILL_IDS, type GradingSkillId } from './grading-skills';
 
 export type TeacherAgentScopeFilter = 'all' | 'custom' | 'system';
 
@@ -118,6 +119,12 @@ export class CreateTeacherAiAgentDto {
   @IsIn(TEACHER_AGENT_ALLOWED_TOOLS, { each: true })
   tools!: TeacherAgentTool[];
 
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(GRADING_SKILL_IDS, { each: true })
+  skills?: GradingSkillId[];
+
   @ValidateNested()
   @Type(() => TeacherAgentBudgetDto)
   budget!: TeacherAgentBudgetDto;
@@ -194,6 +201,12 @@ export class UpdateTeacherAiAgentDto {
   tools?: TeacherAgentTool[];
 
   @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(GRADING_SKILL_IDS, { each: true })
+  skills?: GradingSkillId[];
+
+  @IsOptional()
   @ValidateNested()
   @Type(() => TeacherAgentBudgetDto)
   budget?: TeacherAgentBudgetDto;
@@ -239,6 +252,12 @@ export class DryRunTeacherAiAgentDto {
   @ArrayUnique()
   @IsIn(TEACHER_AGENT_ALLOWED_TOOLS, { each: true })
   tools!: TeacherAgentTool[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(GRADING_SKILL_IDS, { each: true })
+  skills?: GradingSkillId[];
 
   @ValidateNested()
   @Type(() => TeacherAgentBudgetDto)

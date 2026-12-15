@@ -29,6 +29,11 @@ import {
   TeacherAgentBudgetDto,
   UpdateTeacherAiAgentDto,
 } from './teacher-ai-agents.dto';
+import {
+  GRADING_SKILL_OPTIONS,
+  type GradingSkillId,
+  type GradingSkillOption,
+} from './grading-skills';
 
 export type TeacherAgentScope = 'system' | 'custom';
 
@@ -46,6 +51,7 @@ export interface TeacherAiAgentView {
   systemPrompt: string;
   confidenceThreshold: number;
   tools: TeacherAgentTool[];
+  skills: GradingSkillId[];
   budget: {
     maxTokens: number;
     maxRounds: number;
@@ -85,6 +91,7 @@ export interface TeacherAiAgentMetaResponse {
     maxWallSec: number;
   };
   allowedTools: readonly TeacherAgentTool[];
+  availableSkills: readonly GradingSkillOption[];
   promptTemplates: TeacherAiAgentPromptTemplate[];
 }
 
@@ -247,6 +254,7 @@ export class TeacherAiAgentsService {
       courses: Array.from(courseSet).sort((a, b) => a.localeCompare(b, 'vi')),
       budgetCeiling: this.toCeilingSec(ceiling),
       allowedTools: TEACHER_AGENT_ALLOWED_TOOLS,
+      availableSkills: GRADING_SKILL_OPTIONS,
       promptTemplates: [...PROMPT_TEMPLATES],
     };
   }
@@ -300,6 +308,7 @@ export class TeacherAiAgentsService {
       systemPrompt: dto.systemPrompt.trim(),
       confidenceThreshold: dto.confidenceThreshold.toFixed(3),
       tools: dto.tools,
+      skills: dto.skills ?? [],
       maxTokens: dto.budget.maxTokens,
       maxRounds: dto.budget.maxRounds,
       maxToolCalls: dto.budget.maxToolCalls,
@@ -377,6 +386,7 @@ export class TeacherAiAgentsService {
       entity.confidenceThreshold = dto.confidenceThreshold.toFixed(3);
     }
     if (dto.tools !== undefined) entity.tools = dto.tools;
+    if (dto.skills !== undefined) entity.skills = dto.skills;
     entity.maxTokens = nextBudget.maxTokens;
     entity.maxRounds = nextBudget.maxRounds;
     entity.maxToolCalls = nextBudget.maxToolCalls;
@@ -517,6 +527,14 @@ export class TeacherAiAgentsService {
       });
     }
 
+    if (dto.skills && dto.skills.length > 0) {
+      checks.push({
+        code: 'skills_attached',
+        severity: 'ok',
+        message: `Đã gắn ${dto.skills.length} kỹ năng kiểm tra chuyên biệt (sẽ nối vào sau system prompt cốt lõi khi chấm).`,
+      });
+    }
+
     const estimatedTokensPerSubmission = Math.min(
       dto.budget.maxTokens,
       Math.round(dto.budget.maxTokens * (dto.pipeline === 'one_shot' ? 0.25 : 0.42)),
@@ -644,6 +662,7 @@ export class TeacherAiAgentsService {
           ? Number(codeCfg.confidenceThreshold)
           : 0.88,
         tools: ['sandbox_exec', 'read_files', 'rubric_check'],
+        skills: [],
         budget: ceiling,
         enabled: true,
         attachedSessions: 0,
@@ -667,6 +686,7 @@ export class TeacherAiAgentsService {
           ? Number(docCfg.confidenceThreshold)
           : 0.85,
         tools: ['read_files', 'rubric_check'],
+        skills: [],
         budget: {
           maxTokens: Math.min(90_000, ceiling.maxTokens),
           maxRounds: Math.min(6, ceiling.maxRounds),
@@ -694,6 +714,7 @@ export class TeacherAiAgentsService {
           ? Number(imgCfg.confidenceThreshold)
           : 0.8,
         tools: ['rubric_check'],
+        skills: [],
         budget: {
           maxTokens: Math.min(40_000, ceiling.maxTokens),
           maxRounds: 1,
@@ -732,6 +753,7 @@ export class TeacherAiAgentsService {
       systemPrompt: entity.systemPrompt,
       confidenceThreshold: Number(entity.confidenceThreshold),
       tools: Array.isArray(entity.tools) ? entity.tools : [],
+      skills: Array.isArray(entity.skills) ? entity.skills : [],
       budget: {
         maxTokens: entity.maxTokens,
         maxRounds: entity.maxRounds,

@@ -7,6 +7,21 @@ export type TeacherAgentScopeFilter = 'all' | 'custom' | 'system';
 export type TeacherAgentDeliverableType = 'code_project' | 'document' | 'mixed';
 export type TeacherAgentPipeline = 'investigator' | 'advocate' | 'one_shot';
 export type TeacherAgentTool = 'sandbox_exec' | 'read_files' | 'static_lint' | 'rubric_check';
+export type TeacherAgentSkillId =
+  | 'cpp_memory_pointers'
+  | 'dsa_overflow_edges'
+  | 'dsa_complexity_audit'
+  | 'oop_design_principles'
+  | 'clean_code_structure'
+  | 'web_security_validation'
+  | 'technical_report_rigor';
+
+export interface TeacherAiAgentSkillOption {
+  id: TeacherAgentSkillId;
+  label: string;
+  category: string;
+  summary: string;
+}
 
 export interface TeacherAgentBudget {
   maxTokens: number;
@@ -29,6 +44,7 @@ export interface TeacherAiAgentView {
   systemPrompt: string;
   confidenceThreshold: number;
   tools: TeacherAgentTool[];
+  skills: TeacherAgentSkillId[];
   budget: TeacherAgentBudget;
   enabled: boolean;
   attachedSessions: number;
@@ -58,6 +74,7 @@ export interface TeacherAiAgentMetaResponse {
   courses: string[];
   budgetCeiling: TeacherAgentBudget;
   allowedTools: TeacherAgentTool[];
+  availableSkills: TeacherAiAgentSkillOption[];
   promptTemplates: TeacherAiAgentPromptTemplate[];
 }
 
@@ -73,6 +90,7 @@ export interface CreateTeacherAiAgentInput {
   systemPrompt: string;
   confidenceThreshold: number;
   tools: TeacherAgentTool[];
+  skills?: TeacherAgentSkillId[];
   budget: TeacherAgentBudget;
   enabled?: boolean;
   clonedFromId?: string | null;
@@ -89,6 +107,7 @@ export interface DryRunTeacherAiAgentInput {
   systemPrompt: string;
   confidenceThreshold: number;
   tools: TeacherAgentTool[];
+  skills?: TeacherAgentSkillId[];
   budget: TeacherAgentBudget;
 }
 

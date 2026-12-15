@@ -164,6 +164,11 @@ export interface InvestigationContext {
    * bảng lỗi, hành vi cũ không đổi.
    */
   qs?: QsContext;
+  /**
+   * Chỉ dẫn và checklist kỹ năng bổ sung (append-only) từ Teacher AI Agent gắn vào phiên thi.
+   * Vắng mặt hoặc rỗng thì giữ nguyên system prompt cốt lõi từng byte.
+   */
+  customGuidance?: string;
 }
 
 export interface Investigation {

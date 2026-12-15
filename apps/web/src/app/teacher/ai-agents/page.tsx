@@ -35,6 +35,16 @@ const PIPELINE_BADGE: Record<TeacherAgentPipeline, string> = {
   one_shot: 'One-Shot',
 };
 
+const SKILL_SHORT_LABELS: Record<string, string> = {
+  cpp_memory_pointers: 'Bộ nhớ & Con trỏ',
+  dsa_overflow_edges: 'Tràn số & Biên',
+  dsa_complexity_audit: 'Độ phức tạp',
+  oop_design_principles: 'Thiết kế OOP',
+  clean_code_structure: 'Clean Code',
+  web_security_validation: 'Bảo mật Web',
+  technical_report_rigor: 'Báo cáo / Tự luận',
+};
+
 export default function TeacherAiAgentsPage() {
   const [scope, setScope] = useState<TeacherAgentScopeFilter>('all');
   const [pipeline, setPipeline] = useState<'all' | TeacherAgentPipeline>('all');
@@ -353,6 +363,19 @@ export default function TeacherAiAgentsPage() {
                       </dd>
                     </div>
                   </dl>
+
+                  {agent.skills && agent.skills.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {agent.skills.map((skillId) => (
+                        <span
+                          key={skillId}
+                          className="rounded-md border border-primary/20 bg-accent-subtle/60 px-2 py-0.5 text-[11px] font-medium text-accent-strong"
+                        >
+                          {SKILL_SHORT_LABELS[skillId] ?? skillId}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">

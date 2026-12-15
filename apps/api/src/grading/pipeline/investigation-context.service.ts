@@ -10,7 +10,8 @@ import { StorageService } from '../../storage/storage.service';
 import { extractText } from '../extract-text';
 import { GradingReferenceService } from '../grading-reference.service';
 import { readInvestigationBudget } from '../investigator/budget';
-import type { InvestigationContext, QsContext } from '../investigator/types';
+import type { InvestigationBudget, InvestigationContext, QsContext } from '../investigator/types';
+import { buildCustomGuidanceBlock } from '../ai-agents/grading-skills';
 import { asRubricKind, loadQsApproaches } from '../scoring/rubric-kind';
 import type { StoredInvestigation } from '../scoring/stored-investigation';
 import { loadRuleEntries } from './rule-entries';
@@ -39,7 +40,7 @@ export class InvestigationContextService {
 
   async build(resultId: string): Promise<BuiltContext> {
     const [row] = await this.ds.query(
-      `SELECT s.storage_key, s.exam_session_id, es.teacher_id, g.problem_id, g.rubric_id_version,
+      `SELECT s.storage_key, s.exam_session_id, es.teacher_id, es.ai_agent_id, g.problem_id, g.rubric_id_version,
               rd.required_filename, rd.language, rb.name AS rubric_name, rb.kind AS rubric_kind,
               (SELECT p.statement FROM examcollect.exam_problem p WHERE p.id = g.problem_id) AS problem_statement
          FROM examcollect.grading_result g
@@ -118,6 +119,43 @@ export class InvestigationContextService {
       ? { entries: [], ruleTable: [] }
       : await loadRuleEntries(this.ds.manager, row.teacher_id, row.rubric_name);
 
+    const defaultBudget = readInvestigationBudget(process.env).budget;
+    let budget: InvestigationBudget = defaultBudget;
+    let customGuidance: string | null = null;
+
+    if (row.ai_agent_id) {
+      const [agentRow]: {
+        system_prompt: string | null;
+        skills: string[] | null;
+        max_tokens: number;
+        max_rounds: number;
+        max_tool_calls: number;
+        max_wall_sec: number;
+      }[] = await this.ds.query(
+        `SELECT system_prompt, skills, max_tokens, max_rounds, max_tool_calls, max_wall_sec
+           FROM examcollect.teacher_ai_agent
+          WHERE id = $1 AND enabled = true`,
+        [row.ai_agent_id],
+      );
+      if (agentRow) {
+        budget = {
+          maxTokens: Math.min(Number(agentRow.max_tokens) || defaultBudget.maxTokens, defaultBudget.maxTokens),
+          maxRounds: Math.min(Number(agentRow.max_rounds) || defaultBudget.maxRounds, defaultBudget.maxRounds),
+          maxToolCalls: Math.min(
+            agentRow.max_tool_calls !== null && agentRow.max_tool_calls !== undefined
+              ? Number(agentRow.max_tool_calls)
+              : defaultBudget.maxToolCalls,
+            defaultBudget.maxToolCalls,
+          ),
+          maxWallMs: Math.min(
+            (Number(agentRow.max_wall_sec) || Math.round(defaultBudget.maxWallMs / 1000)) * 1000,
+            defaultBudget.maxWallMs,
+          ),
+        };
+        customGuidance = buildCustomGuidanceBlock(agentRow.system_prompt, agentRow.skills);
+      }
+    }
+
     return {
       kind: 'ok',
       teacherId: row.teacher_id,
@@ -137,9 +175,10 @@ export class InvestigationContextService {
         },
         modelAnswerAvailable: reference.modelAnswer !== undefined,
         rules: entries,
-        budget: readInvestigationBudget(process.env).budget,
+        budget,
         // Vắng mặt (không phải `undefined`) với rubric chung: hình ngữ cảnh của đường bảng lỗi giữ nguyên.
         ...(qs ? { qs } : {}),
+        ...(customGuidance ? { customGuidance } : {}),
       },
     };
   }

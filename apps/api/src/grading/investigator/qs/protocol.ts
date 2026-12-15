@@ -228,6 +228,11 @@ export const QS_INVESTIGATOR_SYSTEM_PROMPT = [
   SYSTEM_DELIMITER_RULE,
 ].join('\n');
 
+export function qsSystemPromptFor(ctx?: { customGuidance?: string | null }): string {
+  const extra = typeof ctx?.customGuidance === 'string' ? ctx.customGuidance.trim() : '';
+  return extra ? `${QS_INVESTIGATOR_SYSTEM_PROMPT}\n\n${extra}` : QS_INVESTIGATOR_SYSTEM_PROMPT;
+}
+
 /** Tin nhắn đầu: ngân sách, số cách giải của rubric, danh sách workspace (tên file bài nộp trong vỏ bọc). */
 export function qsInitialUserMessage(ctx: InvestigationContext, files: WorkspaceEntry[]): string {
   if (!ctx.qs) {

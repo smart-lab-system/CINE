@@ -31,6 +31,7 @@ const mockListResponse: TeacherAiAgentsListResponse = {
       systemPrompt: 'Chấm chặt độ phức tạp và trích dẫn dòng lỗi.',
       confidenceThreshold: 0.9,
       tools: ['sandbox_exec', 'read_files'],
+      skills: ['cpp_memory_pointers', 'dsa_complexity_audit'],
       budget: { maxTokens: 100000, maxRounds: 8, maxToolCalls: 12, maxWallSec: 180 },
       enabled: true,
       attachedSessions: 1,
@@ -51,6 +52,7 @@ const mockListResponse: TeacherAiAgentsListResponse = {
       systemPrompt: 'Mặc định hệ thống.',
       confidenceThreshold: 0.88,
       tools: ['sandbox_exec', 'read_files', 'rubric_check'],
+      skills: [],
       budget: { maxTokens: 150000, maxRounds: 12, maxToolCalls: 20, maxWallSec: 240 },
       enabled: true,
       attachedSessions: 0,
@@ -82,6 +84,20 @@ const mockMeta: TeacherAiAgentMetaResponse = {
   courses: ['CTDL & Giải thuật'],
   budgetCeiling: { maxTokens: 150000, maxRounds: 12, maxToolCalls: 20, maxWallSec: 240 },
   allowedTools: ['sandbox_exec', 'read_files', 'static_lint', 'rubric_check'],
+  availableSkills: [
+    {
+      id: 'oop_design_principles',
+      label: 'Thiết kế hướng đối tượng (OOP)',
+      category: 'OOP',
+      summary: 'Kiểm tra đóng gói, kế thừa và đa hình.',
+    },
+    {
+      id: 'cpp_memory_pointers',
+      label: 'Quản lý bộ nhớ & Con trỏ (C/C++)',
+      category: 'C/C++',
+      summary: 'Kiểm tra rò rỉ bộ nhớ và con trỏ null.',
+    },
+  ],
   promptTemplates: [
     { key: 'strict', label: 'Chấm chặt', prompt: 'Chấm chặt thuật toán và bộ nhớ.' },
     { key: 'balanced', label: 'Cân bằng', prompt: 'Chấm cân bằng theo rubric chuẩn.' },
@@ -166,6 +182,7 @@ describe('TeacherAiAgentsPage & TeacherAiAgentEditor', () => {
     fireEvent.change(screen.getByLabelText(/Mô tả vai trò/i), {
       target: { value: 'Kiểm tra thiết kế lớp và unit test' },
     });
+    fireEvent.click(screen.getByLabelText(/Thiết kế hướng đối tượng \(OOP\)/i));
 
     fireEvent.click(screen.getByRole('button', { name: /Kiểm tra nhanh cấu hình/i }));
     expect(mockDryRunMutate).toHaveBeenCalledTimes(1);
@@ -177,6 +194,7 @@ describe('TeacherAiAgentsPage & TeacherAiAgentEditor', () => {
         slug: 'giam-khao-java-oop',
         pipeline: 'investigator',
         primaryModel: 'occ/claude-sonnet-5',
+        skills: ['oop_design_principles'],
       }),
     );
   });

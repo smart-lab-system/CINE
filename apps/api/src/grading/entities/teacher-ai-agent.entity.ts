@@ -1,6 +1,7 @@
 import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { BaseEntity } from '../../shared/base.entity';
 import { AccountEntity } from '../../identity/entities/account.entity';
+import type { GradingSkillId } from '../ai-agents/grading-skills';
 
 export type TeacherAgentDeliverableType = 'code_project' | 'document' | 'mixed';
 export type TeacherAgentPipeline = 'investigator' | 'advocate' | 'one_shot';
@@ -81,6 +82,9 @@ export class TeacherAiAgentEntity extends BaseEntity {
 
   @Column({ name: 'tools', type: 'jsonb', default: () => "'[]'::jsonb" })
   tools!: TeacherAgentTool[];
+
+  @Column({ name: 'skills', type: 'text', array: true, default: () => "'{}'" })
+  skills!: GradingSkillId[];
 
   @Column({ name: 'max_tokens', type: 'int', default: 100000 })
   maxTokens!: number;

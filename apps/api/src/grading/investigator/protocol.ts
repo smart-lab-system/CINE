@@ -289,6 +289,10 @@ export const JAVA_HARNESS_ADDENDUM = [
   '- Không đoán phương thức khác với tên được khai; không tự viết main để chạy.',
 ].join('\n');
 
-export function systemPromptFor(ctx: { harness?: unknown }): string {
-  return ctx.harness ? INVESTIGATOR_SYSTEM_PROMPT + '\n' + JAVA_HARNESS_ADDENDUM : INVESTIGATOR_SYSTEM_PROMPT;
+export function systemPromptFor(ctx: { harness?: unknown; customGuidance?: string | null }): string {
+  const base = ctx.harness
+    ? INVESTIGATOR_SYSTEM_PROMPT + '\n' + JAVA_HARNESS_ADDENDUM
+    : INVESTIGATOR_SYSTEM_PROMPT;
+  const extra = typeof ctx.customGuidance === 'string' ? ctx.customGuidance.trim() : '';
+  return extra ? `${base}\n\n${extra}` : base;
 }
