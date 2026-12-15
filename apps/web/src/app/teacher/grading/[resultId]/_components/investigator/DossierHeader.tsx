@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, FolderOpen } from 'lucide-react';
+import { ArrowLeft, FlaskConical, FolderOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/status-pill';
 import {
@@ -23,6 +23,7 @@ export function DossierHeader({
   status,
   ungradableReason,
   onOpenManualScore,
+  onOpenEvidence,
   deliverableType,
   deliverableLanguage,
 }: {
@@ -37,6 +38,8 @@ export function DossierHeader({
   resultId: string;
   /** Bấm "Chấm tay bài này" - hộp thoại thật do `InvestigatorDossier` giữ, để cả trang chỉ có MỘT hộp. Bỏ trống khi trang đã có DecisionBlock hoặc UngradableView. */
   onOpenManualScore?: () => void;
+  /** Bấm để mở nhanh tab Bằng chứng kiểm thử của bài làm này. */
+  onOpenEvidence?: () => void;
   deliverableType?: string | null;
   deliverableLanguage?: string | null;
 }) {
@@ -97,6 +100,19 @@ export function DossierHeader({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onOpenEvidence ? (
+            <Button type="button" variant="outline" onClick={onOpenEvidence}>
+              <FlaskConical className="h-4 w-4" aria-hidden="true" />
+              Bằng chứng kiểm thử
+            </Button>
+          ) : (
+            <Button asChild variant="outline">
+              <Link href={`/teacher/grading/evidence?sessionId=${sessionId}`}>
+                <FlaskConical className="h-4 w-4" aria-hidden="true" />
+                Kiểm tra kiểm thử phiên
+              </Link>
+            </Button>
+          )}
           {canOfferPlaygroundFromResult({ deliverableType, deliverableLanguage }) && (
             <PlaygroundFromSubmissionButton resultId={resultId} sessionId={sessionId} />
           )}

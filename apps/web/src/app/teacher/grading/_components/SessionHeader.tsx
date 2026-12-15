@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { FlaskConical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RegradeButton } from './RegradeButton';
 import type { SessionOverviewItem } from '@/lib/api/submissions';
@@ -38,6 +39,7 @@ export function SessionHeader({
   stuck = 0,
   prepareReviewHref = null,
   phase = 'list',
+  evidenceAnomalyCount = 0,
 }: {
   session: SessionOverviewItem;
   sessionId: string;
@@ -54,6 +56,8 @@ export function SessionHeader({
   prepareReviewHref?: string | null;
   /** Trạng thái màn hiện tại: chỉ hiện nút của đúng trạng thái đó. */
   phase?: SessionHeaderPhase;
+  /** Số ca kiểm thử bất thường trong phiên để hiển thị nhãn cảnh báo trên nút Kiểm tra kiểm thử. */
+  evidenceAnomalyCount?: number;
 }) {
   const showFinalize = phase === 'list' && resultCount > 0;
 
@@ -79,6 +83,19 @@ export function SessionHeader({
 
       {/* items-start để toàn bộ nút luôn thẳng hàng mép trên (không bị lệch khi có dòng phụ dưới nút Chốt điểm phiên). */}
       <div className="flex flex-wrap items-start gap-2">
+        {phase !== 'prepare' && resultCount > 0 && (
+          <Button asChild variant="outline">
+            <Link href={`/teacher/grading/evidence?sessionId=${sessionId}`}>
+              <FlaskConical className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              Kiểm tra kiểm thử
+              {evidenceAnomalyCount > 0 && (
+                <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-900">
+                  {evidenceAnomalyCount}
+                </span>
+              )}
+            </Link>
+          </Button>
+        )}
         {phase !== 'prepare' && prepareReviewHref && (
           <Button asChild variant="outline">
             <Link href={prepareReviewHref}>Xem bước chuẩn bị</Link>

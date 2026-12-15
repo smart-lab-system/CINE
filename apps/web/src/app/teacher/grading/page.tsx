@@ -185,6 +185,7 @@ function SessionScreen({
         stuck={progress.data ? stuckCountOf(progress.data, online, progress.isError ? progress.error : null) : 0}
         prepareReviewHref={showPrepareLink ? prepareHref : null}
         phase={headerPhase}
+        evidenceAnomalyCount={evidenceMatrix.data?.anomalies.length ?? 0}
       />
       <RulerOriginNote sessionId={sessionId} />
 
