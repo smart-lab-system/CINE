@@ -162,22 +162,11 @@ export interface CaptureRawView {
   id: string;
   sealId: string;
   caseName: string;
-  status: string;
   workerNode: string;
-  language: string;
-  compilerCmd: string | null;
-  compileOk: boolean;
-  compileMs: number;
-  compileLog: string;
-  runCmd: string | null;
-  stdinText: string;
-  expectedText: string | null;
-  rawStdout: string;
-  rawStderr: string;
-  exitCode: number | null;
-  wallMs: number;
   capturedAt: string;
   integrityValid: boolean;
+  integritySha256: string;
+  transcript: string;
 }
 
 export interface PlaygroundRunResultView {
@@ -211,7 +200,7 @@ async function authFetch<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function fetchSessionEvidenceMatrix(sessionId: string): Promise<SessionEvidenceMatrixView> {
-  return authFetch(`/api/grading/sessions/${encodeURIComponent(sessionId)}/evidence-matrix`);
+  return authFetch(`/exam-sessions/${encodeURIComponent(sessionId)}/evidence-matrix`);
 }
 
 export function fetchSessionReconciliation(
@@ -219,7 +208,7 @@ export function fetchSessionReconciliation(
   excludeFlagged: boolean,
 ): Promise<SessionReconciliationView> {
   const qs = excludeFlagged ? '?excludeFlagged=true' : '';
-  return authFetch(`/api/grading/sessions/${encodeURIComponent(sessionId)}/reconciliation${qs}`);
+  return authFetch(`/exam-sessions/${encodeURIComponent(sessionId)}/evidence-reconciliation${qs}`);
 }
 
 export function toggleSessionEvidenceFlag(
@@ -227,7 +216,7 @@ export function toggleSessionEvidenceFlag(
   caseName: string,
   reason?: string,
 ): Promise<{ flagged: boolean; caseName: string }> {
-  return authFetch(`/api/grading/sessions/${encodeURIComponent(sessionId)}/evidence-flags`, {
+  return authFetch(`/exam-sessions/${encodeURIComponent(sessionId)}/evidence-flags/toggle`, {
     method: 'POST',
     body: JSON.stringify({ caseName, reason }),
   });
@@ -238,29 +227,29 @@ export function saveReconcileDecision(
   decision: 'review' | 'kept',
   note?: string,
 ): Promise<{ decision: 'review' | 'kept' }> {
-  return authFetch(`/api/grading/results/${encodeURIComponent(resultId)}/reconcile-decision`, {
+  return authFetch(`/grading/results/${encodeURIComponent(resultId)}/reconcile-decision`, {
     method: 'POST',
     body: JSON.stringify({ decision, note }),
   });
 }
 
 export function fetchResultEvidence(resultId: string): Promise<ResultEvidenceView> {
-  return authFetch(`/api/grading/results/${encodeURIComponent(resultId)}/evidence`);
+  return authFetch(`/grading/results/${encodeURIComponent(resultId)}/evidence`);
 }
 
 export function fetchResultSourceSnapshot(resultId: string): Promise<SourceSnapshotView> {
-  return authFetch(`/api/grading/results/${encodeURIComponent(resultId)}/source-snapshot`);
+  return authFetch(`/grading/results/${encodeURIComponent(resultId)}/source-snapshot`);
 }
 
 export function fetchCaptureRaw(captureId: string): Promise<CaptureRawView> {
-  return authFetch(`/api/grading/evidence/captures/${encodeURIComponent(captureId)}/raw`);
+  return authFetch(`/grading/captures/${encodeURIComponent(captureId)}/transcript`);
 }
 
 export async function fetchCapturePngBlob(captureId: string): Promise<Blob> {
   const token = await getAccessToken();
   const headers = new Headers();
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  const res = await fetch(`${API_BASE}/api/grading/evidence/captures/${encodeURIComponent(captureId)}/png`, {
+  const res = await fetch(`${API_BASE}/grading/captures/${encodeURIComponent(captureId)}/image`, {
     headers,
     credentials: 'include',
   });
@@ -274,7 +263,7 @@ export function runEvidencePlayground(
   resultId: string,
   payload: { stdin: string; expected?: string },
 ): Promise<PlaygroundRunResultView> {
-  return authFetch(`/api/grading/results/${encodeURIComponent(resultId)}/evidence/playground`, {
+  return authFetch(`/grading/results/${encodeURIComponent(resultId)}/playground-run`, {
     method: 'POST',
     body: JSON.stringify(payload),
   });

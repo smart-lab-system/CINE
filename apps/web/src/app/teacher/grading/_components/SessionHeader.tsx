@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { FlaskConical } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { RegradeButton } from './RegradeButton';
 import type { SessionOverviewItem } from '@/lib/api/submissions';
 import { BackToListLink } from './BackToListLink';
@@ -84,17 +84,18 @@ export function SessionHeader({
       {/* items-start để toàn bộ nút luôn thẳng hàng mép trên (không bị lệch khi có dòng phụ dưới nút Chốt điểm phiên). */}
       <div className="flex flex-wrap items-start gap-2">
         {phase !== 'prepare' && resultCount > 0 && (
-          <Button asChild variant="outline">
-            <Link href={`/teacher/grading/evidence?sessionId=${sessionId}`}>
-              <FlaskConical className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              Kiểm tra kiểm thử
-              {evidenceAnomalyCount > 0 && (
-                <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-900">
-                  {evidenceAnomalyCount}
-                </span>
-              )}
-            </Link>
-          </Button>
+          <Link
+            href={`/teacher/grading/evidence?sessionId=${sessionId}`}
+            className={buttonVariants({ variant: 'outline' })}
+          >
+            <FlaskConical className="h-4 w-4" aria-hidden="true" />
+            <span>Kiểm tra kiểm thử</span>
+            {evidenceAnomalyCount > 0 && (
+              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-900">
+                {evidenceAnomalyCount}
+              </span>
+            )}
+          </Link>
         )}
         {phase !== 'prepare' && prepareReviewHref && (
           <Button asChild variant="outline">

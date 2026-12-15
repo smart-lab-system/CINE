@@ -119,6 +119,9 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
       onOpenEvidence={() => {
         setShowAllSections(false);
         setActiveTab('testmap');
+        setTimeout(() => {
+          document.getElementById('sandbox-evidence-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 50);
       }}
       courseCode={session?.courseCode}
       deliverableType={result.deliverableType ?? 'code_project'}
@@ -418,7 +421,10 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
             )}
 
             {(d.testBundle || d.investigation) && (
-              <div className={`flex flex-col gap-5 ${showAllSections || effectiveTab === 'testmap' ? '' : 'hidden'}`}>
+              <div
+                id="sandbox-evidence-section"
+                className={`flex flex-col gap-5 ${showAllSections || effectiveTab === 'testmap' ? '' : 'hidden'}`}
+              >
                 {(showAllSections || effectiveTab === 'testmap') && <SandboxEvidenceInspector resultId={resultId} />}
                 {d.testBundle && <TestBundleMap bundle={d.testBundle} rulesHref={rulesHref(rubric?.name)} />}
               </div>

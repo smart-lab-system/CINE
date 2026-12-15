@@ -592,17 +592,7 @@ export function SandboxEvidenceInspector({
                 <div className="h-40 animate-pulse rounded-lg bg-slate-800" />
               ) : rawState.data ? (
                 <pre className="max-h-72 overflow-auto whitespace-pre-wrap font-mono text-xs leading-5 text-slate-200">
-                  {[
-                    `[CINE WORKER CAPTURE] ${rawState.data.capturedAt} | Node: ${rawState.data.workerNode}`,
-                    rawState.data.compilerCmd ? `$ ${rawState.data.compilerCmd}` : null,
-                    rawState.data.runCmd ? `$ ${rawState.data.runCmd}` : null,
-                    `--- stdin ---\n${rawState.data.stdinText || '(empty)'}`,
-                    `--- stdout (raw) ---\n${rawState.data.rawStdout || '(empty)'}`,
-                    rawState.data.rawStderr ? `--- stderr ---\n${rawState.data.rawStderr}` : null,
-                    `[EXIT=${rawState.data.exitCode ?? '?'} | WALL=${rawState.data.wallMs}ms | SEAL=${rawState.data.sealId}]`,
-                  ]
-                    .filter(Boolean)
-                    .join('\n')}
+                  {rawState.data.transcript}
                 </pre>
               ) : (
                 <p className="text-xs text-rose-300">Không tải được nhật ký console nguyên bản.</p>

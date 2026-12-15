@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, FlaskConical, FolderOpen } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { StatusPill } from '@/components/status-pill';
 import {
   SubmissionPreviewModal,
@@ -102,17 +102,17 @@ export function DossierHeader({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {onOpenEvidence ? (
+          <Link
+            href={`/teacher/grading/evidence?sessionId=${sessionId}`}
+            className={buttonVariants({ variant: 'outline' })}
+          >
+            <FlaskConical className="h-4 w-4" aria-hidden="true" />
+            Kiểm tra kiểm thử phiên
+          </Link>
+          {onOpenEvidence && (
             <Button type="button" variant="outline" onClick={onOpenEvidence}>
               <FlaskConical className="h-4 w-4" aria-hidden="true" />
-              Bằng chứng kiểm thử
-            </Button>
-          ) : (
-            <Button asChild variant="outline">
-              <Link href={`/teacher/grading/evidence?sessionId=${sessionId}`}>
-                <FlaskConical className="h-4 w-4" aria-hidden="true" />
-                Kiểm tra kiểm thử phiên
-              </Link>
+              Bằng chứng bài này
             </Button>
           )}
           {canOfferPlaygroundFromResult({ deliverableType, deliverableLanguage }) && (
