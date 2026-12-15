@@ -116,6 +116,10 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
       status={status}
       ungradableReason={ungradableReason}
       onOpenManualScore={showManualScore ? () => setOpenManual(true) : undefined}
+      onOpenEvidence={() => {
+        setShowAllSections(false);
+        setActiveTab('testmap');
+      }}
       courseCode={session?.courseCode}
       deliverableType={result.deliverableType ?? 'code_project'}
       deliverableLanguage={result.deliverableLanguage ?? null}
@@ -190,7 +194,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
 
   const availableTabs: WorkbenchTab[] = [
     ...(d.breakdown ? (['errors', 'confidence'] as const) : []),
-    ...(d.testBundle ? (['testmap'] as const) : []),
+    ...(d.testBundle || d.investigation ? (['testmap'] as const) : []),
     ...(d.investigation ? (['trail'] as const) : []),
   ];
   const effectiveTab: WorkbenchTab | null = availableTabs.includes(activeTab)
@@ -323,7 +327,7 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
                     <span>Tính độ chắc chắn</span>
                   </button>
                 )}
-                {d.testBundle && (
+                {(d.testBundle || d.investigation) && (
                   <button
                     type="button"
                     role="tab"
@@ -338,10 +342,12 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
                         : 'text-muted-foreground hover:bg-surface-2 hover:text-foreground'
                     }`}
                   >
-                    <span>Gói test</span>
-                    <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-caption tabular-nums text-foreground">
-                      {d.testBundle.caseCount}
-                    </span>
+                    <span>Bằng chứng kiểm thử</span>
+                    {d.testBundle && (
+                      <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-caption tabular-nums text-foreground">
+                        {d.testBundle.caseCount}
+                      </span>
+                    )}
                   </button>
                 )}
                 {d.investigation && (
@@ -411,10 +417,10 @@ export function InvestigatorDossier({ resultId, sessionId }: { resultId: string;
               </div>
             )}
 
-            {d.testBundle && (
+            {(d.testBundle || d.investigation) && (
               <div className={`flex flex-col gap-5 ${showAllSections || effectiveTab === 'testmap' ? '' : 'hidden'}`}>
                 {(showAllSections || effectiveTab === 'testmap') && <SandboxEvidenceInspector resultId={resultId} />}
-                <TestBundleMap bundle={d.testBundle} rulesHref={rulesHref(rubric?.name)} />
+                {d.testBundle && <TestBundleMap bundle={d.testBundle} rulesHref={rulesHref(rubric?.name)} />}
               </div>
             )}
 
