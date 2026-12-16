@@ -18,6 +18,8 @@ import { SandboxPort } from '../grading/investigator/tools';
 import { costOf } from '../grading/investigator/pricing';
 import { INVESTIGATOR_DEPS, InvestigatorDeps } from '../grading/pipeline/investigator-deps';
 import { ensureDefaultProblem, resolveProblemConfig } from '../grading/problem/resolve-problem-config';
+import { computeRubricCoverage, RubricCoverageEntry } from '../grading/rules/rubric-coverage';
+import { loadRubricGroupIntents, RubricGroupIntent } from '../grading/rules/rubric-group-intents';
 import { assertSessionRouteAllowed } from '../grading/problem/session-route-guard';
 import { TestRunStatus } from '../grading/entities/grading-test-run.entity';
 import { buildExecRequest, MAX_CASES_PER_JOB, RunnableCase } from '../grading/test-bundle/run-source';
@@ -28,7 +30,20 @@ import { StorageService } from '../storage/storage.service';
 import { AiUsageEntity } from './entities/ai-usage.entity';
 import { GenerateQuotaService } from './generate-quota.service';
 import { AuthoringUsage } from './ai-provider/exam-authoring-provider';
-import { checkExamples, coverageWarnings, describeDropped, DroppedRef, exampleIsInStatement, interpretRuns, javaArgsProblem, KeptCase, prefilterCases, RulerProposal } from './ruler/ruler-core';
+import {
+  buildRubricGroupMap,
+  checkExamples,
+  coverageWarnings,
+  describeDropped,
+  DroppedRef,
+  exampleIsInStatement,
+  interpretRuns,
+  javaArgsProblem,
+  KeptCase,
+  prefilterCases,
+  RulerProposal,
+  rubricCoverageWarnings,
+} from './ruler/ruler-core';
 import { RULER_PROMPT_VERSION, RulerMode } from './ruler/ruler-prompt';
 import { RULER_PROVIDER, RulerProvider, RulerProviderFailure } from './ruler/ruler-provider';
 
@@ -68,6 +83,8 @@ export interface RulerGenerateResult {
   ruler?: { trust: 'verified' | 'unverified'; examplesChecked: number };
   run: { runId: string; status: 'pass' };
   warnings: string[];
+  /** Mỗi nhóm test của rubric có bao nhiêu ca trong gói; rỗng khi rubric của câu không có luật máy. */
+  rubricCoverage: RubricCoverageEntry[];
 }
 
 interface Plan {
@@ -76,6 +93,8 @@ interface Plan {
   statement: string;
   /** Có ở chế độ `answer`: mã của giảng viên đã đọc từ kho và đối chiếu băm. */
   teacher: (AnswerSource & { code: string }) | null;
+  /** Nhóm test của các luật máy trong rubric của CÂU (không phải của phiên); rỗng nếu không có. */
+  rubricGroups: RubricGroupIntent[];
 }
 
 const clip = (text: string) => (text.length > SNIPPET_CHARS ? `${text.slice(0, SNIPPET_CHARS)}…` : text);
@@ -144,6 +163,9 @@ export class RulerGenerateService {
       throw new BadRequestException('Sinh gói test chỉ hỗ trợ bài C++, Python hoặc Java; câu này chưa khai ngôn ngữ nào trong ba thứ đó.');
     }
 
+    // Rubric của câu 1 (`exam_problem.rubric_id`), không đọc cột bí danh của phiên. Một lần đọc rẻ, trước mọi lệnh tốn tiền.
+    const rubricGroups = await loadRubricGroupIntents(this.ds.manager, session.teacherId, cfg?.rubricId ?? null);
+
     const live = await this.store.liveRunKind(session.id);
     if (live !== null) throw new ConflictException(busyMessage(live));
 
@@ -172,7 +194,7 @@ export class RulerGenerateService {
       throw new UnprocessableEntityException(`Đề bài chưa đọc được thành chữ${name} — cần đề dạng DOCX hoặc TXT.`);
     }
 
-    return { problemId, language: language.data, statement, teacher };
+    return { problemId, language: language.data, statement, teacher, rubricGroups };
   }
 
   /** Mã đáp án của giảng viên: đọc từ kho bằng khoá theo băm rồi đối chiếu băm, cùng luật với chạy thử. */
@@ -232,6 +254,8 @@ export class RulerGenerateService {
         statement: plan.statement,
         language: plan.language,
         ...(plan.teacher ? { teacherAnswer: plan.teacher.code } : {}),
+        // Vắng hẳn khi không có nhóm: request tới model không đổi so với trước.
+        ...(plan.rubricGroups.length > 0 ? { rubricGroups: plan.rubricGroups } : {}),
       });
       proposal = outcome.proposal;
       usage = this.usageOf(outcome.usage, outcome.promptVersion);
@@ -278,12 +302,17 @@ export class RulerGenerateService {
       .map((example, index) => ({ example, index }))
       .filter(({ example }) => exampleIsInStatement(example, plan.statement));
     const caseCap = java ? JAVA_MAX_CASES_PER_JOB : MAX_CASES_PER_JOB;
-    const { kept, dropped } = prefilterCases(
+    const filtered = prefilterCases(
       proposal.cases,
       plan.statement,
       caseCap - runnableExamples.length,
       java ? javaArgsProblem : undefined,
     );
+    // Chấm so nhóm bằng `===`: ca của nhóm rubric phải mang ĐÚNG chuỗi nhóm của luật ('Biên âm'), không phải slug ('bien_am').
+    // Áp lên cả ca bị bỏ: giảng viên thấy chúng trong gói và có thể giữ lại, và nhóm của chúng phải đúng như ca thường.
+    const groupMap = buildRubricGroupMap(plan.rubricGroups);
+    const kept = filtered.kept.map((k) => ({ ...k, group: groupMap.resolve(k.group) }));
+    const dropped = filtered.dropped.map((d) => ({ ...d, group: groupMap.resolve(d.group) }));
     if (kept.length === 0) {
       return stop('dropped_all', new ConflictException(this.droppedAllMessage(proposal.cases.length, dropped.map((d) => ({ name: d.name, reason: d.reason })))));
     }
@@ -337,11 +366,19 @@ export class RulerGenerateService {
       ...unstableKept.map((k) => this.droppedCase(k, unstableReason.get(k.key) ?? 'không chạy ổn định')),
       ...dropped.map((d) => ({ caseKey: d.key, group: d.group, input: d.input, expectedOutput: '', constraintQuote: null, autoDroppedReason: d.reason })),
     ];
-    const warnings = coverageWarnings(
-      proposal.cases.length,
-      stableKept,
-      [...dropped.map((d) => ({ name: d.name, reason: d.reason })), ...unstableKept.map((k) => ({ name: k.key, reason: unstableReason.get(k.key) ?? 'không chạy ổn định' }))],
+    const rubricCoverage = computeRubricCoverage(
+      plan.rubricGroups,
+      bundleCases.map((c) => ({ group: c.group, autoDropped: c.autoDroppedReason != null })),
     );
+    const warnings = [
+      ...coverageWarnings(
+        proposal.cases.length,
+        stableKept,
+        [...dropped.map((d) => ({ name: d.name, reason: d.reason })), ...unstableKept.map((k) => ({ name: k.key, reason: unstableReason.get(k.key) ?? 'không chạy ổn định' }))],
+        plan.rubricGroups.length > 0,
+      ),
+      ...rubricCoverageWarnings(rubricCoverage, groupMap.collisions),
+    ];
     if (java) warnings.unshift(JAVA_UNVERIFIED_WARNING);
 
     // 7. Ghi. Mã của model lên kho TRƯỚC transaction (như đường gắn đề): lỗi DB để lại object mồ côi, chấp nhận.
@@ -372,6 +409,7 @@ export class RulerGenerateService {
       ...(mode === 'statement' ? { ruler: { trust, examplesChecked: checked.checked } } : {}),
       run: { runId, status: 'pass' },
       warnings,
+      rubricCoverage,
     };
   }
 
