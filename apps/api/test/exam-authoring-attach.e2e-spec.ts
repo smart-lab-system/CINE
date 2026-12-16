@@ -472,6 +472,7 @@ describe('Exam authoring — gắn đề vào phiên (e2e)', () => {
       fileName: 'dap-an-va-test.docx',
       setAt: expect.any(String),
       unverified: true,
+      refuted: false,
     });
     expect(res.body.sources.question.fileName).toBe('de-thi.docx');
   });
