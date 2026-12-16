@@ -12,6 +12,7 @@ export interface LiveBannerSession {
 export type PriorityCategory =
   | 'issues'
   | 'missing_rubric'
+  | 'missing_test_bundle'
   | 'ready_to_grade'
   | 'other';
 export type PriorityFilter = 'all' | PriorityCategory;
@@ -34,6 +35,7 @@ export interface DashboardMetrics {
   attentionCount: number;
   issueSessionCount: number;
   missingRubricCount: number;
+  missingTestBundleCount: number;
   completenessRate: number | null;
   fullySubmittedTotal: number;
   expectedTotal: number;
@@ -73,8 +75,9 @@ const STAGE_RANK: Record<LiveBannerStage, number> = {
 const PRIORITY_RANK: Record<PriorityCategory, number> = {
   issues: 0,
   missing_rubric: 1,
-  ready_to_grade: 2,
-  other: 3,
+  missing_test_bundle: 2,
+  ready_to_grade: 3,
+  other: 4,
 };
 
 const STATUS_LABEL: Record<SessionOverviewItem['status'], string> = {
@@ -223,14 +226,27 @@ function buildOtherSubtitle(session: SessionOverviewItem): string {
   }
 }
 
+/**
+ * Còn việc để nhắc về gói test: đã có bài thu để chấm, hoặc giờ thi chưa hết (còn kịp chuẩn bị TRƯỚC khi thu bài - mục
+ * đích của dòng nhắc). Phiên đã kết thúc mà không có bài nào thì không còn gì để chấm; nhắc mãi sẽ không gỡ được. Giờ
+ * kết thúc không đọc được coi như đã hết, cùng quy ước với `examStillRunning` ở danh sách chấm.
+ */
+function worthBundleReminder(session: SessionOverviewItem, now: number): boolean {
+  if (session.fullySubmittedCount + session.partialCount > 0) return true;
+  const end = Date.parse(session.endTime);
+  return Number.isFinite(end) && end > now;
+}
+
 export function classifyDashboardSessions(
   sessions: SessionOverviewItem[],
+  now: number = Date.now(),
 ): DashboardClassification {
   const activeSessions = sessions.filter((session) => !session.archivedAt);
   const items: PriorityItem[] = [];
   const counts: Record<PriorityCategory, number> = {
     issues: 0,
     missing_rubric: 0,
+    missing_test_bundle: 0,
     ready_to_grade: 0,
     other: 0,
   };
@@ -273,6 +289,25 @@ export function classifyDashboardSessions(
         badgeLabel: 'Thiếu Rubric',
         ctaLabel: 'Gắn Rubric',
         href: `/teacher/exam-sessions/${session.id}`,
+        issueCount: 0,
+      });
+    } else if (
+      (session.testBundleMissingCount ?? 0) > 0 &&
+      RUBRIC_REQUIRED_STATUSES.has(session.status) &&
+      worthBundleReminder(session, now)
+    ) {
+      // Tới đây phiên đã có rubric (nhánh trên bắt phiên thiếu rubric trong cùng tập trạng thái). Dòng nhắc này mở màn
+      // chuẩn bị chấm, nơi nút sinh gói đã có; không gọi model từ đây.
+      counts.missing_test_bundle += 1;
+      items.push({
+        id: `missing_test_bundle:${session.id}`,
+        session,
+        category: 'missing_test_bundle',
+        title: session.name,
+        subtitle: `${session.testBundleMissingCount} bài code chưa có gói test — chưa bắt đầu chấm được`,
+        badgeLabel: 'Thiếu gói test',
+        ctaLabel: 'Chuẩn bị gói test',
+        href: `/teacher/grading?sessionId=${encodeURIComponent(session.id)}`,
         issueCount: 0,
       });
     } else if (session.status === 'completed' && Boolean(session.rubricId)) {
@@ -331,9 +366,10 @@ export function classifyDashboardSessions(
   const metrics: DashboardMetrics = {
     totalSessions: activeSessions.length,
     scheduledCount,
-    attentionCount: counts.issues + counts.missing_rubric,
+    attentionCount: counts.issues + counts.missing_rubric + counts.missing_test_bundle,
     issueSessionCount: counts.issues,
     missingRubricCount: counts.missing_rubric,
+    missingTestBundleCount: counts.missing_test_bundle,
     completenessRate,
     fullySubmittedTotal,
     expectedTotal,
@@ -349,14 +385,18 @@ export function classifyDashboardSessions(
   };
 }
 
-export function buildPriorityItems(sessions: SessionOverviewItem[]): PriorityItem[] {
-  return classifyDashboardSessions(sessions).items;
+export function buildPriorityItems(
+  sessions: SessionOverviewItem[],
+  now: number = Date.now(),
+): PriorityItem[] {
+  return classifyDashboardSessions(sessions, now).items;
 }
 
 export function computeDashboardMetrics(
   sessions: SessionOverviewItem[],
+  now: number = Date.now(),
 ): DashboardMetrics {
-  return classifyDashboardSessions(sessions).metrics;
+  return classifyDashboardSessions(sessions, now).metrics;
 }
 
 export function computeSemesterHealth(

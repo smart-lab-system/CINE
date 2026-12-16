@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import { usesAiGrading } from '../grading/ai-grading-courses';
 import { readQsInvestigationEnabled } from '../grading/qs-investigator-guard';
 import type { MatchedStudent, SessionOverviewItem } from './submission-overview.types';
+import { countMissingBundles, type MissingBundleCandidate } from './test-bundle-missing';
 
 /** Hàng thô từ Postgres: mọi COUNT/SUM về đây dưới dạng string. */
 interface OverviewRawRow {
@@ -268,17 +269,21 @@ export class SubmissionOverviewService {
     // Đọc cờ mỗi request, không đệm (cùng nguồn với chốt chặn D10 ở grading-run.service). Cảnh báo giá trị sai đã do
     // investigator-deps ghi lúc khởi động; ở đây chỉ cần `enabled`, không ghi log mỗi lần.
     const qsInvestigationEnabled = readQsInvestigationEnabled(process.env).enabled;
+    const missingBundles = countMissingBundles(await this.loadMissingBundleCandidates(teacherId, schema));
 
     return rows.map((row) => {
       const courseCode = row.course_code ?? null;
+      const aiGrading = usesAiGrading(courseCode);
       return {
         id: row.id,
         name: row.name,
         code: row.code,
         courseName: row.course_name,
         courseCode,
-        usesAiGrading: usesAiGrading(courseCode),
+        usesAiGrading: aiGrading,
         qsInvestigationEnabled,
+        // Môn chấm tay không đòi gói test (cùng điều kiện `aiMode` ở `startGrading`).
+        testBundleMissingCount: aiGrading ? (missingBundles.get(row.id) ?? 0) : 0,
         classId: row.class_id,
         className: row.class_name,
         roomName: row.room_name,
@@ -308,6 +313,38 @@ export class SubmissionOverviewService {
           : null,
       };
     });
+  }
+
+  /**
+   * Mọi yêu cầu nộp bài code của giảng viên mà gói test hiệu lực đang rỗng, trong phiên chưa có kết quả chấm nào.
+   *
+   * Gói hiệu lực = gói của CÂU ghép với yêu cầu nộp, rơi về gói của câu mặc định (ordinal 1): đúng
+   * `routeOf(submission)?.test_bundle_id ?? cfg.testBundleId` của cổng ở `startGrading` (grading-run.service.ts), để lời
+   * nhắc không lệch cổng. Chỉ lọc SQL ở đây; đường chấm (investigator hay không) do `countMissingBundles` quyết bằng
+   * `pipelineFor`, không chép danh sách ngôn ngữ vào SQL.
+   */
+  private async loadMissingBundleCandidates(teacherId: string, schema: string): Promise<MissingBundleCandidate[]> {
+    const rows: { exam_session_id: string; deliverable_type: MissingBundleCandidate['deliverableType']; language: MissingBundleCandidate['language'] }[] =
+      await this.dataSource.query(
+        `
+        SELECT rd.exam_session_id, rd.deliverable_type::text AS deliverable_type, rd.language::text AS language
+          FROM ${schema}.required_deliverable rd
+          JOIN ${schema}.exam_session s ON s.id = rd.exam_session_id
+          LEFT JOIN ${schema}.exam_problem routed
+                 ON routed.exam_session_id = s.id AND routed.required_deliverable_id = rd.id
+          LEFT JOIN ${schema}.exam_problem dflt
+                 ON dflt.exam_session_id = s.id AND dflt.ordinal = 1
+         WHERE s.teacher_id = $1
+           AND rd.deliverable_type = 'code_project'
+           AND COALESCE(routed.test_bundle_id, dflt.test_bundle_id) IS NULL
+           AND NOT EXISTS (
+                 SELECT 1 FROM ${schema}.grading_result gr
+                   JOIN ${schema}.submission sub ON sub.id = gr.submission_id
+                  WHERE sub.exam_session_id = s.id)
+        `,
+        [teacherId],
+      );
+    return rows.map((row) => ({ examSessionId: row.exam_session_id, deliverableType: row.deliverable_type, language: row.language }));
   }
 }
 

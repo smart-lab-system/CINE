@@ -30,6 +30,7 @@ const FILTER_TABS: FilterTab[] = [
   { key: 'all', label: 'Tất cả', dotClass: 'bg-primary' },
   { key: 'issues', label: 'Sự cố thu bài', dotClass: 'bg-danger' },
   { key: 'missing_rubric', label: 'Thiếu Rubric', dotClass: 'bg-warning' },
+  { key: 'missing_test_bundle', label: 'Thiếu gói test', dotClass: 'bg-warning' },
   { key: 'ready_to_grade', label: 'Sẵn sàng chấm', dotClass: 'bg-success' },
   { key: 'other', label: 'Khác', dotClass: 'bg-muted-foreground/60' },
 ];
@@ -40,6 +41,7 @@ const CATEGORY_STYLE: Record<
 > = {
   issues: { badgeVariant: 'destructive', dotClass: 'bg-danger' },
   missing_rubric: { badgeVariant: 'warning', dotClass: 'bg-warning' },
+  missing_test_bundle: { badgeVariant: 'warning', dotClass: 'bg-warning' },
   ready_to_grade: { badgeVariant: 'success', dotClass: 'bg-success' },
   other: { badgeVariant: 'outline', dotClass: 'bg-muted-foreground/60' },
 };
@@ -48,7 +50,7 @@ const EMPTY_COPY: Record<PriorityFilter, { title: string; description: string }>
   all: {
     title: 'Mọi việc đều ổn định',
     description:
-      'Không có sự cố thu bài, phiên thiếu Rubric hay phiên chờ chấm điểm nào trong phạm vi lọc hiện tại.',
+      'Không có sự cố thu bài, phiên thiếu Rubric, phiên thiếu gói test hay phiên chờ chấm điểm nào trong phạm vi lọc hiện tại.',
   },
   issues: {
     title: 'Không có sự cố thu bài',
@@ -57,6 +59,10 @@ const EMPTY_COPY: Record<PriorityFilter, { title: string; description: string }>
   missing_rubric: {
     title: 'Các phiên thi đã gắn Rubric',
     description: 'Không có phiên thi nào bị thiếu Rubric trong phạm vi lọc hiện tại.',
+  },
+  missing_test_bundle: {
+    title: 'Mọi phiên đã có gói test',
+    description: 'Không có phiên thi nào có bài code mà chưa ghim gói test trong phạm vi lọc hiện tại.',
   },
   ready_to_grade: {
     title: 'Chưa có phiên sẵn sàng chấm',
@@ -85,6 +91,7 @@ export function PriorityInbox({
     all: items.length,
     issues: items.filter((item) => item.category === 'issues').length,
     missing_rubric: items.filter((item) => item.category === 'missing_rubric').length,
+    missing_test_bundle: items.filter((item) => item.category === 'missing_test_bundle').length,
     ready_to_grade: items.filter((item) => item.category === 'ready_to_grade').length,
     other: items.filter((item) => item.category === 'other').length,
   };
@@ -116,7 +123,7 @@ export function PriorityInbox({
               Việc cần ưu tiên xử lý
             </h2>
             <p className="text-caption text-muted-foreground">
-              Mở nhanh đúng phiên thi cần kiểm tra bài nộp, gắn Rubric hoặc chấm điểm
+              Mở nhanh đúng phiên thi cần kiểm tra bài nộp, gắn Rubric, chuẩn bị gói test hoặc chấm điểm
             </p>
           </div>
           <Badge variant="default" className="shrink-0 tabular-nums">
@@ -128,7 +135,7 @@ export function PriorityInbox({
           role="tablist"
           aria-label="Lọc danh sách việc cần ưu tiên"
           data-testid="priority-filter-bar"
-          className="flex flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap pb-0.5"
+          className="flex flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap pb-0.5 sm:flex-wrap sm:overflow-visible"
         >
           {FILTER_TABS.map((tab) => {
             const isActive = activeFilter === tab.key;

@@ -200,7 +200,8 @@ export function useConfirmBlueprint(examSessionId: string | undefined) {
 
 /**
  * Khai ngôn ngữ của MỘT yêu cầu nộp code (G1 §3). `onSettled`: một lượt bị từ chối (409: phiên đã khoá hay bài đã
- * có kết quả) cũng làm mới chi tiết phiên, để ô chọn không giữ một giá trị mà server vừa phản bác.
+ * có kết quả) cũng làm mới chi tiết phiên, để ô chọn không giữ một giá trị mà server vừa phản bác. Làm mới cả overview:
+ * ngôn ngữ null → cpp/python đổi `testBundleMissingCount` của phiên (Java và chưa khai không bị đếm).
  */
 export function useDeclareDeliverableLanguage(examSessionId: string | undefined) {
   const queryClient = useQueryClient();
@@ -209,6 +210,7 @@ export function useDeclareDeliverableLanguage(examSessionId: string | undefined)
       declareDeliverableLanguage(examSessionId!, deliverableId, language),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['exam-session', examSessionId] });
+      void queryClient.invalidateQueries({ queryKey: ['submissions', 'overview'] });
     },
   });
 }

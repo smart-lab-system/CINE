@@ -60,7 +60,8 @@ export function useApproveTestBundle(examSessionId: string | undefined) {
 /**
  * Ghim gói - đổi `test_bundle_id` của PHIÊN, không phải của riêng gói này.
  * Làm mới cả chi tiết phiên (§14.3: start-grading đọc `testBundleId` từ đó
- * để quyết có chặn hay không) lẫn danh sách gói (huy hiệu "Đang dùng").
+ * để quyết có chặn hay không) lẫn danh sách gói (huy hiệu "Đang dùng"), và overview: hàng "Thiếu gói test" của danh
+ * sách chấm (`testBundleMissingCount`) nằm cùng route nên không tự refetch khi giảng viên quay lại.
  */
 export function usePinTestBundle(examSessionId: string | undefined) {
   const queryClient = useQueryClient();
@@ -69,6 +70,7 @@ export function usePinTestBundle(examSessionId: string | undefined) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: testBundlesKey(examSessionId) });
       void queryClient.invalidateQueries({ queryKey: ['exam-session', examSessionId] });
+      void queryClient.invalidateQueries({ queryKey: ['submissions', 'overview'] });
     },
   });
 }
