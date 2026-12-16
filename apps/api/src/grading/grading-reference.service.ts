@@ -12,6 +12,7 @@ import type { AnswerSourceExtension } from './dto/answer-source.dto';
 import { pendingKeyPattern, sourceKeyPattern } from './answer-source-keys';
 import type { ModelAnswerOrigin } from './grading-model.types';
 import { GRADING_LOCKED_MESSAGE, isGradingLocked } from './grading-lock';
+import { isRefuted, RULER_REFUTED_MESSAGE } from './grading-reference-refute';
 import { ensureDefaultProblem, resolveProblemConfig } from './problem/resolve-problem-config';
 import { assertSessionRouteAllowed } from './problem/session-route-guard';
 import { extractText } from './extract-text';
@@ -81,7 +82,8 @@ export interface GradingReadiness {
   modelAnswerNote: string | null;
   sources: {
     question: GradingSourceInfo;
-    modelAnswer: GradingSourceInfo & { unverified: boolean };
+    /** `refuted`: giảng viên đã bác đáp án này khi xác nhận ca chờ của gói test (đợt 2); xác nhận thước bị khoá tới khi đáp án đổi. */
+    modelAnswer: GradingSourceInfo & { unverified: boolean; refuted: boolean };
   };
 }
 
@@ -169,14 +171,21 @@ export class GradingReferenceService {
     if (!ref || !(ref.modelAnswerStorageKey || ref.modelAnswerNote || ref.modelAnswerSourceKey)) {
       throw new BadRequestException('Chưa có đáp án mẫu để xác nhận — hãy gắn đề hoặc nhập đáp án trước.');
     }
+    // Đáp án đã bị bác ở bước xác nhận ca chờ thì không "xác nhận" lại bằng một cú bấm; chỉ đổi đáp án (tải mã riêng, sinh lại) mới gỡ.
+    if (isRefuted(ref)) throw new ConflictException(RULER_REFUTED_MESSAGE);
     if (ref.rulerConfirmedAt) {
       return { confirmedAt: ref.rulerConfirmedAt.toISOString() };
     }
     const now = new Date();
-    await this.references.update(
-      { examSessionId: session.id },
-      { modelAnswerUnverified: false, rulerTrust: 'teacher', rulerConfirmedBy: teacherId, rulerConfirmedAt: now },
-    );
+    // Điều kiện bác nằm trong chính câu UPDATE: một lần bác chen vào giữa lúc đọc ở trên và lúc ghi này làm 0 hàng đổi → cùng 409 đó.
+    const written = await this.references
+      .createQueryBuilder()
+      .update(GradingReferenceEntity)
+      .set({ modelAnswerUnverified: false, rulerTrust: 'teacher', rulerConfirmedBy: teacherId, rulerConfirmedAt: now })
+      .where('exam_session_id = :id', { id: session.id })
+      .andWhere('(ruler_refuted_sha256 IS NULL OR ruler_refuted_sha256 IS DISTINCT FROM model_answer_source_sha256)')
+      .execute();
+    if (!written.affected) throw new ConflictException(RULER_REFUTED_MESSAGE);
     return { confirmedAt: now.toISOString() };
   }
 
@@ -317,6 +326,7 @@ export class GradingReferenceService {
     row.rulerTrust = o.trust;
     row.rulerConfirmedBy = null;
     row.rulerConfirmedAt = null;
+    row.rulerRefutedSha256 = null; // đáp án MỚI: dấu bác của đáp án cũ không còn áp dụng
     row.problemId = existing?.problemId ?? (await ensureDefaultProblem(m, session.id));
     await refs.save(row);
   }
@@ -498,6 +508,15 @@ export class GradingReferenceService {
       // 5.3: đổi đáp án thì xác nhận cũ không còn áp dụng cho đáp án mới — xoá để không ghi "ai xác nhận" sai đáp án.
       row.rulerConfirmedBy = answerSent ? null : (existing?.rulerConfirmedBy ?? null);
       row.rulerConfirmedAt = answerSent ? null : (existing?.rulerConfirmedAt ?? null);
+      // Dấu bác chỉ sống cùng ĐÚNG đáp án bị bác: lượt này gửi đáp án mới (hay đổi băm) thì xoá. Lượt không gửi đáp án mà đáp án vẫn là bản
+      // đã bị bác thì GIỮ thước ở `unverified` bất kể cờ trong DTO — nếu không một lượt lưu `modelAnswerUnverified: false` gỡ việc bác bằng một cú bấm.
+      const stillRefuted =
+        !answerSent && isRefuted({ rulerRefutedSha256: existing?.rulerRefutedSha256, modelAnswerSourceSha256: row.modelAnswerSourceSha256 });
+      row.rulerRefutedSha256 = stillRefuted ? (existing?.rulerRefutedSha256 ?? null) : null;
+      if (stillRefuted) {
+        row.modelAnswerUnverified = true;
+        row.rulerTrust = 'unverified';
+      }
       return refs.save(row);
     });
   }
@@ -555,6 +574,7 @@ export class GradingReferenceService {
         fileName: row?.modelAnswerFilename ?? null,
         setAt: row?.modelAnswerSetAt?.toISOString() ?? null,
         unverified: row?.modelAnswerUnverified ?? false,
+        refuted: isRefuted(row),
       },
     };
 

@@ -3,6 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { ExamSessionEntity } from '../../exam-session/entities/exam-session.entity';
 import { GRADING_LOCKED_MESSAGE, isGradingLocked } from '../grading-lock';
+import { refuteRuler } from '../grading-reference-refute';
 import { assertBundleRouteAllowed } from '../problem/session-route-guard';
 import { ResolveCasesDto } from './dto/resolve-cases.dto';
 import { planResolutions, TEACHER_DROPPED_REASON } from './resolve-cases';
@@ -22,8 +23,9 @@ export class TestBundleResolveService {
   ) {}
 
   /**
-   * `refuted`: có ca nào giảng viên chọn output của lượt KIỂM (hay chữ gõ khác đáp án chính), tức đáp án chính đã bị bác. Việc hạ độ tin
-   * cậy của đáp án mẫu theo đó nằm cạnh `refuteRuler` (Task 7); ở đây chỉ báo `refuted`.
+   * `refuted`: có ca nào giảng viên chọn output của lượt KIỂM (hay chữ gõ khác đáp án chính), tức đáp án chính đã bị bác. Khi đó `refuteRuler`
+   * hạ độ tin cậy của đáp án mẫu TRONG CÙNG transaction, nhưng chỉ khi đáp án hiện hành vẫn là đáp án đã sinh gói này: `trustChanged` nói nó có
+   * đổi không, `note` nói lý do khi không đổi. Xác nhận ca thành công trong cả hai trường hợp.
    */
   async resolveCases(
     session: ExamSessionEntity,
@@ -93,7 +95,8 @@ export class TestBundleResolveService {
           };
         }),
       );
-      return { id: next.id as string, version: next.version as number, refuted: plan.refuted, trustChanged: false, note: null };
+      const refutation = plan.refuted ? await refuteRuler(m, session, bundleId) : { trustChanged: false, note: null };
+      return { id: next.id as string, version: next.version as number, refuted: plan.refuted, ...refutation };
     });
   }
 }
