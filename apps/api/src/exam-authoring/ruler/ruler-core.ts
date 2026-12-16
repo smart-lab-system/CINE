@@ -1,3 +1,5 @@
+import type { RubricCoverageEntry } from '../../grading/rules/rubric-coverage';
+import type { RubricGroupIntent } from '../../grading/rules/rubric-group-intents';
 import { ExecResult, INLINE_MAX_CHARS } from '../../sandbox/contract';
 import { normalizeLines } from '../../sandbox-worker/comparators';
 
@@ -86,10 +88,48 @@ function asciiFold(text: string): string {
   return text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
 }
 
+/** Slug của một tên nhóm: chữ thường không dấu, gạch dưới; RỖNG khi không còn chữ hay số nào. */
+export function groupSlug(raw: string): string {
+  return asciiFold(raw).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, MAX_GROUP_CHARS);
+}
+
 /** Tên nhóm của ca: slug thường, gạch dưới; rỗng thì `co_ban`. Khớp `CHECK (length("group") BETWEEN 1 AND 100)`. */
 export function normalizeGroup(raw: string): string {
-  const slug = asciiFold(raw).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, MAX_GROUP_CHARS);
+  const slug = groupSlug(raw);
   return slug === '' ? DEFAULT_GROUP : slug;
+}
+
+export interface RubricGroupMap {
+  /** Slug do `normalizeGroup` cho ra → chuỗi nhóm ĐÚNG của luật (nếu có luật nhóm đó), không thì chính slug. */
+  resolve(group: string): string;
+  /** Các nhóm của rubric chuẩn hoá ra CÙNG một slug: chỉ nhóm đứng trước (theo thứ tự chuỗi) nhận ca. `groups` theo thứ tự chuỗi. */
+  collisions: { slug: string; groups: string[] }[];
+}
+
+/**
+ * Chấm so nhóm bằng `c.group === p.group` (`decision/predicates.ts`): ca của nhóm rubric phải mang ĐÚNG chuỗi nhóm của luật
+ * ("Biên âm"), không phải slug mà model và `normalizeGroup` cho ra ("bien_am"). Hàm này dựng phép ánh xạ ngược.
+ * Nhóm không còn chữ nào sau chuẩn hoá ("???") và nhóm dài quá `MAX_GROUP_CHARS` (DB từ chối) KHÔNG gán được: không nhận ca
+ * nào, kể cả ca `co_ban` — `rubricCoverageWarnings` nêu chúng.
+ */
+export function buildRubricGroupMap(intents: RubricGroupIntent[]): RubricGroupMap {
+  const bySlug = new Map<string, string[]>();
+  for (const { group } of intents) {
+    const slug = groupSlug(group);
+    if (slug === '' || group.length > MAX_GROUP_CHARS) continue;
+    const list = bySlug.get(slug);
+    if (list) list.push(group);
+    else bySlug.set(slug, [group]);
+  }
+  const winner = new Map<string, string>();
+  const collisions: RubricGroupMap['collisions'] = [];
+  for (const [slug, groups] of bySlug) {
+    const sorted = [...new Set(groups)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    winner.set(slug, sorted[0]);
+    if (sorted.length > 1) collisions.push({ slug, groups: sorted });
+  }
+  collisions.sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+  return { resolve: (group) => winner.get(group) ?? group, collisions };
 }
 
 /** Khoá ca khớp `^[A-Za-z0-9_-]{1,64}$` (CHECK của DB), duy nhất trong gói bằng hậu tố -2, -3. */
@@ -289,8 +329,17 @@ export function checkExamples(
   return { checked, mismatches };
 }
 
-/** Cảnh báo độ phủ kèm danh sách ca bị bỏ; không chặn ghi gói (giảng viên thêm ca bằng route tạo gói có sẵn). */
-export function coverageWarnings(proposedCount: number, kept: { group: string; input: string }[], dropped: DroppedRef[]): string[] {
+/**
+ * Cảnh báo độ phủ kèm danh sách ca bị bỏ; không chặn ghi gói (giảng viên thêm ca bằng route tạo gói có sẵn).
+ * `hasRubricGroups`: rubric có nhóm test của riêng nó — khi đó nhóm "bien" không còn là chuẩn, nên không báo thiếu nó
+ * (`rubricCoverageWarnings` báo theo nhóm của rubric).
+ */
+export function coverageWarnings(
+  proposedCount: number,
+  kept: { group: string; input: string }[],
+  dropped: DroppedRef[],
+  hasRubricGroups = false,
+): string[] {
   const warnings: string[] = [];
   if (kept.length < MIN_USEFUL_CASES || kept.length * 2 < proposedCount) {
     const list = describeDropped(dropped);
@@ -298,9 +347,38 @@ export function coverageWarnings(proposedCount: number, kept: { group: string; i
       `Chỉ còn ${kept.length}/${proposedCount} ca sau khi lọc${list ? ` — ca bị bỏ: ${list}` : ''}. Hãy thêm ca bằng route tạo gói test.`,
     );
   }
-  if (!kept.some((c) => c.group === 'bien')) warnings.push('Thiếu ca nhóm bien (biên).');
+  if (!hasRubricGroups && !kept.some((c) => c.group === 'bien')) warnings.push('Thiếu ca nhóm bien (biên).');
   if (!kept.some((c) => c.group === 'lon' || c.input.length >= LARGE_INPUT_CHARS)) {
     warnings.push(`Thiếu ca lớn (input từ ${LARGE_INPUT_CHARS} ký tự hoặc nhóm lon).`);
+  }
+  return warnings;
+}
+
+/**
+ * Cảnh báo theo nhóm của rubric. Nhóm vắng trong gói được chấm là "chưa đo" (không trừ điểm, không gắn cờ), nên một luật
+ * không có ca nào lặng lẽ không bao giờ hoạt động — đây là chỗ duy nhất giảng viên được báo điều đó lúc chuẩn bị gói.
+ * `collisions`: nhóm chuẩn hoá cùng slug (xem `buildRubricGroupMap`); nhóm thua không nhận ca nên không báo thêm câu "0 ca" cho nó.
+ */
+export function rubricCoverageWarnings(coverage: RubricCoverageEntry[], collisions: RubricGroupMap['collisions']): string[] {
+  const warnings: string[] = [];
+  const losers = new Set(collisions.flatMap((c) => c.groups.slice(1)));
+  for (const c of collisions) {
+    const [first, ...skipped] = c.groups;
+    warnings.push(
+      `Các nhóm ${c.groups.map((g) => `"${g}"`).join(' và ')} của rubric cùng chuẩn hoá thành "${c.slug}": ca sinh ra được gán cho nhóm "${first}", nhóm ${skipped.map((g) => `"${g}"`).join(', ')} bị bỏ qua (đổi tên một nhóm trong luật để tách chúng).`,
+    );
+  }
+  for (const e of coverage) {
+    const keys = e.ruleKeys.join(', ');
+    if (groupSlug(e.group) === '' || e.group.length > MAX_GROUP_CHARS) {
+      warnings.push(
+        `Nhóm "${e.group}" của luật ${keys} không tự gán được cho ca sinh ra (không có chữ hay số nào, hoặc dài quá ${MAX_GROUP_CHARS} ký tự): hãy thêm ca nhóm này bằng route tạo gói test, nếu không luật sẽ không đo được.`,
+      );
+    } else if (e.caseCount === 0 && !losers.has(e.group)) {
+      warnings.push(
+        `Luật ${keys} đo bằng nhóm "${e.group}" nhưng gói chưa có ca nào ở nhóm này: luật sẽ không đo được cho tới khi gói có ca nhóm "${e.group}".`,
+      );
+    }
   }
   return warnings;
 }
