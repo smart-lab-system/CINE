@@ -29,6 +29,12 @@ export interface SessionOverviewItem {
    * nhau ở mọi phiên. `false` → màn chuẩn bị chấm giữ dòng chặn D10 (cùng chốt chặn với `startGrading`).
    */
   qsInvestigationEnabled: boolean;
+  /**
+   * Số yêu cầu nộp đi đường điều tra (bài code cpp/python) mà chưa có gói test hiệu lực: gói của câu ghép với yêu cầu
+   * nộp, rơi về gói của câu mặc định (cùng luật với cổng ở `startGrading`). `0` nghĩa là không cần nhắc, kể cả với môn
+   * chấm tay và với phiên đã có kết quả chấm. Xem spec 2026-12-15-test-bundle-reminder-design.md.
+   */
+  testBundleMissingCount: number;
   classId: string;
   className: string | null;
   roomName: string;

@@ -144,7 +144,7 @@ export function BulkDialog({ request, onClose, onFinished }: { request: BulkRequ
 
         {phase === 'confirm' && kind === 'start' && (
           <p className="text-small text-muted-foreground">
-            Danh sách chỉ kiểm rubric và đề bài. Gói test của bài code và các điều kiện khác do máy chủ kiểm; phiên nào bị từ chối sẽ báo lại lý do.
+            Danh sách đã kiểm rubric, đề bài và gói test của bài code. Các điều kiện khác do máy chủ kiểm; phiên nào bị từ chối sẽ báo lại lý do.
           </p>
         )}
         {phase === 'confirm' && skipped > 0 && (

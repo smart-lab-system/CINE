@@ -27,8 +27,11 @@ export const LIST_STATUS_LABEL: Record<ListStatus, string> = {
   done: 'Đã chốt',
 };
 
-/** Hai điều kiện bắt đầu chấm mà DANH SÁCH biết được; phần còn lại của `preflightOf` chỉ hiện ở màn chuẩn bị. */
-export type Blocker = 'no-rubric' | 'no-question' | 'in-progress';
+/**
+ * Các điều kiện bắt đầu chấm mà DANH SÁCH biết được; phần còn lại của `preflightOf` chỉ hiện ở màn chuẩn bị.
+ * `no-bundle`: bài code C++/Python chưa có gói test nào (máy chủ đếm sẵn ở `testBundleMissingCount`).
+ */
+export type Blocker = 'no-rubric' | 'no-question' | 'no-bundle' | 'in-progress';
 
 /**
  * Giờ làm bài chưa hết. So với `endTime`, KHÔNG đọc `status`: status của phiên không đáng tin (hầu hết phiên
@@ -95,6 +98,9 @@ export function buildRows(
         if (session.rubricId === null) blocker = 'no-rubric';
         // Thiếu cả tóm tắt của phiên → không biết đã có đề bài chưa → coi như chưa (an toàn: không cho bắt đầu).
         else if (!summary?.hasQuestion) blocker = 'no-question';
+        // Đứng trước 'in-progress': gói test là việc giảng viên làm được ngay, giờ thi thì phải chờ. Trường vắng
+        // (máy chủ cũ) = 0 = không chặn, để một máy chủ chưa cập nhật không khoá cả danh sách.
+        else if ((session.testBundleMissingCount ?? 0) > 0) blocker = 'no-bundle';
         // Bắt đầu chấm khi sinh viên còn đang nộp là chấm trên một tập bài thiếu, và khoá rubric + tài liệu chấm.
         else if (examStillRunning(session, now)) blocker = 'in-progress';
       }
@@ -284,7 +290,7 @@ export function groupRows(rows: SessionRow[], group: ListView['group']): RowGrou
 /* -------------------------------------------------------------- hàng loạt */
 
 export interface BulkPlan {
-  /** Chưa chấm, có rubric, có đề bài - ứng viên cho "Bắt đầu chấm". Máy chủ vẫn là người quyết. */
+  /** Chưa chấm, có rubric, có đề bài, không thiếu gói test - ứng viên cho "Bắt đầu chấm". Máy chủ vẫn là người quyết. */
   start: SessionRow[];
   /** Chưa chấm và chưa có rubric. */
   assignRubric: SessionRow[];
@@ -346,6 +352,7 @@ export function rowNote(row: SessionRow, now: number): { text: string; tone: 'wa
   if (row.status === 'todo') {
     if (row.blocker === 'no-rubric') return { text: 'Thiếu rubric', tone: 'warn' };
     if (row.blocker === 'no-question') return { text: 'Thiếu đề bài', tone: 'warn' };
+    if (row.blocker === 'no-bundle') return { text: 'Thiếu gói test', tone: 'warn' };
     if (row.blocker === 'in-progress') return { text: 'Phiên chưa kết thúc', tone: 'warn' };
     return { text: 'Sẵn sàng chấm', tone: 'ok' };
   }

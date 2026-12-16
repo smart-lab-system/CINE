@@ -20,10 +20,15 @@ export function DashboardKpiGrid({
   activeFilter,
   onSelectFilter,
 }: DashboardKpiGridProps) {
+  // Thẻ này nhảy tới loại việc đầu tiên còn có mục, theo thứ tự ưu tiên của Hộp ưu tiên; hết cả ba thì ở lại "sự cố".
   const attentionTargetFilter: PriorityFilter =
-    metrics.issueSessionCount === 0 && metrics.missingRubricCount > 0
-      ? 'missing_rubric'
-      : 'issues';
+    metrics.issueSessionCount > 0
+      ? 'issues'
+      : metrics.missingRubricCount > 0
+        ? 'missing_rubric'
+        : metrics.missingTestBundleCount > 0
+          ? 'missing_test_bundle'
+          : 'issues';
   const isAttentionActive = activeFilter === attentionTargetFilter;
 
   return (
@@ -90,7 +95,8 @@ export function DashboardKpiGrid({
             <span className="text-caption text-muted-foreground">mục</span>
           </div>
           <p className="text-caption text-muted-foreground">
-            {metrics.issueSessionCount} sự cố thu bài · {metrics.missingRubricCount} thiếu Rubric
+            {metrics.issueSessionCount} sự cố thu bài · {metrics.missingRubricCount} thiếu Rubric ·{' '}
+            {metrics.missingTestBundleCount} thiếu gói test
           </p>
         </button>
 

@@ -361,3 +361,57 @@ describe('review fixes - I6: an exam that has not ended is not "ready to grade"'
     expect(rowActionOf(row)).toMatchObject({ kind: 'link', label: 'Chuẩn bị' });
   });
 });
+
+describe('nhắc thiếu gói test: blocker "no-bundle"', () => {
+  const ends = (msFromNow: number) => new Date(NOW + msFromNow).toISOString();
+  const bundleless = (over = {}) => session({ id: 'b', testBundleMissingCount: 1, ...over });
+
+  it('todo có rubric, có đề, thiếu gói test cho bài code → no-bundle', () => {
+    const [row] = buildRows([bundleless()], [summary('b')], NOW);
+    expect(row.status).toBe('todo');
+    expect(row.blocker).toBe('no-bundle');
+  });
+
+  it('thứ tự: no-rubric > no-question > no-bundle > in-progress', () => {
+    const rows = buildRows(
+      [
+        bundleless({ id: 'r', rubricId: null }),
+        bundleless({ id: 'q' }),
+        bundleless({ id: 'n' }),
+        bundleless({ id: 'p', endTime: ends(3_600_000) }),
+      ],
+      [summary('r'), summary('q', {}, { hasQuestion: false }), summary('n'), summary('p')],
+      NOW,
+    );
+    // 'p' đang thi nhưng đã thiếu gói test: gói test là thứ giảng viên sửa được ngay, giờ thi thì không.
+    expect(rows.map((r) => r.blocker)).toEqual(['no-rubric', 'no-question', 'no-bundle', 'no-bundle']);
+  });
+
+  it('thiếu trường (máy chủ cũ) hoặc bằng 0 → không chặn', () => {
+    const rows = buildRows(
+      [session({ id: 'old' }), session({ id: 'zero', testBundleMissingCount: 0 })],
+      [summary('old'), summary('zero')],
+      NOW,
+    );
+    expect(rows.map((r) => r.blocker)).toEqual([null, null]);
+  });
+
+  it('chỉ phiên todo mới có blocker: phiên đã chấm xong thì bỏ qua số đếm', () => {
+    const [row] = buildRows([bundleless()], [summary('b', { finalized: 3 })], NOW);
+    expect(row.status).toBe('done');
+    expect(row.blocker).toBeNull();
+  });
+
+  it('không vào danh sách "Bắt đầu chấm" hàng loạt, và cũng không vào assignRubric', () => {
+    const plan = bulkPlan(buildRows([bundleless()], [summary('b')], NOW));
+    expect(plan.start).toEqual([]);
+    expect(plan.assignRubric).toEqual([]);
+    expect(plan.mix).toEqual({ todo: 1 });
+  });
+
+  it('dòng ghi "Thiếu gói test" và nút là liên kết "Chuẩn bị" tới màn chấm của phiên', () => {
+    const [row] = buildRows([bundleless()], [summary('b')], NOW);
+    expect(rowNote(row, NOW)).toEqual({ text: 'Thiếu gói test', tone: 'warn' });
+    expect(rowActionOf(row)).toEqual({ kind: 'link', label: 'Chuẩn bị', href: sessionHref('b'), tone: 'outline' });
+  });
+});

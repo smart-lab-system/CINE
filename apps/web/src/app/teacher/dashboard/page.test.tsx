@@ -372,6 +372,62 @@ describe('TeacherDashboardPage', () => {
     expect(screen.queryByText('Chấm điểm')).not.toBeInTheDocument();
   });
 
+  it('hiện tab và dòng Thiếu gói test với liên kết tới màn chấm, thay cho Sẵn sàng chấm', () => {
+    useCurrentAccountMock.mockReturnValue({ name: 'Lê Văn G', email: 'g@example.com', role: 'teacher' });
+    useSessionOverviewMock.mockReturnValue({
+      data: [
+        makeSession({
+          id: 's-bundle',
+          code: 'TB-401',
+          name: 'Ca thiếu gói test',
+          status: 'completed',
+          rubricId: 'rub-1',
+          testBundleMissingCount: 1,
+        }),
+      ],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      dataUpdatedAt: Date.now(),
+      refetch: refetchMock,
+    });
+
+    render(<TeacherDashboardPage />);
+
+    expect(screen.getByRole('tab', { name: /Thiếu gói test/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Chuẩn bị gói test/ })).toHaveAttribute(
+      'href',
+      '/teacher/grading?sessionId=s-bundle',
+    );
+    expect(screen.getByText('1 bài code chưa có gói test — chưa bắt đầu chấm được', { exact: false })).toBeInTheDocument();
+    // Nhãn nút của dòng "Sẵn sàng chấm": phiên này không còn là dòng đó.
+    expect(screen.queryByText('Chấm điểm')).not.toBeInTheDocument();
+  });
+
+  it('KPI Card 2 rơi về Thiếu gói test khi không có sự cố và không thiếu Rubric', () => {
+    useCurrentAccountMock.mockReturnValue({ name: 'Lê Văn H', email: 'h@example.com', role: 'teacher' });
+    useSessionOverviewMock.mockReturnValue({
+      data: [
+        makeSession({ id: 's-bundle', code: 'TB-402', name: 'Ca thiếu gói', status: 'completed', testBundleMissingCount: 2 }),
+        makeSession({ id: 's-ready', code: 'RDY-403', name: 'Ca đã sẵn sàng', status: 'completed' }),
+      ],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      dataUpdatedAt: Date.now(),
+      refetch: refetchMock,
+    });
+
+    render(<TeacherDashboardPage />);
+
+    const attentionCard = screen.getByRole('button', { name: /Cần xử lý sự cố/i });
+    expect(attentionCard).toHaveTextContent('1 thiếu gói test');
+    fireEvent.click(attentionCard);
+
+    expect(attentionCard).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('tab', { name: /Thiếu gói test/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('paginates PriorityInbox with default 5 items, page navigation, page-size selector, and resets to page 1 on filter change', () => {
     useCurrentAccountMock.mockReturnValue({
       name: 'Hoàng Văn E',

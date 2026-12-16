@@ -433,12 +433,14 @@ describe('classifyDashboardSessions', () => {
     expect(items.length).toBe(
       metrics.issueSessionCount +
         metrics.missingRubricCount +
+        metrics.missingTestBundleCount +
         metrics.readyToGradeCount +
         metrics.otherCount,
     );
     expect(result.counts).toEqual({
       issues: 1,
       missing_rubric: 1,
+      missing_test_bundle: 0,
       ready_to_grade: 1,
       other: 6,
     });
@@ -473,5 +475,110 @@ describe('classifyDashboardSessions', () => {
     expect(otherItems.find((i) => i.session.id === 's-active-ok')?.badgeLabel).toBe(
       'Đang diễn ra',
     );
+  });
+});
+
+describe('missing_test_bundle (nhắc thiếu gói test)', () => {
+  it('phiên hoàn thành có rubric và thiếu gói: dòng missing_test_bundle, không còn là sẵn sàng chấm', () => {
+    const items = buildPriorityItems([makeSession({ testBundleMissingCount: 2 })]);
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      id: 'missing_test_bundle:ses-1',
+      category: 'missing_test_bundle',
+      badgeLabel: 'Thiếu gói test',
+      ctaLabel: 'Chuẩn bị gói test',
+      subtitle: '2 bài code chưa có gói test — chưa bắt đầu chấm được',
+      href: '/teacher/grading?sessionId=ses-1',
+      issueCount: 0,
+    });
+  });
+
+  it('status active cũng được nhắc (cùng tập trạng thái với thiếu rubric); draft và cancelled thì không', () => {
+    const items = buildPriorityItems([
+      makeSession({ id: 's-active', code: 'A', status: 'active', testBundleMissingCount: 1 }),
+      makeSession({ id: 's-draft', code: 'B', status: 'draft', testBundleMissingCount: 1 }),
+      makeSession({ id: 's-cancelled', code: 'C', status: 'cancelled', testBundleMissingCount: 1 }),
+    ]);
+
+    const categoryOf = (id: string) => items.find((i) => i.session.id === id)?.category;
+    expect(categoryOf('s-active')).toBe('missing_test_bundle');
+    expect(categoryOf('s-draft')).toBe('other');
+    expect(categoryOf('s-cancelled')).toBe('other');
+  });
+
+  it('thứ tự: sự cố, thiếu rubric, thiếu gói, sẵn sàng chấm; mỗi phiên một dòng', () => {
+    const items = buildPriorityItems([
+      makeSession({ id: 's-ready', code: 'D' }),
+      makeSession({ id: 's-bundle', code: 'C', testBundleMissingCount: 1 }),
+      makeSession({ id: 's-rubric', code: 'B', rubricId: null }),
+      makeSession({ id: 's-issue', code: 'A', attendedNoSubmissionCount: 2 }),
+    ]);
+
+    expect(items.map((i) => i.category)).toEqual([
+      'issues',
+      'missing_rubric',
+      'missing_test_bundle',
+      'ready_to_grade',
+    ]);
+    expect(new Set(items.map((i) => i.session.id)).size).toBe(4);
+  });
+
+  it('sự cố thắng thiếu gói; thiếu rubric thắng thiếu gói', () => {
+    const items = buildPriorityItems([
+      makeSession({ id: 's-issue', code: 'A', attendedNoSubmissionCount: 1, testBundleMissingCount: 1 }),
+      makeSession({ id: 's-no-rubric', code: 'B', rubricId: null, testBundleMissingCount: 1 }),
+    ]);
+
+    expect(items).toHaveLength(2);
+    expect(items.find((i) => i.session.id === 's-issue')?.category).toBe('issues');
+    expect(items.find((i) => i.session.id === 's-no-rubric')?.category).toBe('missing_rubric');
+  });
+
+  it('trường vắng hoặc bằng 0: như cũ, vẫn là sẵn sàng chấm', () => {
+    const items = buildPriorityItems([
+      makeSession({ id: 's-absent', code: 'A' }),
+      makeSession({ id: 's-zero', code: 'B', testBundleMissingCount: 0 }),
+    ]);
+
+    expect(items.map((i) => i.category)).toEqual(['ready_to_grade', 'ready_to_grade']);
+  });
+
+  it('KPI: attentionCount cộng cả thiếu gói test', () => {
+    const metrics = computeDashboardMetrics([makeSession({ testBundleMissingCount: 1 })]);
+
+    expect(metrics.missingTestBundleCount).toBe(1);
+    expect(metrics.attentionCount).toBe(1);
+    expect(metrics.readyToGradeCount).toBe(0);
+  });
+});
+
+describe('missing_test_bundle - không nhắc mãi một phiên đã kết thúc mà không có bài nào', () => {
+  const NOW = Date.parse('2026-12-15T10:00:00.000Z');
+  const ended = { startTime: '2026-12-15T06:00:00.000Z', endTime: '2026-12-15T08:00:00.000Z' };
+  const running = { startTime: '2026-12-15T09:00:00.000Z', endTime: '2026-12-15T11:00:00.000Z' };
+  const upcoming = { startTime: '2026-12-15T12:00:00.000Z', endTime: '2026-12-15T14:00:00.000Z' };
+  const none = { fullySubmittedCount: 0, partialCount: 0, expectedCount: 40 };
+  const categoryOf = (over: Partial<SessionOverviewItem>) =>
+    buildPriorityItems([makeSession({ testBundleMissingCount: 1, ...over })], NOW)[0].category;
+
+  it('đã kết thúc và 0 bài thu: không nhắc - không còn gì để chấm; rơi về nhánh sau như trước khi có tính năng', () => {
+    expect(categoryOf({ ...ended, ...none, status: 'completed' })).toBe('ready_to_grade');
+    expect(categoryOf({ ...ended, ...none, status: 'active' })).toBe('other');
+    expect(computeDashboardMetrics([makeSession({ ...ended, ...none, testBundleMissingCount: 1 })], NOW).missingTestBundleCount).toBe(0);
+  });
+
+  it('đã kết thúc, mới có bài thu dở: vẫn nhắc (đã có bài để chấm)', () => {
+    expect(categoryOf({ ...ended, ...none, partialCount: 1 })).toBe('missing_test_bundle');
+    expect(categoryOf({ ...ended, fullySubmittedCount: 3 })).toBe('missing_test_bundle');
+  });
+
+  it('chưa kết thúc, chưa có bài nào: nhắc sớm, đúng mục đích - kịp chuẩn bị trước khi thu bài', () => {
+    expect(categoryOf({ ...running, ...none, status: 'active' })).toBe('missing_test_bundle');
+    expect(categoryOf({ ...upcoming, ...none, status: 'scheduled' })).toBe('missing_test_bundle');
+  });
+
+  it('giờ kết thúc không đọc được và 0 bài: coi như đã kết thúc, không nhắc', () => {
+    expect(categoryOf({ ...none, endTime: 'không phải ngày', status: 'active' })).toBe('other');
   });
 });

@@ -52,9 +52,10 @@ describe('BulkDialog - start grading', () => {
     expect(h.startGrading).not.toHaveBeenCalled();
   });
 
-  it('is honest that only rubric and question were checked, and that the server decides', () => {
+  it('is honest about what the list checked (rubric, question, test bundle) and that the server decides the rest', () => {
     open(request());
-    expect(screen.getByText(/chỉ kiểm rubric và đề bài/i)).toBeInTheDocument();
+    expect(screen.getByText(/kiểm rubric, đề bài và gói test/i)).toBeInTheDocument();
+    expect(screen.queryByText(/chỉ kiểm rubric và đề bài/i)).not.toBeInTheDocument();
     expect(screen.getByText(/máy chủ/i)).toBeInTheDocument();
   });
 

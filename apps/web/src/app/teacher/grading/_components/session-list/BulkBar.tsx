@@ -36,7 +36,7 @@ export function BulkBar({ selected, onRequest, onClear }: { selected: SessionRow
         <button
           type="button"
           aria-disabled={plan.start.length === 0}
-          title={plan.start.length === 0 ? 'Chọn phiên chưa chấm đã có rubric và đề bài.' : undefined}
+          title={plan.start.length === 0 ? 'Chọn phiên chưa chấm đã có rubric, đề bài và gói test cho bài code.' : undefined}
           onClick={act('start', plan.start)}
           className={cn(BTN, 'border-transparent bg-primary-foreground text-primary hover:bg-primary-foreground/90 aria-disabled:hover:bg-primary-foreground')}
         >

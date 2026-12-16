@@ -21,6 +21,12 @@ export interface SessionOverviewItem {
    * chỉ sống ở bản sao viết tay này.
    */
   qsInvestigationEnabled?: boolean;
+  /**
+   * Số yêu cầu nộp đi đường điều tra (bài code cpp/python) mà chưa có gói test hiệu lực; 0 = không cần nhắc (kể cả môn
+   * chấm tay và phiên đã có kết quả chấm). Tuỳ chọn ở đây dù máy chủ luôn gửi: máy chủ cũ không có trường này, và vắng
+   * phải hiểu là 0, nghĩa là không có dòng nhắc nào. Spec 2026-12-15-test-bundle-reminder-design.md.
+   */
+  testBundleMissingCount?: number;
   classId: string;
   className: string | null;
   roomName: string;
