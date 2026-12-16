@@ -26,7 +26,26 @@ export interface FinishRun {
   testBundleId?: string | null;
   sourceSha256?: string | null;
   /** Chỉ lượt sinh. `costUsd` null khi chưa khai giá model. */
-  usage?: { promptVersion: string; modelUsed: string; tokensIn: number; tokensOut: number; costUsd: number | null };
+  usage?: RunUsage;
+  /**
+   * Chỉ lượt sinh từ đề (đợt 2): dấu vết của lượt model KIỂM độc lập. `sourceSha256` chỉ có khi mã kiểm đã lên kho (nhánh dừng sớm để
+   * null); `usage` là token đã tiêu, có cả khi lượt chính hỏng. `COALESCE`: không ghi đè giá trị đã có bằng null.
+   */
+  check?: CheckTrace;
+}
+
+/** Dấu vết lượt kiểm của một lượt sinh. Người gọi giữ MỘT đối tượng đổi được và điền dần, để mọi chỗ đóng dòng chạy đều mang nó. */
+export interface CheckTrace {
+  sourceSha256: string | null;
+  usage: RunUsage | null;
+}
+
+export interface RunUsage {
+  promptVersion: string;
+  modelUsed: string;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number | null;
 }
 
 /**
@@ -86,7 +105,8 @@ export class TestRunStore {
       `UPDATE examcollect.grading_test_run
           SET status = $2, finished_at = now(), host = $3::jsonb, cases = $4::jsonb,
               test_bundle_id = COALESCE($5, test_bundle_id), source_sha256 = COALESCE($6, source_sha256),
-              prompt_version = $7, model_used = $8, tokens_in = $9, tokens_out = $10, cost_usd = $11
+              prompt_version = $7, model_used = $8, tokens_in = $9, tokens_out = $10, cost_usd = $11,
+              check_source_sha256 = COALESCE($12, check_source_sha256), check_usage = COALESCE($13::jsonb, check_usage)
         WHERE id = $1 AND status = 'running'`,
       [
         runId,
@@ -100,6 +120,8 @@ export class TestRunStore {
         u?.tokensIn ?? null,
         u?.tokensOut ?? null,
         u?.costUsd ?? null,
+        result.check?.sourceSha256 ?? null,
+        result.check?.usage == null ? null : JSON.stringify(result.check.usage),
       ],
     );
     return closed > 0;
