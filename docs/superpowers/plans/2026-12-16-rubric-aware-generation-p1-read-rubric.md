@@ -55,7 +55,7 @@
   export interface GroupRuleRow { group: string; ruleKey: string; name: string; description: string }
   export function groupRuleRows(rows: GroupRuleRow[]): RubricGroupIntent[]
   export function loadRubricGroupIntents(m: EntityManager, teacherId: string, rubricId: string | null): Promise<RubricGroupIntent[]>
-  export function rubricIdOfProblem(m: EntityManager, problemId: string): Promise<string | null>
+  export function rubricIdOfProblem(m: EntityManager, problemId: string | null | undefined): Promise<string | null>   // gói cũ có thể không có problem_id: trả null
 
   export type CoverageState = 'not_checked' | 'agreed' | 'pending' | 'resolved'
   export interface CoverageCase { group: string; autoDropped: boolean; crossCheck?: CoverageState | null }
@@ -104,7 +104,7 @@
   - "mảng rỗng cho prompt giống hệt không truyền".
 - [ ] **Step 3:** Chạy `npx jest src/exam-authoring/ruler/ruler-prompt.spec.ts`. Expected: các test khối mới FAIL; test băm vẫn PASS.
 - [ ] **Step 4: Cài đặt.** Thêm hằng số khối (khuôn chữ tiếng Việt), hàm hiển thị khối từ `RubricGroupIntent[]`, đặt một chỗ trống MỚI `{{RUBRIC_GROUPS}}` ngay cuối dòng `'Ngôn ngữ lập trình: {{LANGUAGE}}.'` trong `HEADER` (chung cho cả bốn khuôn, nên không tìm neo trong chữ đã ghép), thêm `RUBRIC_GROUPS` vào CÙNG lượt quét một-lần của `buildRulerPrompt` (để chữ của giảng viên không bị quét lại); giá trị là chuỗi rỗng khi không có nhóm (prompt từng byte như cũ, nên băm ở Step 1 vẫn khớp) và `'\n\n<nhom_theo_rubric>…</nhom_theo_rubric>'` khi có; thêm trường vào hai interface; băm hằng số khối vào `computeRulerPromptVersion` (thêm `.update('\0').update(<hằng số>)`; hàm đã băm bốn khuôn gồm `HEADER`, nên chỗ trống mới đổi phiên bản, còn chữ của khối thì phải được băm riêng vì nó sinh ra từ hàm).
-- [ ] **Step 5:** Thêm test "`RULER_PROMPT_VERSION` không bằng băm của riêng bốn khuôn và lược đồ (hằng số của khối rubric đã được băm vào)" (kiểm tra tính, không so với giá trị cũ). Chạy lại cả spec, kể cả các test cũ về phiên bản khuôn. Expected: PASS toàn bộ (test băm 6 tổ hợp phải còn xanh).
+- [ ] **Step 5:** Thêm test cho phiên bản khuôn: cho `computeRulerPromptVersion(outputSchema, extra: string[] = [RUBRIC_BLOCK_TEXT])` nhận thêm tham số tuỳ chọn các chuỗi cần băm (các hằng số `TEMPLATE_*` là riêng tư của module nên test không tự tính lại được); test truyền `['khác']` và khẳng định băm KHÁC băm mặc định, và truyền lại mặc định cho cùng băm (kiểm tra tính, không so với giá trị cũ). Chạy lại cả spec, kể cả các test cũ về phiên bản khuôn. Expected: PASS toàn bộ (test băm 6 tổ hợp phải còn xanh).
 - [ ] **Step 6: Commit** `feat(api): khối nhóm theo rubric trong prompt sinh gói test`.
 
 ---
@@ -192,7 +192,7 @@
 ### Task 6: Web — kiểu dữ liệu và bảng độ phủ
 
 **Files:**
-- Modify: `apps/web/src/lib/api/test-bundle.ts`, `apps/web/src/app/teacher/grading/_components/TestBundleList.tsx`
+- Modify: `apps/web/src/lib/api/test-bundle.ts`, `apps/web/src/app/teacher/grading/_components/TestBundleList.tsx`, `BundleActions.tsx` (kết quả sinh cũng hiện độ phủ rubric, spec §5.7)
 - Create: `apps/web/src/app/teacher/grading/_components/RubricCoveragePanel.tsx`, `RubricCoveragePanel.test.tsx`
 - Test: `TestBundleList.test.tsx` (thêm một test)
 
@@ -206,9 +206,10 @@
   - "nhóm 0 ca có chữ cảnh báo bằng chữ (không chỉ màu): luật chưa đo được cho tới khi gói có ca ở nhóm này";
   - "nhóm có ca với `agreedCount` 0 và `notCheckedCount` > 0 ghi 'chưa đối chiếu ca nào'";
   - "nhóm có ca mà `notCheckedCount` 0 và `agreedCount` 0 (không áp dụng) im lặng về đối chiếu";
-  - `TestBundleList`: "hiện bảng độ phủ khi chi tiết gói mang `rubricCoverage`".
+  - `TestBundleList`: "hiện bảng độ phủ khi chi tiết gói mang `rubricCoverage`";
+  - `BundleActions`: "kết quả sinh mang `rubricCoverage` thì hiện `RubricCoveragePanel` cho nó; không mang thì không hiện gì".
 - [ ] **Step 2:** Chạy `npx vitest run src/app/teacher/grading/_components/RubricCoveragePanel.test.tsx src/app/teacher/grading/_components/TestBundleList.test.tsx`. Expected: FAIL.
-- [ ] **Step 3: Cài đặt** kiểu, `RubricCoveragePanel`, và đặt nó trong `TestBundleList` ngay trên bảng ca của gói đang mở, đọc `rubricCoverage` của chi tiết gói. Mỗi trạng thái truyền bằng chữ, không chỉ màu; không gọi API trực tiếp trong thân component.
+- [ ] **Step 3: Cài đặt** kiểu, `RubricCoveragePanel`, và đặt nó trong `TestBundleList` ngay trên bảng ca của gói đang mở, đọc `rubricCoverage` của chi tiết gói, và trong `BundleActions` dưới kết quả sinh, đọc `rubricCoverage` của kết quả sinh. Mỗi trạng thái truyền bằng chữ, không chỉ màu; không gọi API trực tiếp trong thân component.
 - [ ] **Step 4:** Chạy lại hai file test, rồi cả thư mục `_components`. Expected: PASS; mọi test đỏ có sẵn ở `main` vẫn nguyên (so với danh sách đỏ đã biết, không thêm file đỏ mới).
 - [ ] **Step 5: Chạy skill `cine-verify-ui`** cho màn chuẩn bị chấm: một gói có nhóm rubric 0 ca, một gói đủ ca, ở 390px và 1280px; 0 lỗi console, không tràn ngang. Ghi trạng thái nào CHƯA kiểm.
 - [ ] **Step 6: Commit** `feat(web): bảng độ phủ rubric trên gói test`.
