@@ -310,4 +310,33 @@ describe('ReferenceForm - đáp án mẫu đã bị bác (đợt 2)', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/chưa từng chạy thử/);
     expect(screen.getByRole('status')).not.toHaveTextContent(REFUTED);
   });
+
+  // Đáp án sinh từ đề là MÃ NGUỒN (cột nguồn), không phải file hay ghi chú, nên `present` là false - mà chính nó là thứ bị bác.
+  // Dải cảnh báo không được phụ thuộc `present` khi đã bị bác, không thì giảng viên chỉ thấy câu ở đầu trang mà không thấy ở nơi quản lý đáp án.
+  it('đáp án sinh từ đề (không có file/ghi chú, present false) bị bác vẫn hiện dải "đã bị bác" ở biểu mẫu sửa', () => {
+    const generatedOnly = {
+      ...withRefuted(true),
+      sources: { ...sourcesWith(true), modelAnswer: { present: false, kind: 'authoring' as const, fileName: null, setAt: '2026-09-29T01:05:00.000Z', unverified: true, refuted: true } },
+    };
+    renderForm({ readiness: generatedOnly });
+    expect(screen.getByRole('status')).toHaveTextContent(REFUTED);
+  });
+
+  it('cùng trường hợp đó ở chế độ chỉ xem', () => {
+    const generatedOnly = {
+      ...withRefuted(true),
+      sources: { ...sourcesWith(true), modelAnswer: { present: false, kind: 'authoring' as const, fileName: null, setAt: '2026-09-29T01:05:00.000Z', unverified: true, refuted: true } },
+    };
+    renderForm({ readiness: generatedOnly, readOnly: true });
+    expect(screen.getByRole('status')).toHaveTextContent(REFUTED);
+  });
+
+  it('không có file/ghi chú và KHÔNG bị bác: vẫn không có dải nào (hành vi cũ)', () => {
+    const none = {
+      ...withRefuted(false),
+      sources: { ...sourcesWith(false), modelAnswer: { present: false, kind: 'authoring' as const, fileName: null, setAt: null, unverified: true, refuted: false } },
+    };
+    renderForm({ readiness: none });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
 });

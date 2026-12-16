@@ -235,7 +235,8 @@ function CaseTable({
           <ResolveCasesPanel examSessionId={sessionId} bundleId={bundleId} cases={detail.data.cases} />
         </div>
       )}
-      <Table container={{ className: 'mt-3' }} className="w-full min-w-[44rem] text-left text-small">
+      {/* `relative`: cột "Thao tác" có chữ `sr-only` (position: absolute). Không có khung định vị thì nó thoát khỏi khung cuộn và kéo rộng cả trang ở màn hẹp. */}
+      <Table container={{ className: 'relative mt-3' }} className="w-full min-w-[44rem] text-left text-small">
         <caption className="sr-only">Bộ ca của gói test phiên bản này</caption>
         <TableHeader>
           <TableRow className="text-caption text-muted-foreground">

@@ -145,7 +145,8 @@ export function ReferenceForm({
         }}
         onSaved={touch}
       />
-      {readiness?.sources?.modelAnswer.present && (readiness.sources.modelAnswer.unverified || readiness.sources.modelAnswer.refuted) && (
+      {/* Đã bị bác thì không cần `present`: đáp án sinh từ đề là mã nguồn (không file, không ghi chú), và chính nó là thứ bị bác. */}
+      {readiness?.sources && (readiness.sources.modelAnswer.refuted || (readiness.sources.modelAnswer.present && readiness.sources.modelAnswer.unverified)) && (
         <Alert variant="warning" role="status">
           <AlertDescription>
             {readiness.sources.modelAnswer.refuted ? (
@@ -264,7 +265,7 @@ function ReferenceReview({ readiness }: { readiness: GradingReadiness | undefine
         ) : (
           <p className="text-small text-muted-foreground">Chưa có đáp án mẫu.</p>
         )}
-        {answer?.present && (answer.unverified || answer.refuted) && (
+        {answer && (answer.refuted || (answer.present && answer.unverified)) && (
           <Alert variant="warning" role="status">
             <AlertDescription>
               {answer.refuted ? (

@@ -104,7 +104,7 @@ export function PreparePanel({
         </Alert>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
         <div className="flex flex-col gap-5">
           <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
             <div className="flex items-center gap-2.5 border-b border-border bg-surface-2 px-4 py-2.5">
