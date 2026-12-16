@@ -57,7 +57,7 @@ export class TestRunService {
     }
 
     // 404 khi gói không thuộc phiên (cùng luật với mọi route gói test).
-    const bundle = await this.bundles.get(sessionId, bundleId);
+    const bundle = await this.bundles.get(sessionId, bundleId, teacherId);
 
     const cfg = await resolveProblemConfig(this.ds.manager, sessionId);
     const language = sandboxLanguage.safeParse(cfg?.language);

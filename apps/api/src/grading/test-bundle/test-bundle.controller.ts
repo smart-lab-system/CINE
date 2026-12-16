@@ -45,7 +45,7 @@ export class TestBundleController {
     @Req() req: Request,
   ) {
     const session = await this.examSessions.findEntityForOwner(id, req.user!.sub);
-    return this.bundles.get(session.id, bundleId);
+    return this.bundles.get(session.id, bundleId, req.user!.sub);
   }
 
   @Post('exam-sessions/:id/test-bundles/:bundleId/approve')

@@ -11,6 +11,19 @@ export interface TestBundleSummary {
   caseCount: number;
 }
 
+/**
+ * Độ phủ rubric của một nhóm test (đợt 1): nhóm mà một luật máy trong rubric của câu kiểm, và gói có bao nhiêu ca ở nhóm đó.
+ * Mirrors `RubricCoverageEntry` (apps/api/src/grading/rules/rubric-coverage.ts).
+ */
+export interface RubricCoverageEntry {
+  group: string;
+  ruleKeys: string[];
+  caseCount: number;
+  agreedCount: number;
+  pendingCount: number;
+  notCheckedCount: number;
+}
+
 /** Mirrors TestBundleService.get(). */
 export interface TestBundleCase {
   caseKey: string;
@@ -27,6 +40,8 @@ export interface TestBundleDetail {
   version: number;
   approvedAt: string | null;
   cases: TestBundleCase[];
+  /** Tuỳ chọn: máy chủ cũ không gửi thì không vẽ gì. */
+  rubricCoverage?: RubricCoverageEntry[];
 }
 
 export interface TestBundleCaseInput {
@@ -128,6 +143,8 @@ export interface GenerateResult {
   ruler?: { trust: 'verified' | 'unverified'; examplesChecked: number };
   run: { runId: string; status: 'pass' };
   warnings: string[];
+  /** Tuỳ chọn: máy chủ cũ không gửi thì không vẽ gì. */
+  rubricCoverage?: RubricCoverageEntry[];
 }
 
 /**

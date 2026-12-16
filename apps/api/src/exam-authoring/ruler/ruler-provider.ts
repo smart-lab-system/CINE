@@ -1,6 +1,7 @@
 import { HttpException } from '@nestjs/common';
 import { AuthoringUsage } from '../ai-provider/exam-authoring-provider';
 import { RulerProposal } from './ruler-core';
+import type { RubricGroupIntent } from '../../grading/rules/rubric-group-intents';
 import { RulerLanguage } from './ruler-prompt';
 
 /**
@@ -14,6 +15,8 @@ export interface RulerRequest {
   language: RulerLanguage;
   /** Có thì là mã đáp án của giảng viên: model chỉ đề xuất ca, không viết đáp án. */
   teacherAnswer?: string;
+  /** Nhóm test của các luật máy trong rubric của câu; vắng khi không có, và khi đó prompt không đổi. */
+  rubricGroups?: RubricGroupIntent[];
 }
 
 export interface RulerOutcome {

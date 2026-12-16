@@ -329,3 +329,26 @@ describe('TestBundleList - tạo phiên bản mới từ gói này', () => {
     expect(onNewVersion).toHaveBeenCalledWith('b1');
   });
 });
+
+describe('TestBundleList - độ phủ rubric', () => {
+  const coverage = [
+    { group: 'bien_am', ruleKeys: ['sai_bien_am'], caseCount: 2, agreedCount: 0, pendingCount: 0, notCheckedCount: 0 },
+    { group: 'tran', ruleKeys: ['sai_tran'], caseCount: 0, agreedCount: 0, pendingCount: 0, notCheckedCount: 0 },
+  ];
+
+  it('hiện bảng độ phủ khi chi tiết gói mang rubricCoverage', () => {
+    h.detail = { ...detail(), data: { ...detail().data, rubricCoverage: coverage } };
+    renderList();
+    open();
+    const region = screen.getByRole('region', { name: 'Độ phủ rubric' });
+    expect(within(region).getByText('bien_am')).toBeInTheDocument();
+    expect(within(region).getByText('tran')).toBeInTheDocument();
+    expect(region.textContent).toMatch(/chưa có ca nào/i);
+  });
+
+  it('không hiện gì khi chi tiết gói không mang rubricCoverage (máy chủ cũ)', () => {
+    renderList();
+    open();
+    expect(screen.queryByRole('region', { name: 'Độ phủ rubric' })).not.toBeInTheDocument();
+  });
+});

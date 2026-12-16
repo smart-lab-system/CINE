@@ -8,6 +8,7 @@ import type { useGenerateTestBundle } from '@/hooks/useTestBundle';
 import { ApiStatusError } from '@/lib/api/error';
 import type { GenerateMode, GenerateResult, TestBundleSummary } from '@/lib/api/test-bundle';
 import { AnswerSourceForm } from './AnswerSourceForm';
+import { RubricCoveragePanel } from './RubricCoveragePanel';
 
 type Runs = Pick<ReturnType<typeof useBundleRuns>, 'run' | 'pendingKey' | 'error' | 'clearError'>;
 type Generate = ReturnType<typeof useGenerateTestBundle>;
@@ -142,6 +143,8 @@ export function BundleActions({
           </AlertDescription>
         </Alert>
       )}
+
+      <RubricCoveragePanel coverage={result?.rubricCoverage} />
 
       {error && (
         <Alert variant="destructive" role="alert">

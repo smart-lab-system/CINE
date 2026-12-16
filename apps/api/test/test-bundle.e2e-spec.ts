@@ -117,6 +117,8 @@ describe('Test bundle — tạo, duyệt, ghim (e2e)', () => {
       approvedAt: null,
       // Gói không có bộ chạy Java (spec C): harness là null; khoá có mặt từ khi gói có harness.
       harness: null,
+      // Độ phủ rubric (đợt 1): phiên seed này chưa có luật máy nào trong rubric nên danh sách rỗng.
+      rubricCoverage: [],
       cases: [
         { caseKey: 'ca1', group: 'public', input: '1\n', expectedOutput: '1\n', constraintQuote: null, autoDroppedReason: null },
       ],

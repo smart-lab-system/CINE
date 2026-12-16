@@ -9,11 +9,14 @@ import { RulerProposal } from '../src/exam-authoring/ruler/ruler-core';
 import { RULER_PROVIDER, RulerOutcome, RulerProviderFailure, RulerRequest } from '../src/exam-authoring/ruler/ruler-provider';
 import { ExamSessionEntity } from '../src/exam-session/entities/exam-session.entity';
 import { GradingReferenceService } from '../src/grading/grading-reference.service';
+import { ensureDefaultProblem } from '../src/grading/problem/resolve-problem-config';
 import { execResult, fakeSandbox } from '../src/grading/investigator/testing/fake-sandbox';
 import { INVESTIGATOR_DEPS, InvestigatorDeps } from '../src/grading/pipeline/investigator-deps';
 import { TestRunStore } from '../src/grading/test-bundle/test-run.store';
 import { StorageService } from '../src/storage/storage.service';
 import { createTestAccount } from './helpers/create-account';
+import { seedCriterion } from './helpers/grading-seed';
+import { seedAssignment, seedRuleOnly } from './helpers/investigator-seed';
 import { upcomingSessionWindow } from './helpers/session-window';
 
 /**
@@ -1100,6 +1103,217 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
 
       expect(JSON.stringify(fromStatement.body)).not.toContain('do model viết');
       expect(JSON.stringify(fromAnswer.body)).not.toContain('do giảng viên viết');
+    });
+  });
+
+  describe('đọc rubric (đợt 1)', () => {
+    let rubricWho: Who;
+    beforeAll(async () => {
+      rubricWho = await makeWho('rg_rub');
+    });
+
+    /**
+     * Rubric của giảng viên với các luật máy `test_group_failed`, đặt vào CÂU 1 của phiên (`exam_problem.rubric_id`, không phải
+     * cột bí danh của phiên). Khoá luật thêm hậu tố để hai phiên của cùng giảng viên không đụng `uq` của luật; trả khoá thật.
+     */
+    async function giveRubric(sessionId: string, rules: { key: string; group: string }[]): Promise<Record<string, string>> {
+      counter += 1;
+      const [rubric] = await ds.query(`INSERT INTO examcollect.rubric (version, teacher_id, name) VALUES (1, $1, $2) RETURNING id`, [
+        rubricWho.id,
+        `Rubric đọc nhóm ${stamp} ${counter}`,
+      ]);
+      await seedCriterion(ds, rubric.id, 'dung_dan', 10);
+      const keys: Record<string, string> = {};
+      for (const r of rules) {
+        const ruleKey = `${r.key}_${counter}`;
+        keys[r.key] = ruleKey;
+        const rule = await seedRuleOnly(ds, rubricWho.id, ruleKey, { kind: 'test_group_failed', group: r.group });
+        await seedAssignment(ds, rubricWho.id, `Rubric đọc nhóm ${stamp} ${counter}`, rule.ruleId, 'dung_dan');
+      }
+      await ensureDefaultProblem(ds.manager, sessionId);
+      await ds.query(`UPDATE examcollect.exam_problem SET rubric_id = $2 WHERE exam_session_id = $1 AND ordinal = 1`, [sessionId, rubric.id]);
+      return keys;
+    }
+
+    const aCase = (name: string, group: string, input: string) => ({ name, group, input, quote: Q_FORMAT, answerIsUnique: true });
+    const rubricCases = () => [
+      aCase('am 1', 'bien_am', '2\n-1 -2\n'),
+      aCase('am 2', 'Biên âm', '3\n-5 -6 -7\n'),
+      aCase('tran 1', 'tran', '2\n2147483647 1\n'),
+      aCase('tran 2', 'tran', '2\n2147483646 2\n'),
+      aCase('co ban', 'co_ban', '3\n1 2 3\n'),
+    ];
+
+    async function sessionWithRubric(rules: { key: string; group: string }[]) {
+      const sessionId = await prepare(rubricWho);
+      const keys = await giveRubric(sessionId, rules);
+      return { sessionId, keys };
+    }
+
+    it('rubric của câu là kind qs dù có luật test_group_failed: không rubricGroups cho model, rubricCoverage rỗng, không cảnh báo thêm', async () => {
+      const { sessionId } = await sessionWithRubric([{ key: 'sai_bien_am', group: 'Biên âm' }]);
+      await ds.query(
+        `UPDATE examcollect.rubric SET kind = 'qs' WHERE id = (SELECT rubric_id FROM examcollect.exam_problem WHERE exam_session_id = $1 AND ordinal = 1)`,
+        [sessionId],
+      );
+      provider.next = async () => outcome(proposal({ cases: rubricCases() }));
+
+      const res = await post(rubricWho, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(provider.calls[0].rubricGroups).toBeUndefined();
+      expect(res.body.rubricCoverage).toEqual([]);
+      expect((res.body.warnings as string[]).some((w) => /không đo được/.test(w))).toBe(false);
+    });
+
+    it('phiên có rubric hai luật máy: model nhận rubricGroups với tên nhóm và mô tả của luật', async () => {
+      const { sessionId, keys } = await sessionWithRubric([
+        { key: 'sai_bien_am', group: 'Biên âm' },
+        { key: 'sai_tran', group: 'tran' },
+      ]);
+      provider.next = async () => outcome(proposal({ cases: rubricCases() }));
+
+      const res = await post(rubricWho, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(provider.calls).toHaveLength(1);
+      // seedRuleOnly đặt tên và mô tả của luật bằng chính khoá luật.
+      expect(provider.calls[0].rubricGroups).toEqual([
+        { group: 'Biên âm', ruleKeys: [keys.sai_bien_am], rules: [{ ruleKey: keys.sai_bien_am, name: keys.sai_bien_am, description: keys.sai_bien_am }] },
+        { group: 'tran', ruleKeys: [keys.sai_tran], rules: [{ ruleKey: keys.sai_tran, name: keys.sai_tran, description: keys.sai_tran }] },
+      ]);
+    });
+
+    it("ca model đặt ở nhóm 'bien_am' (hay 'Biên âm') được ghi vào DB với nhóm 'Biên âm' đúng chuỗi của luật", async () => {
+      const { sessionId } = await sessionWithRubric([
+        { key: 'sai_bien_am', group: 'Biên âm' },
+        { key: 'sai_tran', group: 'tran' },
+      ]);
+      provider.next = async () => outcome(proposal({ cases: rubricCases() }));
+
+      const res = await post(rubricWho, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      const cases = await casesOf(res.body.testBundle.id);
+      const groupOf = (key: string) => cases.find((x: { case_key: string }) => x.case_key === key)?.group;
+      expect(groupOf('am-1')).toBe('Biên âm');
+      expect(groupOf('am-2')).toBe('Biên âm');
+      expect(groupOf('tran-1')).toBe('tran');
+      expect(groupOf('co-ban')).toBe('co_ban'); // nhóm không có trong rubric giữ nguyên
+      expect(cases.some((x: { group: string }) => x.group === 'bien_am')).toBe(false);
+    });
+
+    it('nhóm của luật không có ca nào: warnings nêu luật và nhóm, rubricCoverage có caseCount 0', async () => {
+      const { sessionId, keys } = await sessionWithRubric([
+        { key: 'sai_bien_am', group: 'bien_am' },
+        { key: 'sai_tran', group: 'tran' },
+      ]);
+      provider.next = async () =>
+        outcome(
+          proposal({
+            cases: [
+              aCase('am 1', 'bien_am', '2\n-1 -2\n'),
+              aCase('am 2', 'bien_am', '3\n-5 -6 -7\n'),
+              aCase('co ban 1', 'co_ban', '3\n1 2 3\n'),
+              aCase('co ban 2', 'co_ban', '2\n4 5\n'),
+              aCase('co ban 3', 'co_ban', '1\n9\n'),
+            ],
+          }),
+        );
+
+      const res = await post(rubricWho, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      const warning = (res.body.warnings as string[]).find((w) => w.includes(keys.sai_tran));
+      expect(warning).toBeDefined();
+      expect(warning).toContain('"tran"');
+      expect(warning).toMatch(/không đo được/);
+      expect(res.body.rubricCoverage).toEqual(
+        expect.arrayContaining([expect.objectContaining({ group: 'tran', ruleKeys: [keys.sai_tran], caseCount: 0 })]),
+      );
+    });
+
+    it('nhóm có ca: caseCount đúng, agreedCount, pendingCount, notCheckedCount bằng 0', async () => {
+      const { sessionId, keys } = await sessionWithRubric([
+        { key: 'sai_bien_am', group: 'bien_am' },
+        { key: 'sai_tran', group: 'tran' },
+      ]);
+      provider.next = async () => outcome(proposal({ cases: rubricCases() }));
+
+      const res = await post(rubricWho, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(res.body.rubricCoverage).toEqual([
+        { group: 'bien_am', ruleKeys: [keys.sai_bien_am], caseCount: 2, agreedCount: 0, pendingCount: 0, notCheckedCount: 0 },
+        { group: 'tran', ruleKeys: [keys.sai_tran], caseCount: 2, agreedCount: 0, pendingCount: 0, notCheckedCount: 0 },
+      ]);
+      expect((res.body.warnings as string[]).some((w) => w.includes('không đo được'))).toBe(false);
+    });
+
+    it('phiên không có rubric: request tới model KHÔNG có khóa rubricGroups, rubricCoverage là [], warnings như cũ', async () => {
+      const sessionId = await prepare(rubricWho);
+      provider.next = async () =>
+        outcome(proposal({ cases: [aCase('a', 'co_ban', '3\n1 2 3\n'), aCase('b', 'co_ban', '2\n4 5\n'), aCase('c', 'co_ban', '1\n9\n')] }));
+
+      const res = await post(rubricWho, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect('rubricGroups' in provider.calls[0]).toBe(false);
+      expect(res.body.rubricCoverage).toEqual([]);
+      expect((res.body.warnings as string[]).join(' ')).toMatch(/Thiếu ca nhóm bien/); // cảnh báo cũ còn nguyên
+    });
+
+    it('rubric chỉ có luật không phải test_group_failed: như không có rubric', async () => {
+      const sessionId = await prepare(rubricWho);
+      counter += 1;
+      const rubricName = `Rubric không luật máy ${stamp} ${counter}`;
+      const [rubric] = await ds.query(`INSERT INTO examcollect.rubric (version, teacher_id, name) VALUES (1, $1, $2) RETURNING id`, [rubricWho.id, rubricName]);
+      await seedCriterion(ds, rubric.id, 'dung_dan', 10);
+      const rule = await seedRuleOnly(ds, rubricWho.id, `goi_ham_${counter}`, { kind: 'calls_function', name: 'sort' });
+      await seedAssignment(ds, rubricWho.id, rubricName, rule.ruleId, 'dung_dan');
+      await ensureDefaultProblem(ds.manager, sessionId);
+      await ds.query(`UPDATE examcollect.exam_problem SET rubric_id = $2 WHERE exam_session_id = $1 AND ordinal = 1`, [sessionId, rubric.id]);
+
+      const res = await post(rubricWho, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect('rubricGroups' in provider.calls[0]).toBe(false);
+      expect(res.body.rubricCoverage).toEqual([]);
+    });
+
+    it('chế độ answer cũng nhận rubricGroups', async () => {
+      const { sessionId } = await sessionWithRubric([{ key: 'sai_bien_am', group: 'bien_am' }]);
+      await giveSource(rubricWho, sessionId, TEACHER_CODE, 'teacher');
+      provider.next = async () => outcome(proposal({ modelAnswer: null, cases: rubricCases() }));
+
+      const res = await post(rubricWho, sessionId, 'answer');
+
+      expect(res.status).toBe(201);
+      expect(provider.calls[0].rubricGroups?.map((g) => g.group)).toEqual(['bien_am']);
+    });
+
+    it("không còn cảnh báo 'Thiếu ca nhóm bien' khi rubric dùng 'bien_am' và 'bien_khong'", async () => {
+      const { sessionId } = await sessionWithRubric([
+        { key: 'sai_bien_am', group: 'bien_am' },
+        { key: 'sai_bien_khong', group: 'bien_khong' },
+      ]);
+      provider.next = async () =>
+        outcome(
+          proposal({
+            cases: [
+              aCase('am 1', 'bien_am', '2\n-1 -2\n'),
+              aCase('am 2', 'bien_am', '3\n-5 -6 -7\n'),
+              aCase('khong 1', 'bien_khong', '2\n0 0\n'),
+              aCase('khong 2', 'bien_khong', '1\n0\n'),
+              aCase('co ban', 'co_ban', '3\n1 2 3\n'),
+            ],
+          }),
+        );
+
+      const res = await post(rubricWho, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect((res.body.warnings as string[]).join(' ')).not.toMatch(/Thiếu ca nhóm bien/);
     });
   });
 });

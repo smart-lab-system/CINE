@@ -1,10 +1,14 @@
 import { ExecResult } from '../../sandbox/contract';
 import { execResult } from '../../grading/investigator/testing/fake-sandbox';
+import type { RubricCoverageEntry } from '../../grading/rules/rubric-coverage';
+import type { RubricGroupIntent } from '../../grading/rules/rubric-group-intents';
 import {
+  buildRubricGroupMap,
   CaseProposal,
   checkExamples,
   coverageWarnings,
   exampleIsInStatement,
+  groupSlug,
   interpretRuns,
   javaArgsProblem,
   LARGE_INPUT_CHARS,
@@ -12,6 +16,7 @@ import {
   normalizeGroup,
   prefilterCases,
   quoteAppearsInStatement,
+  rubricCoverageWarnings,
   sameOutput,
   STDOUT_LIMIT,
 } from './ruler-core';
@@ -364,5 +369,126 @@ describe('ca chứa ký tự NUL — Postgres `text` từ chối \\u0000, và m�
     const r = interpretRuns(run([ran('a', 'x\u0000y'), ran('b', 'ok')]), run([ran('a', 'x\u0000y'), ran('b', 'ok')]), ['a', 'b']);
     expect([...r.stable.keys()]).toEqual(['b']);
     expect(r.dropped).toEqual([{ name: 'a', reason: expect.stringMatching(/NUL/) }]);
+  });
+});
+
+const intent = (group: string, ruleKeys: string[] = ['sai_' + group]): RubricGroupIntent => ({
+  group,
+  ruleKeys,
+  rules: ruleKeys.map((ruleKey) => ({ ruleKey, name: ruleKey, description: '' })),
+});
+
+describe('groupSlug()', () => {
+  it('cho cùng slug với normalizeGroup khi còn chữ, và rỗng khi không còn chữ nào', () => {
+    expect(groupSlug('Biên âm')).toBe('bien_am');
+    expect(groupSlug('???')).toBe('');
+    expect(groupSlug('')).toBe('');
+    expect(normalizeGroup('???')).toBe('co_ban'); // normalizeGroup giữ hành vi cũ
+    expect(normalizeGroup('Biên âm')).toBe('bien_am');
+  });
+});
+
+describe('buildRubricGroupMap() — tìm lại chuỗi nhóm đúng của luật từ slug của model', () => {
+  it("nhóm 'Biên âm' của luật được tìm lại từ slug 'bien_am' của model", () => {
+    const map = buildRubricGroupMap([intent('Biên âm')]);
+    expect(map.resolve('bien_am')).toBe('Biên âm');
+    expect(map.collisions).toEqual([]);
+  });
+
+  it('nhóm model đặt không có trong rubric giữ nguyên', () => {
+    expect(buildRubricGroupMap([intent('Biên âm')]).resolve('ngau_nhien')).toBe('ngau_nhien');
+  });
+
+  it('nhóm luật đã là slug trả đúng nó', () => {
+    expect(buildRubricGroupMap([intent('bien_am')]).resolve('bien_am')).toBe('bien_am');
+  });
+
+  it("hai nhóm 'Bien am' và 'Biên âm' cùng slug: resolve('bien_am') = 'Bien am', collisions nêu cả hai", () => {
+    const map = buildRubricGroupMap([intent('Biên âm'), intent('Bien am')]);
+    expect(map.resolve('bien_am')).toBe('Bien am');
+    expect(map.collisions).toEqual([{ slug: 'bien_am', groups: ['Bien am', 'Biên âm'] }]);
+  });
+
+  it('không có ý định → resolve là hàm đồng nhất, collisions rỗng', () => {
+    const map = buildRubricGroupMap([]);
+    expect(map.resolve('bat_ky')).toBe('bat_ky');
+    expect(map.collisions).toEqual([]);
+  });
+
+  it("nhóm luật '???' (không còn chữ nào) KHÔNG nhận ca nhóm co_ban: ca co_ban giữ co_ban", () => {
+    const map = buildRubricGroupMap([intent('???')]);
+    expect(map.resolve('co_ban')).toBe('co_ban');
+  });
+
+  it('nhóm luật dài quá 100 ký tự không thể gán (DB CHECK length("group") <= 100): ca giữ slug của model', () => {
+    const long = 'a'.repeat(101);
+    const map = buildRubricGroupMap([intent(long)]);
+    expect(map.resolve('a'.repeat(100))).toBe('a'.repeat(100));
+  });
+
+  it('không làm thay đổi mảng đầu vào', () => {
+    const input = [intent('b'), intent('a')];
+    buildRubricGroupMap(input);
+    expect(input.map((i) => i.group)).toEqual(['b', 'a']);
+  });
+});
+
+describe('rubricCoverageWarnings()', () => {
+  const entry = (group: string, ruleKeys: string[], caseCount: number): RubricCoverageEntry => ({
+    group,
+    ruleKeys,
+    caseCount,
+    agreedCount: 0,
+    pendingCount: 0,
+    notCheckedCount: 0,
+  });
+
+  it('nhóm 0 ca: câu cảnh báo nêu tên luật và tên nhóm và nói luật sẽ không đo được', () => {
+    const [w, ...rest] = rubricCoverageWarnings([entry('Biên âm', ['sai_bien_am'], 0)], []);
+    expect(rest).toEqual([]);
+    expect(w).toContain('sai_bien_am');
+    expect(w).toContain('Biên âm');
+    expect(w).toMatch(/không đo được/);
+  });
+
+  it('nhóm có ca: không cảnh báo', () => {
+    expect(rubricCoverageWarnings([entry('tran', ['sai_tran'], 2)], [])).toEqual([]);
+  });
+
+  it('va chạm slug: cảnh báo nêu cả hai nhóm và nhóm bị bỏ qua, không thêm câu "0 ca" cho nhóm thua', () => {
+    const w = rubricCoverageWarnings(
+      [entry('Bien am', ['k1'], 2), entry('Biên âm', ['k2'], 0)],
+      [{ slug: 'bien_am', groups: ['Bien am', 'Biên âm'] }],
+    );
+    expect(w).toHaveLength(1);
+    expect(w[0]).toContain('Bien am');
+    expect(w[0]).toContain('Biên âm');
+    expect(w[0]).toMatch(/bỏ qua/);
+  });
+
+  it("nhóm '???' hay quá 100 ký tự: nêu là không tự gán được (thay cho câu '0 ca')", () => {
+    const w = rubricCoverageWarnings([entry('???', ['sai_la'], 0), entry('x'.repeat(101), ['sai_dai'], 0)], []);
+    expect(w).toHaveLength(2);
+    for (const line of w) expect(line).toMatch(/không tự gán được/);
+    expect(w[0]).toContain('sai_la');
+    expect(w[1]).toContain('sai_dai');
+  });
+});
+
+describe('coverageWarnings() — khi rubric có nhóm test của riêng nó', () => {
+  const kept = (n: number, group = 'co_ban') => Array.from({ length: n }, () => ({ group, input: 'x' }));
+
+  it("hasRubricGroups = true không báo 'Thiếu ca nhóm bien' dù không có nhóm tên đúng 'bien'", () => {
+    expect(coverageWarnings(6, kept(6), [], true).join(' ')).not.toMatch(/nhóm bien/);
+  });
+
+  it('mặc định (false) vẫn báo như cũ', () => {
+    expect(coverageWarnings(6, kept(6), []).join(' ')).toMatch(/nhóm bien/);
+    expect(coverageWarnings(6, kept(6), [], false).join(' ')).toMatch(/nhóm bien/);
+  });
+
+  it('cảnh báo ca lớn không đổi trong cả hai trường hợp', () => {
+    expect(coverageWarnings(6, kept(6), [], true).join(' ')).toMatch(/lớn/);
+    expect(coverageWarnings(6, kept(6), [], false).join(' ')).toMatch(/lớn/);
   });
 });
