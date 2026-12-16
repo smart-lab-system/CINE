@@ -51,6 +51,7 @@ import { CriterionWaiverService } from './rules/criterion-waiver.service';
 import { RubricErrorsController } from './rules/rubric-errors.controller';
 import { RulesController } from './rules/rules.controller';
 import { TestBundleController } from './test-bundle/test-bundle.controller';
+import { TestBundleResolveService } from './test-bundle/test-bundle-resolve.service';
 import { TestBundleService } from './test-bundle/test-bundle.service';
 import { TestRunService } from './test-bundle/test-run.service';
 import { TestRunStore } from './test-bundle/test-run.store';
@@ -199,6 +200,7 @@ export function selectAdvocateProvider(claude: ClaudeAdvocateProvider): Advocate
     SandboxCaptureService,
     GradingEvidenceService,
     TestBundleService,
+    TestBundleResolveService,
     TestRunService,
     TestRunStore,
     AuditReviewService,

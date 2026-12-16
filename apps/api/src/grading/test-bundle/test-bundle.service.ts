@@ -33,7 +33,7 @@ export interface BundleCaseInput {
 }
 
 /** Một hàng `grading_test_case` như SQL trả về, đủ cho mọi đường đọc/chép ca của service này. */
-interface CaseRow {
+export interface CaseRow {
   case_key: string;
   group: string;
   input: string;
@@ -45,7 +45,7 @@ interface CaseRow {
   resolved_choice: ResolvedChoice | null;
 }
 
-const CASE_COLUMNS = `case_key, "group", input, expected_output, constraint_quote, auto_dropped_reason, cross_check, check_output, resolved_choice`;
+export const CASE_COLUMNS = `case_key, "group", input, expected_output, constraint_quote, auto_dropped_reason, cross_check, check_output, resolved_choice`;
 
 /**
  * Gói test có phiên bản của MỘT phiên (§14.1). Raw SQL qua `DataSource`,
@@ -379,7 +379,7 @@ export class TestBundleService {
    * `uq_grading_test_bundle_version` là UNIQUE nên hai lần tạo song song
    * (bấm hai lần) sẽ đụng nhau nếu đọc `MAX(version)` bên ngoài.
    */
-  private async nextVersion(manager: EntityManager, examSessionId: string): Promise<number> {
+  async nextVersion(manager: EntityManager, examSessionId: string): Promise<number> {
     const [{ next_version }] = await manager.query(
       `SELECT COALESCE(MAX(version), 0) + 1 AS next_version
          FROM examcollect.grading_test_bundle WHERE exam_session_id = $1`,
@@ -389,7 +389,7 @@ export class TestBundleService {
   }
 
   /** `constraint_quote` vắng khi tạo tay và khi nhận từ Soạn đề (đề sinh không kèm trích dẫn). */
-  private async insertCases(manager: EntityManager, bundleId: string, cases: BundleCaseInput[]): Promise<void> {
+  async insertCases(manager: EntityManager, bundleId: string, cases: BundleCaseInput[]): Promise<void> {
     for (const c of cases) {
       await manager.query(
         `INSERT INTO examcollect.grading_test_case
@@ -412,7 +412,7 @@ export class TestBundleService {
   }
 
   /** Gói phải thuộc ĐÚNG phiên được truyền vào (Review Focus #3). */
-  private async findOwnedBundle(examSessionId: string, bundleId: string) {
+  async findOwnedBundle(examSessionId: string, bundleId: string) {
     const [bundle] = await this.ds.query(
       `SELECT id, version, origin, created_by, approved_at, problem_id, harness, source_run_id FROM examcollect.grading_test_bundle
         WHERE id = $1 AND exam_session_id = $2`,
