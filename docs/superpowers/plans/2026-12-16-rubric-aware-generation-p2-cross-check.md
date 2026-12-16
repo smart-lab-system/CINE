@@ -32,6 +32,7 @@
 - Khi lượt kiểm không chạy được (lỗi model, không biên dịch, hết ngân sách) hay không qua hiệu chuẩn bằng ví dụ: mọi ca ổn định của gói mang `not_checked` (không phải NULL), để giao diện nói "chưa đối chiếu" thay vì im lặng; gói vẫn được ghi, kèm cảnh báo.
 - Mã trả lỗi của route xác nhận: thiếu, thừa, trùng, hay không phải ca chờ trong `resolutions` → 400; gói đã duyệt, phiên đã chấm, hay gói không còn ca chờ → 409; gói không thuộc phiên → 404.
 - Khóa kho của mã kiểm: `grading-reference/<phiên>/check-source-<băm>.<đuôi>`, khác mẫu `source-<băm>` nên không lẫn với mã đáp án.
+- **Dòng dõi gói → dòng chạy đã sinh nó (sửa một chỗ hở của spec §5.6 khi lập kế hoạch).** Spec gắn việc bác vào `source_sha256` của dòng chạy có `test_bundle_id` = gói. Nhưng `dropCase` được phép trên gói còn ca chờ và tạo phiên bản mới KHÔNG có dòng chạy nào trỏ tới, nên gói đó xác nhận xong không tìm được đáp án đã sinh ra nó; để trống thì việc bác mất âm thầm, tra theo "dòng chạy mới nhất" thì gói cũ có thể bác nhầm đáp án của lần sinh sau. Cách chốt: cột `grading_test_bundle.source_run_id` đặt lúc INSERT gói sinh (lượt sinh đã có `runId` từ `store.begin`), `dropCase` và `resolveCases` chép nó sang phiên bản mới, `create` kèm `derivedFromBundleId` để NULL (gói gốc của nó đã không còn ca chờ). Cột này vào migration của đợt 2; spec được sửa cho khớp.
 - Lượt kiểm hỏng hay hiệu chuẩn hỏng KHÔNG chặn việc sinh; chỉ ngưỡng dừng (§5.4) và ví dụ lệch (như cũ) mới là 422.
 
 ## Review Focus
@@ -54,20 +55,21 @@
 ### Task 1: Migration và entity
 
 **Files:**
-- Create: `apps/api/src/database/migrations/<mốc>-RulerCrossCheck.ts` (mốc lớn hơn mọi migration có sẵn lúc làm; hiện cao nhất là `1791900000000`)
+- Create: `apps/api/src/database/migrations/<mốc>-RulerCrossCheck.ts` (mốc lớn hơn mọi migration có sẵn lúc làm và CHƯA ai dùng: `ls apps/api/src/database/migrations`; hiện cao nhất là `1791900000000`, và `main` đã có một cặp trùng mốc `1791700000000`, đừng tạo thêm)
 - Modify: `grading-test-case.entity.ts`, `grading-test-run.entity.ts`, `grading-reference.entity.ts`
 - Test: `apps/api/test/ruler-cross-check-schema.e2e-spec.ts` (mới)
 
 **Interfaces:**
-- Produces (DB): `grading_test_case.cross_check`, `.check_output`, `.resolved_choice` (nullable; CHECK giá trị; `pending` ⇒ `check_output` khác null; `resolved` ⇒ `resolved_choice` khác null; `resolved_choice` chỉ có khi `resolved`); `grading_test_run.check_source_sha256 varchar(64)`, `.check_usage jsonb`; `grading_reference.ruler_refuted_sha256 varchar(64)`; hàm và trigger `guard_test_bundle_no_pending_approve` / `trg_grading_test_bundle_no_pending_approve` (BEFORE UPDATE, chỉ khi `OLD.approved_at IS NULL AND NEW.approved_at IS NOT NULL`, ném `object_not_in_prerequisite_state` nếu gói còn ca `cross_check = 'pending'`); `guard_test_run_finish_once` thay bằng bản có thêm `check_source_sha256` và `check_usage` vào danh sách trắng (cả hai vế so sánh).
-- Entity: `GradingTestCaseEntity.crossCheck/checkOutput/resolvedChoice`, `GradingTestRunEntity.checkSourceSha256/checkUsage`, `GradingReferenceEntity.rulerRefutedSha256`, đều nullable.
+- Produces (DB, mọi cột mới đều nullable): `grading_test_case.cross_check`, `.check_output`, `.resolved_choice` (nullable; CHECK giá trị; `pending` ⇒ `check_output` khác null; `resolved` ⇒ `resolved_choice` khác null; `resolved_choice` chỉ có khi `resolved`); `grading_test_run.check_source_sha256 varchar(64)`, `.check_usage jsonb`; `grading_reference.ruler_refuted_sha256 varchar(64)`; `grading_test_bundle.source_run_id uuid NULL REFERENCES grading_test_run(id) ON DELETE RESTRICT` (dòng chạy đã sinh gói; chỉ ghi lúc INSERT gói do hệ thống sinh, xem Quyết định bên trên); một hàm và trigger MỚI, riêng biệt, `guard_test_bundle_no_pending_approve` / `trg_grading_test_bundle_no_pending_approve` (BEFORE UPDATE trên `grading_test_bundle`, chỉ khi `OLD.approved_at IS NULL AND NEW.approved_at IS NOT NULL`, ném `object_not_in_prerequisite_state` nếu gói còn ca `cross_check = 'pending'`); và ĐỘC LẬP với hai việc trên, trên bảng `grading_test_run`: `guard_test_run_finish_once` thay bằng bản có thêm `check_source_sha256` và `check_usage` vào danh sách trắng (cả hai vế so sánh). KHÔNG đụng `guard_test_bundle_approve_once`: bản hiện hành đã được nới ở `1789610000000-ExamProblemBackfill.ts` (cho đặt `problem_id` từ NULL), `CREATE OR REPLACE` nó sẽ làm mất phần nới đó.
+- Entity: `GradingTestCaseEntity.crossCheck/checkOutput/resolvedChoice`, `GradingTestBundleEntity.sourceRunId`, `GradingTestRunEntity.checkSourceSha256/checkUsage`, `GradingReferenceEntity.rulerRefutedSha256`, đều nullable.
 
 - [ ] **Step 1: Viết e2e thất bại** (`ruler-cross-check-schema.e2e-spec.ts`, SQL thô trên DB e2e, dựng phiên/gói bằng `seedSession` và INSERT trực tiếp):
   - "INSERT ca có `cross_check` ngoài bốn giá trị bị CHECK từ chối"; "`pending` mà `check_output` null bị từ chối"; "`resolved` mà `resolved_choice` null bị từ chối"; "`resolved_choice` đặt khi `cross_check` khác `resolved` bị từ chối"; "ca không điền ba cột vẫn INSERT được và đọc ra NULL (dữ liệu cũ không đổi)";
+  - "INSERT gói với `source_run_id` trỏ tới dòng chạy không tồn tại bị FK từ chối; gói không điền `source_run_id` vẫn INSERT được";
   - "UPDATE `approved_at` trực tiếp cho gói còn một ca `pending` bị trigger từ chối (mã `55000`)"; "cùng UPDATE cho gói chỉ có ca `agreed`/`resolved`/NULL qua được"; "UPDATE `approved_at` lần hai vẫn bị `guard_test_bundle_approve_once` từ chối (không hỏng hành vi cũ)";
   - "đóng dòng chạy bằng UPDATE kèm `check_source_sha256` và `check_usage` qua được; UPDATE đổi `kind` vẫn bị từ chối (danh sách trắng không bị nới thêm)".
 - [ ] **Step 2:** Chạy e2e này. Expected: FAIL (cột chưa có).
-- [ ] **Step 3: Viết migration** theo mẫu của `1789680000000-GradingTestRun.ts` (lớp `RulerCrossCheck<mốc>`, schema `examcollect`, `up`/`down`). `ALTER TABLE ... ADD COLUMN` KHÔNG kích hoạt trigger dòng nên không đụng `guard_append_only`. Hàm `guard_test_run_finish_once` viết lại bằng `CREATE OR REPLACE` với đúng thân hiện hành (đọc ở `1789680000000-GradingTestRun.ts`, dòng 51–65) cộng hai cột. `down` khôi phục thân gốc của hàm, gỡ trigger và hàm mới, gỡ các cột (ca, run, reference). Thêm cột vào ba entity.
+- [ ] **Step 3: Viết migration** (MỘT file cho cả đợt; hai trigger BEFORE UPDATE trên `grading_test_bundle` không phụ thuộc thứ tự chạy: `no_pending_approve` chỉ xét khi `OLD.approved_at IS NULL`, còn `approve_once` chỉ chặn khi `OLD.approved_at` khác NULL) theo mẫu của `1789680000000-GradingTestRun.ts` (lớp `RulerCrossCheck<mốc>`, schema `examcollect`, `up`/`down`). `ALTER TABLE ... ADD COLUMN` KHÔNG kích hoạt trigger dòng nên không đụng `guard_append_only`. Hàm `guard_test_run_finish_once` viết lại bằng `CREATE OR REPLACE` với đúng thân hiện hành (đọc ở `1789680000000-GradingTestRun.ts`, dòng 51–65) cộng hai cột. `down` khôi phục thân gốc của hàm, gỡ trigger và hàm mới, gỡ các cột (ca, run, reference). Thêm cột vào ba entity.
 - [ ] **Step 4:** `pnpm migration:run:e2e` rồi chạy lại e2e này. Expected: PASS. Chạy thêm `test-bundle.e2e-spec.ts` và `ruler-generate.e2e-spec.ts` (cũ). Expected: PASS.
 - [ ] **Step 5: Thử `down` rồi `up`** trên DB e2e (`migration:revert` đúng một bước, chạy lại e2e Step 1 phải FAIL ở phần cột, rồi `migration:run:e2e` lại). Ghi kết quả.
 - [ ] **Step 6: Commit** `feat(api): cột đối chiếu hai đáp án, trigger chặn duyệt gói còn ca chờ`.
@@ -84,23 +86,26 @@
 - Consumes: cột của Task 1.
 - Produces:
   ```ts
-  export type CaseCrossCheck = 'not_checked' | 'agreed' | 'pending' | 'resolved'
+  import type { CoverageState } from '../rules/rubric-coverage'   // đợt 1
+  export type CaseCrossCheck = CoverageState   // cùng một bộ giá trị: không định nghĩa lại
   export type ResolvedChoice = 'main' | 'check' | 'typed' | 'dropped'
   // BundleCaseInput thêm (đều tuỳ chọn, mặc định null):
   //   crossCheck?: CaseCrossCheck | null; checkOutput?: string | null; resolvedChoice?: ResolvedChoice | null
+  // createGeneratedWithin(manager, input) — input thêm: sourceRunId?: string | null  (ghi vào grading_test_bundle.source_run_id)
   ```
   `get` trả mỗi ca thêm `crossCheck`, `checkOutput`, `resolvedChoice` (null khi vắng) và gói thêm `pendingCount: number`; `list` mỗi gói thêm `pendingCount`. `TestRunService.run` trả mỗi ca của `cases` thêm `crossCheck: CaseCrossCheck | null` (lấy từ ca của gói; cột `cases` đã lưu ở `grading_test_run` KHÔNG đổi). `TestCaseDto` KHÔNG thêm trường nào (trạng thái do máy chủ quyết).
 
 - [ ] **Step 1: Chạy `impact`** cho `insertCases`, `dropCase`, `create`, `approve`, `get`, `list` (liệt kê nơi gọi, nhất là `createGeneratedWithin`, `TestRunService`), báo mức rủi ro.
 - [ ] **Step 2: Viết e2e thất bại** (dựng gói bằng `TestBundleService.createGeneratedWithin`/INSERT trực tiếp với `cross_check` đặt sẵn):
   - `insertCases`: "ghi đủ ba cột; vắng thì NULL";
-  - `dropCase`: "bỏ một ca của gói có ca `pending`/`agreed`/`resolved` thì các ca còn lại giữ NGUYÊN `cross_check`, `check_output`, `resolved_choice`"; "bỏ chính ca `pending` được và phiên bản mới không còn ca chờ";
+  - `dropCase`: "bỏ một ca của gói có ca `pending`/`agreed`/`resolved` thì các ca còn lại giữ NGUYÊN `cross_check`, `check_output`, `resolved_choice`, và phiên bản mới giữ `source_run_id` của gói gốc";
+  - `createGeneratedWithin`: "`sourceRunId` được ghi vào gói; vắng thì NULL"; "bỏ chính ca `pending` được và phiên bản mới không còn ca chờ";
   - `create` kèm `derivedFromBundleId`: "gói gốc còn ca `pending` → 409 nêu số ca và nói 'xác nhận các ca chờ trước'; không tạo phiên bản nào"; "gói gốc không có ca chờ: ca giữ nguyên `caseKey`, `input`, `expectedOutput` thì GIỮ trạng thái (`agreed`/`not_checked`/`resolved` cùng `check_output`, `resolved_choice`)"; "ca sửa `expectedOutput` hay sửa `input` có trạng thái NULL"; "ca thêm tay (khoá mới) có trạng thái NULL"; "gói tạo không kèm `derivedFromBundleId` mọi ca NULL";
   - `approve`: "gói còn ca `pending` → 409 nêu số ca, `approved_at` vẫn null"; "hết ca chờ thì duyệt qua"; "gói cũ không có cột đối chiếu duyệt như trước";
   - `get`/`list`: "trả `crossCheck`, `checkOutput`, `pendingCount` đúng";
   - chạy thử (`TestRunService.run`, qua `TestBundleService.get`): "ca `pending` trong kết quả mang `crossCheck: 'pending'`, ca khác mang trạng thái của nó; dòng `grading_test_run.cases` đã lưu không có trường mới".
 - [ ] **Step 3:** Chạy e2e. Expected: FAIL.
-- [ ] **Step 4: Cài đặt.** `insertCases` thêm ba cột vào INSERT; `dropCase` SELECT và chép đủ ba cột; `create`: khi có `derivedFromBundleId`, đọc ca gói gốc (kèm trạng thái), từ chối 409 nếu có `pending`, rồi với mỗi ca đầu vào tra theo `caseKey`: chỉ khi `input` VÀ `expectedOutput` bằng đúng chuỗi của ca gốc thì chép ba cột, ngược lại NULL; `approve` đếm ca `pending` TRƯỚC `UPDATE` và trả 409 (nằm trong transaction hiện có); `get`/`list` chọn và trả cột mới; `TestRunService.run` gắn `crossCheck` của ca gói vào từng ca của kết quả trả về (theo `caseKey`).
+- [ ] **Step 4: Cài đặt.** `insertCases` thêm ba cột vào INSERT; `dropCase` (SELECT ở dòng 192–193 PHẢI thêm ba cột, và ánh xạ sang `BundleCaseInput` phải mang chúng; thiếu một nơi là mất trạng thái đối chiếu khi bỏ ca) SELECT và chép đủ ba cột của ca cùng `source_run_id` của gói (`findOwnedBundle` thêm cột này); `createGeneratedWithin` ghi `source_run_id`; `create`: khi có `derivedFromBundleId`, đọc ca gói gốc (kèm trạng thái), từ chối 409 nếu có `pending`, rồi với mỗi ca đầu vào tra theo `caseKey`: chỉ khi `input` VÀ `expectedOutput` bằng đúng chuỗi của ca gốc thì chép ba cột, ngược lại NULL; `approve` đếm ca `pending` TRƯỚC `UPDATE` và trả 409 (nằm trong transaction hiện có); `get`/`list` chọn và trả cột mới; `TestRunService.run` gắn `crossCheck` của ca gói vào từng ca của kết quả trả về (theo `caseKey`).
 - [ ] **Step 5:** Chạy lại e2e này, `test-bundle.e2e-spec.ts`, `test-bundle-harness.e2e-spec.ts`, `start-grading-test-bundle-guard.e2e-spec.ts`, `ruler-generate.e2e-spec.ts`. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(api): giữ trạng thái đối chiếu qua mọi đường chép ca, chặn duyệt gói còn ca chờ`.
 
@@ -162,7 +167,7 @@
   - parse: "JSON hợp lệ trả đúng mã"; "thiếu `checkAnswer`, rỗng, không phải chuỗi → ném"; "được bọc trong rào mã ```json vẫn đọc được nếu `parseRulerResponse` cũng chấp nhận (cùng cách xử lý)";
   - provider Claude: "`proposeChecker` gọi model đúng một lần với khuôn lượt kiểm, trả `usage` và `promptVersion`" (cùng khung giả SDK với test `propose`); "lỗi sau khi có response (từ chối, hết trần, JSON hỏng) ném `RulerProviderFailure` KÈM `usage`".
 - [ ] **Step 2:** Chạy `npx jest src/exam-authoring/ruler`. Expected: các test mới FAIL.
-- [ ] **Step 3: Cài đặt** `buildCheckerPrompt`, `parseCheckerResponse`, `proposeChecker` ở Claude provider (theo khuôn `propose`, trần token nhỏ hơn vì chỉ một chương trình), stub, và hằng số vào `computeRulerPromptVersion`. Thêm `proposeChecker` vào MỌI bản giả của `RulerProvider` trong test có sẵn (mặc định ném `RulerProviderFailure(ServiceUnavailableException, null)`).
+- [ ] **Step 3: Cài đặt** `buildCheckerPrompt`, `parseCheckerResponse`, `proposeChecker` ở Claude provider (theo khuôn `propose`, trần token nhỏ hơn vì chỉ một chương trình), stub, và hằng số vào `computeRulerPromptVersion`. Thêm `proposeChecker` vào MỌI bản giả của `RulerProvider` trong test có sẵn (mặc định ném `RulerProviderFailure(ServiceUnavailableException, null)`); tìm bằng `grep -rln "RULER_PROVIDER\|RulerProvider" apps/api/src apps/api/test` (ít nhất `ruler-generate.e2e-spec.ts` và `claude-ruler.provider.spec.ts`).
 - [ ] **Step 4:** Chạy lại `npx jest src/exam-authoring` và `tsc --noEmit` ở `apps/api`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(api): lượt model kiểm độc lập (khuôn prompt, parse, provider)`.
 
@@ -175,7 +180,7 @@
 - Test: `apps/api/test/ruler-generate.e2e-spec.ts` (thêm `describe('đối chiếu hai đáp án (đợt 2)')`), `apps/api/src/grading/test-bundle/test-run.store.spec.ts` nếu đã có (thêm)
 
 **Interfaces:**
-- Consumes: Task 1 (cột), Task 2 (`BundleCaseInput.crossCheck/checkOutput`), Task 3 (lõi), Task 4 (`proposeChecker`); `recordUsage` có sẵn (thêm tham số `feature`, mặc định `'ruler_generate'`).
+- Consumes: Task 1 (cột), Task 2 (`BundleCaseInput.crossCheck/checkOutput`), Task 3 (lõi), Task 4 (`proposeChecker`); `recordUsage` (hiện CỨNG `feature: 'ruler_generate'`; CẦN THÊM tham số `feature`, mặc định `'ruler_generate'`, để lượt kiểm ghi `'ruler_check'`).
 - Produces:
   ```ts
   // FinishRun thêm:
@@ -187,7 +192,7 @@
 
 - [ ] **Step 1: Chạy `impact`** cho `RulerGenerateService.produce`, `generate`, `TestRunStore.finish`; báo mức rủi ro.
 - [ ] **Step 2: Viết e2e thất bại** (khung có sẵn: provider giả có kịch bản, `reverseSandbox`; thêm kịch bản cho `proposeChecker` và cho `sandbox.exec` của job kiểm — nhận ra job kiểm bằng mã nguồn nó chạy):
-  - "hai lượt gọi model bắt đầu song song" (lượt chính trễ có kiểm soát; lượt kiểm phải được gọi trước khi lượt chính trả);
+  - "hai lượt gọi model bắt đầu song song": `propose` giả trả một `Promise` chỉ resolve SAU khi `proposeChecker` giả đã được gọi (biến chia sẻ giữa hai bản giả); chạy nối tiếp thì test treo và hết thời gian, nên không cần đo giờ;
   - "ca nhỏ hai đáp án khớp → `agreed`; ca lệch → `pending` với `expected_output` là output đáp án CHÍNH và `check_output` là output của lượt kiểm; ca dài (≥ 1000 ký tự) → `not_checked`; ca bị bỏ tự động → NULL";
   - "lượt kiểm hỏng (provider ném, kể cả kèm `usage`): gói vẫn được ghi, mọi ca ổn định `not_checked`, `warnings` có 'chưa đối chiếu được', `crossCheck.status = 'skipped'`; `ai_usage` có dòng `ruler_check` khi có `usage`";
   - "lượt CHÍNH hỏng nhưng lượt kiểm đã xong: `ai_usage` vẫn có dòng `ruler_check` với token đã tiêu và dòng chạy kết thúc `aborted` mang `check_usage`";
@@ -199,9 +204,10 @@
   - "dòng chạy có `check_source_sha256` (băm mã kiểm) và `check_usage`; mã kiểm có trên kho ở khoá `check-source-<băm>`; output của lượt kiểm KHÔNG xuất hiện ở `expected_output` của ca nào";
   - "`ruler_check` không tính vào hạn mức: sau một lượt thành công `GenerateQuotaService` đếm đúng MỘT";
   - "`rubricCoverage.agreedCount/pendingCount/notCheckedCount` khớp trạng thái ca";
-  - "ví dụ trong đề lệch đáp án chính vẫn là 422 như cũ".
+  - "ví dụ trong đề lệch đáp án chính vẫn là 422 như cũ";
+  - "gói sinh ra có `source_run_id` bằng `runId` của lượt sinh".
 - [ ] **Step 3:** Chạy e2e. Expected: các test mới FAIL.
-- [ ] **Step 4: Cài đặt.** Đầu `produce`: `Promise.allSettled` hai lời gọi (lượt kiểm chỉ khi `mode === 'statement'` và `language` là cpp/python); xử lý kết quả lượt chính như hiện tại, NHƯNG ghi `usage` lượt kiểm vào `ai_usage` (feature `ruler_check`) và vào biến `check` cho mọi nhánh, kể cả khi lượt chính hỏng (ghi trước khi ném). `close` gộp `check` vào `FinishRun` như `usage`. Sau khi có `stable` và kiểm ví dụ chính: nếu có mã kiểm, chạy MỘT lần `buildExecRequest(language, checkCode, [ứng viên, ví dụ `ex.N`], CROSS_CHECK_BUDGET_MS)` qua `execCheck` (không dùng `execOrStop`: mọi lỗi của job này chỉ làm bỏ đối chiếu, không dừng lượt sinh); `calibrateChecker` → `no` thì bỏ; `classifyCrossCheck`; `shouldAbort` → `stop('fail', 422 ...)`. Dựng `BundleCaseInput.crossCheck/checkOutput` cho ca ổn định (ca lớn và mọi ca khi bỏ đối chiếu = `not_checked`; ca bị bỏ = NULL); mã kiểm lên kho TRƯỚC transaction (như `putGeneratedSource`, khoá `check-source-<băm>.<đuôi>`); `crossCheck` vào kết quả; cảnh báo cho các nhánh bỏ/hiệu chuẩn chưa đủ. `TestRunStore.finish` thêm hai cột.
+- [ ] **Step 4: Cài đặt.** Đầu `produce`: `Promise.allSettled` hai lời gọi (lượt kiểm chỉ khi `mode === 'statement'` và `language` là cpp/python); xử lý kết quả lượt chính như hiện tại, NHƯNG ghi `usage` lượt kiểm vào `ai_usage` (feature `ruler_check`) và vào biến `check` cho mọi nhánh, kể cả khi lượt chính hỏng (ghi trước khi ném). `close` gộp `check` vào `FinishRun` như `usage`. Sau khi có `stable` và kiểm ví dụ chính: nếu có mã kiểm, chạy MỘT lần `buildExecRequest(language, checkCode, cases, CROSS_CHECK_BUDGET_MS)` qua một hàm `execCheck` MỚI (viết theo khuôn `execOrStop`, nhưng mọi lỗi chỉ làm bỏ đối chiếu), với `cases: RunnableCase[]` gồm ứng viên ánh xạ `{ name: c.key, group: null, input: c.input, expected: null }` (stdout được bắt về, sandbox không so) và ví dụ kiểm được ánh xạ `{ name: `${EXAMPLE_PREFIX}${i}`, group: null, input: example.input, expected: null }` (cùng quy ước tên `ex.N` của job chính); `stdoutOf(i)` đưa vào `calibrateChecker` là `run.cases.find((c) => c.name === `${EXAMPLE_PREFIX}${i}`)` có `status` `ran`/`pass` thì trả `stdout`, ngược lại `null` (không dùng `execOrStop`: nó dừng cả lượt sinh); `calibrateChecker` → `no` thì bỏ; `classifyCrossCheck`; `shouldAbort` → `stop('fail', 422 ...)`. Dựng `BundleCaseInput.crossCheck/checkOutput` cho ca ổn định (ca lớn và mọi ca khi bỏ đối chiếu = `not_checked`; ca bị bỏ = NULL); mã kiểm lên kho TRƯỚC transaction (như `putGeneratedSource`, khoá `check-source-<băm>.<đuôi>`); truyền `sourceRunId: runId` cho `createGeneratedWithin`; `crossCheck` vào kết quả; cảnh báo cho các nhánh bỏ/hiệu chuẩn chưa đủ. `TestRunStore.finish` thêm hai cột.
 - [ ] **Step 5:** Chạy lại TOÀN BỘ `ruler-generate.e2e-spec.ts` (test cũ có thể cần chỉnh khi chúng khẳng định `warnings` nguyên văn: chỉnh tối thiểu, ghi lý do vào commit), `npx jest src/exam-authoring src/grading/test-bundle`, và `tsc --noEmit`. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(api): sinh gói test đối chiếu hai đáp án, ca lệch ở trạng thái chờ xác nhận`.
 
@@ -225,20 +231,20 @@
   ): { byKey: Map<string, { expectedOutput: string; resolvedChoice: ResolvedChoice; dropped: boolean }>; refuted: boolean }
   // TestBundleService.resolveCases(examSessionId, bundleId, teacherId, dto): Promise<{ id: string; version: number; refuted: boolean; trustChanged: boolean; note: string | null }>
   ```
-  `planResolutions` (thuần): ném `BadRequestException` khi thiếu/thừa/trùng/không-phải-ca-chờ; `typed` có NUL hay > 64 KiB → 400; `typed` không có `output` → 400; `typed` mà `sameOutput` bằng output chính → ghi `main`, bằng output kiểm → ghi `check`; `refuted` = có ít nhất một lựa chọn cuối cùng là `check` hoặc `typed`. Route `POST exam-sessions/:id/test-bundles/:bundleId/resolve-cases`, `@Roles('teacher')`, `@HttpCode(201)`, qua `findEntityForOwner`. `resolveCases` gọi việc hạ trust của Task 7 (`GradingReferenceService.refuteRuler`) trong CÙNG transaction.
+  `planResolutions` (không I/O; ném `BadRequestException` như phần còn lại của module) ném khi thiếu/thừa/trùng/không-phải-ca-chờ; `typed` có NUL hay > 64 KiB → 400; `typed` không có `output` → 400; `typed` mà `sameOutput` bằng output chính → ghi `main`, bằng output kiểm → ghi `check`; `refuted` = có ít nhất một lựa chọn cuối cùng là `check` hoặc `typed`. Route `POST exam-sessions/:id/test-bundles/:bundleId/resolve-cases`, `@Roles('teacher')`, `@HttpCode(201)`, qua `findEntityForOwner`. `resolveCases` gọi việc hạ trust của Task 7 (`GradingReferenceService.refuteRuler`) trong CÙNG transaction.
 
-- [ ] **Step 1: Viết test đơn vị thất bại** cho `planResolutions` (các nhánh ở trên, mỗi nhánh một test; thêm "`drop` không làm `refuted`", "toàn `main` không làm `refuted`", "`typed` trùng output chính không làm `refuted`", "`typed` trùng output kiểm vẫn là `check` nên làm `refuted`").
+- [ ] **Step 1: Viết test đơn vị thất bại** cho `planResolutions` (các nhánh ở trên, mỗi nhánh một test, gồm "`typed` có ký tự NUL → 400" và "`typed` dài hơn 64 KiB (65 536 ký tự trở lên, cùng ngưỡng `STDOUT_LIMIT`) → 400, còn 65 535 ký tự thì qua"; thêm "`drop` không làm `refuted`", "toàn `main` không làm `refuted`", "`typed` trùng output chính không làm `refuted`", "`typed` trùng output kiểm vẫn là `check` nên làm `refuted`").
 - [ ] **Step 2:** `npx jest src/grading/test-bundle/resolve-cases.spec.ts`. Expected: FAIL.
 - [ ] **Step 3: Cài đặt `planResolutions`.** Chạy lại. Expected: PASS.
 - [ ] **Step 4: Viết e2e thất bại** (`test-bundle-resolve-cases.e2e-spec.ts`; gói dựng bằng `createGeneratedWithin` với ca `pending`):
   - "xác nhận đủ ca chờ tạo ĐÚNG MỘT phiên bản mới (`version` + 1), phiên bản cũ nguyên vẹn (ca vẫn `pending`)";
   - "mỗi lựa chọn: `main` giữ output chính, `check` lấy `check_output`, `typed` lấy chữ gõ, `drop` giữ ca với `auto_dropped_reason`; ca `pending` thành `resolved` với `resolved_choice` đúng; ca khác giữ nguyên trạng thái; `problem_id`, `harness`, `origin` giữ nguyên";
-  - "thiếu một ca chờ → 400 và KHÔNG tạo phiên bản"; "trùng `caseKey` → 400"; "`caseKey` không phải ca chờ → 400"; "`typed` thiếu `output` → 400";
+  - "thiếu một ca chờ → 400 và KHÔNG tạo phiên bản"; "trùng `caseKey` → 400"; "`caseKey` không phải ca chờ → 400"; "`typed` thiếu `output`, có NUL, hay quá 64 KiB → 400 và không tạo phiên bản"; "phiên bản mới giữ `source_run_id` của gói đang xác nhận";
   - "gói đã duyệt → 409"; "phiên đã bắt đầu chấm → 409 (`assertNotGradedYet`)"; "gói không còn ca chờ → 409"; "gói của phiên khác hay giảng viên khác → 404/403 như các route cùng nhóm";
   - "sau khi xác nhận hết, `approve` bản mới qua; `approve` bản cũ vẫn 409";
   - "xác nhận làm hết ca còn chấm được (mọi ca chờ chọn `drop` và gói không còn ca nào chấm được) → 409 như luật `dropCase`, không tạo phiên bản".
 - [ ] **Step 5:** Chạy e2e. Expected: FAIL.
-- [ ] **Step 6: Cài đặt `resolveCases` và route.** Kiểm trước (đã duyệt, đã chấm, còn ca chờ) rồi một transaction: khoá giảng viên qua `assertBundleRouteAllowed` như `dropCase`, `nextVersion`, INSERT gói mới (cùng khuôn `dropCase`), `insertCases` với ba cột theo `planResolutions`. Phần hạ trust để Task 7 nối (ở task này, `refuted` chỉ được trả về; thêm test nối ở Task 7).
+- [ ] **Step 6: Cài đặt `resolveCases` và route.** Kiểm trước (đã duyệt, đã chấm, còn ca chờ) rồi một transaction: khoá giảng viên qua `assertBundleRouteAllowed` như `dropCase`, `nextVersion`, INSERT gói mới (cùng khuôn `dropCase`, chép cả `source_run_id`), `insertCases` với ba cột theo `planResolutions`. Phần hạ trust để Task 7 nối (ở task này, `refuted` chỉ được trả về; thêm test nối ở Task 7).
 - [ ] **Step 7:** Chạy lại e2e và các e2e gói test có sẵn. Expected: PASS.
 - [ ] **Step 8: Commit** `feat(api): route xác nhận các ca chờ, một phiên bản mới cho cả lô`.
 
@@ -252,7 +258,7 @@
 
 **Interfaces:**
 - Consumes: `planResolutions().refuted` (Task 6), `grading_test_run.source_sha256` của dòng sinh gói, `grading_reference.model_answer_source_sha256`.
-- Produces: `GradingReferenceService.refuteRuler(m: EntityManager, session: ExamSessionEntity, bundleId: string): Promise<{ trustChanged: boolean; note: string | null }>`: trong transaction của người gọi, chỉ khi `model_answer_source_sha256` hiện hành BẰNG `source_sha256` của dòng chạy (`kind = 'generate_statement'`) có `test_bundle_id` = gói gốc của phiên bản đang xác nhận (xem Step 3) thì đặt `ruler_trust = 'unverified'`, `model_answer_unverified = true`, xoá `ruler_confirmed_by`/`ruler_confirmed_at`, ghi `ruler_refuted_sha256` = băm đó; khác băm → không đổi gì, `note` = "đáp án mẫu hiện tại không phải đáp án đã sinh gói này". `confirmRuler`: 409 khi `ruler_refuted_sha256` bằng `model_answer_source_sha256` hiện hành (nói cách gỡ: tải đáp án của chính mình, hay sinh lại). `writeSourceRow`: đặt `ruler_refuted_sha256 = null`.
+- Produces: `GradingReferenceService.refuteRuler(m: EntityManager, session: ExamSessionEntity, bundleId: string): Promise<{ trustChanged: boolean; note: string | null }>`: trong transaction của người gọi, chỉ khi `model_answer_source_sha256` hiện hành BẰNG `source_sha256` của dòng chạy mà `grading_test_bundle.source_run_id` của gói đang xác nhận trỏ tới (`SELECT r.source_sha256 FROM grading_test_bundle b JOIN grading_test_run r ON r.id = b.source_run_id WHERE b.id = $gói`) thì đặt `ruler_trust = 'unverified'`, `model_answer_unverified = true`, xoá `ruler_confirmed_by`/`ruler_confirmed_at`, ghi `ruler_refuted_sha256` = băm đó; khác băm, hay gói không có `source_run_id` (gói không do hệ thống sinh) → không đổi gì, `note` = "đáp án mẫu hiện tại không phải đáp án đã sinh gói này". `confirmRuler`: 409 khi `ruler_refuted_sha256` bằng `model_answer_source_sha256` hiện hành (nói cách gỡ: tải đáp án của chính mình, hay sinh lại). `writeSourceRow`: đặt `ruler_refuted_sha256 = null`.
 
 - [ ] **Step 1: Chạy `impact`** cho `confirmRuler` và `writeSourceRow` (nơi gọi: `confirmAnswerSource`, `writeGeneratedSource`, đường lưu đáp án, đường chọn lại đề), báo mức rủi ro.
 - [ ] **Step 2: Viết e2e thất bại** (dựng: phiên, gói sinh qua `createGeneratedWithin` + dòng `grading_test_run` `generate_statement` `pass` mang `source_sha256` + `grading_reference` có `model_answer_source_sha256` bằng băm đó, `ruler_trust = 'verified'` và một lần `confirmRuler` đã gọi):
@@ -261,11 +267,13 @@
   - "giảng viên tải đáp án riêng (`confirmAnswerSource`) → `ruler_refuted_sha256` null, trust theo đường đó, `confirmRuler` hoạt động lại";
   - "sinh lại bằng `generate-from-statement` (băm mới) → `ruler_refuted_sha256` null và trust theo kết quả kiểm ví dụ mới";
   - "đáp án hiện hành đã đổi sang băm khác rồi mới xác nhận một gói cũ chọn `check`: trust của đáp án MỚI không đổi, phản hồi mang `note`, các ca vẫn được xác nhận";
+  - "phiên bản do `dropCase` chép từ gói sinh (còn ca chờ) vẫn tìm đúng đáp án đã sinh qua `source_run_id`: chọn `check` thì bác đúng băm";
+  - "gói sinh ở lần A, rồi sinh lại lần B (băm đáp án hiện hành là của B): xác nhận gói A chọn `check` KHÔNG đổi trust của đáp án B";
   - "phiên đã chấm → `resolveCases` 409, trust không đổi";
   - "bác rồi xác nhận lại nhiều lần: không để lại `ruler_confirmed_at` cũ";
   - "`ruler_trust = 'unverified'` sau bác làm `decide` gắn cờ `ruler_unverified` cho bài của phiên" (dùng cách `ruler-trust-flag.e2e-spec.ts` đã dùng).
-- [ ] **Step 3:** Chạy e2e. Expected: FAIL. Xác định cách nối "gói gốc → dòng chạy": phiên bản MỚI do xác nhận tạo ra không có dòng chạy; dòng sinh trỏ tới gói đã sinh. Người xây đi theo chuỗi `derived`: `resolveCases` biết `bundleId` gốc (gói đang xác nhận); nếu gói đó chính là phiên bản đã qua xác nhận trước đó (không có dòng chạy), tra ngược tới gói sinh gốc bằng dòng chạy gần nhất `kind = 'generate_statement'` của CÙNG câu có `source_sha256` bằng băm đáp án hiện hành. Ghi quyết định vào sổ.
-- [ ] **Step 4: Cài đặt** `refuteRuler`, sửa `confirmRuler` và `writeSourceRow`, và nối `resolveCases` (cùng transaction, sau khi `planResolutions` báo `refuted`; kiểm `assertNotGradedYet` TRƯỚC giao dịch).
+- [ ] **Step 3:** Chạy e2e. Expected: FAIL.
+- [ ] **Step 4: Cài đặt** `refuteRuler` (đọc dòng dõi qua `source_run_id`), sửa `confirmRuler` và `writeSourceRow`, và nối `resolveCases` (cùng transaction, sau khi `planResolutions` báo `refuted`; kiểm `assertNotGradedYet` TRƯỚC giao dịch).
 - [ ] **Step 5:** Chạy lại e2e này, `multi-problem-p1b-ruler-confirm`, `multi-problem-p1b-ruler`, `ruler-trust-flag`, `test-bundle-resolve-cases` và `ruler-generate` e2e. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(api): bác đáp án mẫu gắn vào băm khi giảng viên chọn đáp án kiểm hoặc tự nhập`.
 

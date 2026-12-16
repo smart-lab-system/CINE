@@ -70,14 +70,14 @@
 - [ ] **Step 2:** Chạy `npx jest src/grading/rules/rubric-group-intents.spec.ts src/grading/rules/rubric-coverage.spec.ts`. Expected: FAIL vì module chưa có.
 - [ ] **Step 3: Cài đặt hai module thuần** theo chữ ký trên. `groupRuleRows` gom theo `group` đúng chuỗi, sắp theo `group` rồi `ruleKey` (so chuỗi thường, không locale).
 - [ ] **Step 4:** Chạy lại hai file spec. Expected: PASS.
-- [ ] **Step 5: Viết e2e thất bại** `rubric-group-intents.e2e-spec.ts` (dùng `seedSession`, `seedCriterion` ở `test/helpers/grading-seed.ts` và `seedRule`, `seedRuleOnly`, `rubricNameOf` ở `investigator-seed.ts`):
+- [ ] **Step 5: Viết e2e thất bại** `rubric-group-intents.e2e-spec.ts` (dùng `seedSession`, `seedCriterion` ở `test/helpers/grading-seed.ts` và, ở `investigator-seed.ts`, `seedRuleOnly` (luật + bản sửa 1, KHÔNG dòng áp dụng, `name` và `description` bằng `ruleKey`), `seedAssignment(ds, teacherId, rubricName, ruleId, criterionKey)` (dòng `rubric_error`), `rubricNameOf`; mô tả khác `ruleKey` thì UPDATE `error_rule_revision` sau khi seed). `seedRule` KHÔNG dùng được ở đây: nó chỉ gắn luật vào rubric đang có tiêu chí cùng `criterionKey`:
   - "trả luật test_group_failed của rubric, theo nhóm" (hai luật nhóm 'bien_am', một luật nhóm 'Tràn số', một luật `calls_function` bị bỏ qua);
   - "đọc phiên bản HIỆN HÀNH của luật: chèn thêm revision 2 với mô tả khác rồi đặt `current_revision_id`; kết quả mang mô tả mới";
   - "bỏ luật có `rubric_error.removed_at` khác null và luật không `active`";
   - "rubricId null → []"; "rubric của giảng viên khác → []";
   - "`rubricIdOfProblem` trả `exam_problem.rubric_id` của câu; câu không tồn tại → null".
 - [ ] **Step 6:** Chạy e2e. Expected: FAIL (hàm tải chưa có).
-- [ ] **Step 7: Cài đặt `loadRubricGroupIntents` và `rubricIdOfProblem`.** Truy vấn: bắt từ `rubric rb` (`rb.id = $2 AND rb.teacher_id = $1`), nối `rubric_error re` (`re.teacher_id = $1 AND re.rubric_name = rb.name AND re.removed_at IS NULL`), `error_rule r` (`r.state = 'active'`), `error_rule_revision v` qua `r.current_revision_id`; lọc `v.predicate->>'kind' = 'test_group_failed'`; chọn `v.predicate->>'group'`, `r.rule_key`, `v.name`, `v.description`; đưa qua `groupRuleRows`. `rubricId === null` → `[]` không truy vấn. Không đọc cột bí danh của phiên.
+- [ ] **Step 7: Cài đặt `loadRubricGroupIntents` và `rubricIdOfProblem`.** Truy vấn: bắt từ `rubric rb` (`rb.id = $2 AND rb.teacher_id = $1`), nối `rubric_error re` (`re.teacher_id = $1 AND re.rubric_name = rb.name AND re.removed_at IS NULL`), `error_rule r` (`r.id = re.error_rule_id AND r.state = 'active'`), `error_rule_revision v` (`v.id = r.current_revision_id`; cùng cách nối của `loadRuleSnapshots` ở `scoring/score-inputs.ts`); lọc `v.predicate->>'kind' = 'test_group_failed'`; chọn `v.predicate->>'group'`, `r.rule_key`, `v.name`, `v.description`; đưa qua `groupRuleRows`. `rubricId === null` → `[]` không truy vấn. Không đọc cột bí danh của phiên.
 - [ ] **Step 8:** Chạy lại e2e và `npx jest src/grading/problem/alias-read.import-scan.spec.ts`. Expected: PASS cả hai.
 - [ ] **Step 9: Commit** `feat(api): nạp ý định nhóm test từ luật máy của rubric và tính độ phủ`.
 
@@ -148,7 +148,7 @@
 - Produces: `RulerGenerateResult.rubricCoverage: RubricCoverageEntry[]` (luôn có; rỗng khi không có nhóm rubric).
 
 - [ ] **Step 1: Chạy `impact`** cho `RulerGenerateService.generate` và `precheck`/`produce`, báo mức rủi ro.
-- [ ] **Step 2: Viết e2e thất bại** (`describe('đọc rubric (đợt 1)')`, dùng khung có sẵn của file: `provider`, `reverseSandbox`, `prepare`, `post`). Thêm một hàm seed cục bộ tạo rubric của giảng viên, các luật máy bằng `seedRuleOnly` kèm dòng `rubric_error` cho tên rubric đó, rồi đặt `exam_problem.rubric_id` của câu 1 (gọi `ensureDefaultProblem` trước để câu tồn tại). Test:
+- [ ] **Step 2: Viết e2e thất bại** (`describe('đọc rubric (đợt 1)')`, dùng khung có sẵn của file: `provider`, `reverseSandbox`, `prepare`, `post`). Thêm một hàm seed cục bộ tạo rubric của giảng viên, các luật máy bằng `seedRuleOnly` rồi `seedAssignment` cho tên rubric đó, rồi đặt `exam_problem.rubric_id` của câu 1 (gọi `ensureDefaultProblem` trước để câu tồn tại). Test:
   - "phiên có rubric hai luật máy: model nhận `rubricGroups` với tên nhóm và mô tả của luật";
   - "ca model đặt ở nhóm 'bien_am' được ghi vào DB với nhóm 'Biên âm' đúng chuỗi của luật";
   - "nhóm của luật không có ca nào: `warnings` nêu luật và nhóm, `rubricCoverage` có `caseCount` 0";
@@ -182,7 +182,7 @@
   - "ca `auto_dropped_reason` khác null không tính vào `caseCount`";
   - "chủ phiên khác bị từ chối như cũ".
 - [ ] **Step 3:** Chạy e2e. Expected: FAIL.
-- [ ] **Step 4: Cài đặt.** `get` tra `rubricId` từ `bundle.problem_id`, nạp ý định bằng `teacherId`, tính độ phủ từ các ca (đã đọc sẵn; `autoDropped = auto_dropped_reason !== null`); controller truyền `req.user!.sub`. Nơi gọi khác: `TestRunService.run` (`test-run.service.ts`, dòng gọi `this.bundles.get(sessionId, bundleId)`) đã có `teacherId` và phải truyền nó; mọi nơi gọi `get` mà `impact` liệt kê đều phải đổi theo (`tsc` bắt chỗ sót). Không đọc `exam_session.rubric_id`.
+- [ ] **Step 4: Cài đặt.** `get` tra `rubricId` từ `bundle.problem_id`, nạp ý định bằng `teacherId`, tính độ phủ từ các ca (đã đọc sẵn; `autoDropped = auto_dropped_reason !== null`); controller truyền `req.user!.sub`. Hai nơi gọi hiện có: `test-bundle.controller.ts` (route `get`, truyền `req.user!.sub`) và `TestRunService.run` (`test-run.service.ts`, dòng gọi `this.bundles.get(sessionId, bundleId)`; đã có `teacherId`, phải truyền nó); mọi nơi gọi `get` mà `impact` liệt kê đều phải đổi theo (`tsc` bắt chỗ sót). Không đọc `exam_session.rubric_id`.
 - [ ] **Step 5:** Chạy lại e2e này, các e2e gói test có sẵn (`test/*bundle*.e2e-spec.ts`) và `alias-read.import-scan.spec.ts`. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(api): trả độ phủ rubric trong chi tiết gói test`.
 
