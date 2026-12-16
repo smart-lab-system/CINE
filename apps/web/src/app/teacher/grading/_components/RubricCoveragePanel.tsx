@@ -29,6 +29,11 @@ export function RubricCoveragePanel({ coverage }: { coverage: RubricCoverageEntr
             {entry.caseCount === 0 && (
               <p className="text-caption">Chưa có ca nào ở nhóm này - luật chưa đo được cho tới khi gói có ca ở nhóm này.</p>
             )}
+            {entry.pendingCount > 0 && (
+              <p className="text-caption font-medium text-warning-strong">
+                {entry.pendingCount} ca chờ xác nhận ở nhóm này - hai đáp án cho output khác nhau, chưa dùng để chấm.
+              </p>
+            )}
             {entry.caseCount > 0 && entry.agreedCount === 0 && entry.notCheckedCount > 0 && (
               <p className="text-caption text-muted-foreground">Chưa đối chiếu ca nào ở nhóm này.</p>
             )}

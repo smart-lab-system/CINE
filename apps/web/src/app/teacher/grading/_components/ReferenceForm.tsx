@@ -145,10 +145,12 @@ export function ReferenceForm({
         }}
         onSaved={touch}
       />
-      {readiness?.sources?.modelAnswer.present && readiness.sources.modelAnswer.unverified && (
+      {readiness?.sources?.modelAnswer.present && (readiness.sources.modelAnswer.unverified || readiness.sources.modelAnswer.refuted) && (
         <Alert variant="warning" role="status">
           <AlertDescription>
-            {hasPinnedBundle ? (
+            {readiness.sources.modelAnswer.refuted ? (
+              REFUTED_NOTE
+            ) : hasPinnedBundle ? (
               <>
                 Đáp án mẫu này do hệ thống soạn đề sinh ra và <strong>chưa từng chạy thử</strong>. Phiên đã có gói
                 test ghim, nhưng thước vẫn chưa kiểm chứng: bài nào dựa vào nó sẽ về giảng viên, không tự quyết.
@@ -208,6 +210,17 @@ export function ReferenceForm({
   );
 }
 
+/**
+ * Đáp án mẫu của hệ thống đã bị BÁC (đợt 2): giảng viên chọn một output khác nó ở một ca chờ khi xác nhận gói test. Câu "chưa từng chạy thử" sẽ nói
+ * sai ở đây (nó đã chạy, và đã thua phép đối chiếu), nên chỗ này ĐỔI câu chứ không xếp thêm câu thứ hai.
+ */
+const REFUTED_NOTE = (
+  <>
+    <strong>Đáp án mẫu của hệ thống đã bị bác</strong>: khi xác nhận gói test, bạn đã chọn một output khác với nó. Độ tin cậy của nó đã hạ về chưa
+    kiểm chứng, nên bài nào dựa vào nó sẽ về giảng viên, không tự quyết. Tải đáp án của bạn lên hoặc sinh đáp án mới để thước đáng tin trở lại.
+  </>
+);
+
 /** Tài liệu đã lưu, không có ô sửa. Không tải nội dung file đáp án. */
 function ReferenceReview({ readiness }: { readiness: GradingReadiness | undefined }) {
   if (!readiness) return <p className="text-small text-muted-foreground">Đang tải tài liệu chấm…</p>;
@@ -251,11 +264,17 @@ function ReferenceReview({ readiness }: { readiness: GradingReadiness | undefine
         ) : (
           <p className="text-small text-muted-foreground">Chưa có đáp án mẫu.</p>
         )}
-        {answer?.present && answer.unverified && (
+        {answer?.present && (answer.unverified || answer.refuted) && (
           <Alert variant="warning" role="status">
             <AlertDescription>
-              Đáp án mẫu này do hệ thống soạn đề sinh ra và <strong>chưa từng chạy thử</strong>. Bài nào dựa vào nó sẽ
-              về giảng viên, không tự quyết.
+              {answer.refuted ? (
+                REFUTED_NOTE
+              ) : (
+                <>
+                  Đáp án mẫu này do hệ thống soạn đề sinh ra và <strong>chưa từng chạy thử</strong>. Bài nào dựa vào nó sẽ
+                  về giảng viên, không tự quyết.
+                </>
+              )}
             </AlertDescription>
           </Alert>
         )}

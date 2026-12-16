@@ -42,10 +42,15 @@ export function applyRun(state: RunsState, bundleId: string, caseKey: string | n
   };
 }
 
-export function summarizeRun(entry: BundleRunState): { matched: number; mismatched: number; total: number } {
+/**
+ * Ca còn CHỜ xác nhận (đợt 2) không được tính khớp hay lệch: hai đáp án còn bất đồng nên chưa ai biết output nào đúng, và một "khớp" ở đây chỉ
+ * chứng tỏ máy chạy ra đúng cái đáp án chính đã viết. Có số riêng (`pending`); `total` là mọi ca đã chạy, kể cả ca chờ.
+ */
+export function summarizeRun(entry: BundleRunState): { matched: number; mismatched: number; total: number; pending: number } {
   const all = Object.values(entry.cases);
-  const matched = all.filter((c) => c.status === 'pass').length;
-  return { matched, mismatched: all.length - matched, total: all.length };
+  const decided = all.filter((c) => c.crossCheck !== 'pending');
+  const matched = decided.filter((c) => c.status === 'pass').length;
+  return { matched, mismatched: decided.length - matched, total: all.length, pending: all.length - decided.length };
 }
 
 /** Nhãn một ca sau khi chạy: `pass` khớp, `fail` lệch, trạng thái khác (timeout, crash...) nêu nguyên văn. */

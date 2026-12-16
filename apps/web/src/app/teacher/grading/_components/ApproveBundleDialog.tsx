@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useTestBundleDetail } from '@/hooks/useTestBundleDetail';
 import { casesToRead, runnableCases } from '@/lib/bundle-approval';
+import { pendingBlockReason } from '@/lib/cross-check';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 /**
@@ -16,6 +17,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
  *
  * Dòng "khớp nội bộ, chưa chứng tỏ đúng" luôn hiện, kể cả khi gói do giảng viên tự gõ: duyệt KHÔNG nâng độ tin cậy của thước
  * (spec G2b §4.6) - nó chỉ cho phép chấm. Việc duyệt rồi ghim là hai lời gọi liên tiếp do người gọi làm (`onConfirm`).
+ *
+ * Gói còn ca CHỜ xác nhận (đợt 2) không duyệt được: trigger DB chặn, và nút này tắt trước khi máy chủ phải từ chối, kèm lý do bằng chữ.
  */
 export function ApproveBundleDialog({
   sessionId,
@@ -32,11 +35,13 @@ export function ApproveBundleDialog({
 }) {
   const detail = useTestBundleDetail(sessionId, open ? bundle.id : null);
   const [read, setRead] = useState(false);
+  const reasonId = useId();
 
   const active = runnableCases(detail.data?.cases ?? []);
   const mustRead = casesToRead(detail.data?.cases ?? []);
   const loaded = detail.data !== undefined;
-  const canConfirm = loaded && active.length > 0 && read;
+  const pendingReason = pendingBlockReason(detail.data?.pendingCount);
+  const canConfirm = loaded && active.length > 0 && read && pendingReason === null;
 
   function handleOpenChange(next: boolean) {
     if (!next) setRead(false);
@@ -64,6 +69,13 @@ export function ApproveBundleDialog({
         {detail.isError && (
           <Alert variant="destructive">
             <AlertDescription>{detail.error?.message}</AlertDescription>
+          </Alert>
+        )}
+        {pendingReason !== null && (
+          <Alert variant="warning">
+            <AlertDescription id={reasonId}>
+              {`${pendingReason}: xác nhận từng ca ở "Xem bộ ca" của phiên bản này rồi mới duyệt được.`}
+            </AlertDescription>
           </Alert>
         )}
         {loaded && active.length === 0 && (
@@ -117,6 +129,7 @@ export function ApproveBundleDialog({
           <Button
             type="button"
             disabled={!canConfirm}
+            aria-describedby={pendingReason !== null ? reasonId : undefined}
             onClick={() => {
               onConfirm();
               handleOpenChange(false);

@@ -267,3 +267,47 @@ describe('ReferenceForm (spec §3.7 - replaces GradingReferenceDialog, same writ
     });
   });
 });
+
+// Đợt 2: giảng viên đã chọn output khác đáp án mẫu của hệ thống ở một ca chờ → đáp án đó bị bác. Câu "chưa từng chạy thử" sẽ nói SAI
+// (nó đã chạy, và đã bị đối chiếu thua), nên chỗ đó phải đổi câu, không được xếp hai câu cạnh nhau.
+describe('ReferenceForm - đáp án mẫu đã bị bác (đợt 2)', () => {
+  const REFUTED = /đáp án mẫu của hệ thống đã bị bác/i;
+  const sourcesWith = (refuted: boolean) => ({
+    question: { present: true, kind: 'teacher_upload' as const, fileName: 'de-thi-cuoi-ky.pdf', setAt: '2026-09-29T01:14:00.000Z' },
+    modelAnswer: { present: true, kind: 'authoring' as const, fileName: 'dap-an.docx', setAt: '2026-09-29T01:05:00.000Z', unverified: true, refuted },
+  });
+  const withRefuted = (refuted: boolean) => ({ ...readiness, hasQuestion: true, hasModelAnswer: true, sources: sourcesWith(refuted) });
+
+  it('biểu mẫu sửa: bị bác thì nói "đã bị bác" và KHÔNG nói "chưa từng chạy thử"', () => {
+    renderForm({ readiness: withRefuted(true), hasPinnedBundle: false });
+    const band = screen.getByRole('status');
+    expect(band).toHaveTextContent(REFUTED);
+    expect(band).toHaveTextContent(/về giảng viên/);
+    expect(band).not.toHaveTextContent(/chưa từng chạy thử/);
+  });
+
+  it('biểu mẫu sửa: bị bác thì có gói ghim cũng không đổi câu, và vẫn đúng một dải cảnh báo', () => {
+    renderForm({ readiness: withRefuted(true), hasPinnedBundle: true });
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.getByRole('status')).toHaveTextContent(REFUTED);
+    expect(screen.getByRole('status')).not.toHaveTextContent(/chưa từng chạy thử/);
+  });
+
+  it('chỉ xem: bị bác thì cũng nói "đã bị bác", không nói "chưa từng chạy thử"', () => {
+    renderForm({ readiness: withRefuted(true), readOnly: true });
+    expect(screen.getByRole('status')).toHaveTextContent(REFUTED);
+    expect(screen.getByRole('status')).not.toHaveTextContent(/chưa từng chạy thử/);
+  });
+
+  it('chưa kiểm chứng nhưng KHÔNG bị bác: giữ câu cũ, không nói "đã bị bác"', () => {
+    renderForm({ readiness: withRefuted(false), hasPinnedBundle: false });
+    expect(screen.getByRole('status')).toHaveTextContent(/chưa từng chạy thử/);
+    expect(screen.getByRole('status')).not.toHaveTextContent(REFUTED);
+  });
+
+  it('chỉ xem, chưa kiểm chứng và không bị bác: giữ câu cũ', () => {
+    renderForm({ readiness: withRefuted(false), readOnly: true });
+    expect(screen.getByRole('status')).toHaveTextContent(/chưa từng chạy thử/);
+    expect(screen.getByRole('status')).not.toHaveTextContent(REFUTED);
+  });
+});

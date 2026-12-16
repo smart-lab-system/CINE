@@ -133,6 +133,20 @@ export function BundleActions({
                 khi duyệt.
               </span>
             )}
+            {result.crossCheck?.status === 'done' && (
+              <span>
+                Đối chiếu hai đáp án: {result.crossCheck.agreed} ca khớp, {result.crossCheck.pending} ca chờ xác nhận,{' '}
+                {result.crossCheck.notChecked} ca chưa đối chiếu.
+                {result.crossCheck.pending > 0 &&
+                  ' Ca chờ xác nhận chưa dùng để chấm và gói chưa duyệt được: mở "Xem bộ ca" của phiên bản này để chọn output đúng cho từng ca.'}
+              </span>
+            )}
+            {result.crossCheck?.status === 'skipped' && (
+              <span>
+                Không đối chiếu được hai đáp án lần này, nên chưa ca nào được kiểm chéo: chỉ có đáp án chính làm chứng. Hãy đọc kỹ từng ca trước khi
+                duyệt.
+              </span>
+            )}
             {result.warnings.length > 0 && (
               <ul className="list-disc pl-5">
                 {result.warnings.map((warning) => (

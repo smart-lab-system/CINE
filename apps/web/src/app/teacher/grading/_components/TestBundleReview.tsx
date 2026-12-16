@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useTestBundles } from '@/hooks/useTestBundle';
 import { useTestBundleDetail } from '@/hooks/useTestBundleDetail';
+import { withDropPrefix } from '@/lib/cross-check';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
@@ -79,7 +80,7 @@ export function TestBundleReview({
                   <TableCell className={`break-all py-1 pr-2 align-top font-mono text-caption ${c.autoDroppedReason ? 'text-muted-foreground line-through' : ''}`}>{c.input}</TableCell>
                   <TableCell className="py-1 pr-2 align-top">
                     <span className={`break-all font-mono text-caption ${c.autoDroppedReason ? 'text-muted-foreground line-through' : ''}`}>{c.expectedOutput}</span>
-                    {c.autoDroppedReason ? <span className="mt-1 block text-caption text-muted-foreground">Đã bỏ: {c.autoDroppedReason}</span> : null}
+                    {c.autoDroppedReason ? <span className="mt-1 block text-caption text-muted-foreground">{withDropPrefix('Đã bỏ: ', c.autoDroppedReason, c.resolvedChoice)}</span> : null}
                   </TableCell>
                 </TableRow>
               ))}

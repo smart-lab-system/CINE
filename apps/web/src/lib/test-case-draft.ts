@@ -1,4 +1,4 @@
-import type { TestBundleCase, TestBundleCaseInput } from '@/lib/api/test-bundle';
+import type { ResolvedChoice, TestBundleCase, TestBundleCaseInput } from '@/lib/api/test-bundle';
 
 /**
  * Bản nháp phiên bản gói test (G2b-R, mock-up v2). Gói đã lưu là bất biến, nên "sửa" một ca nghĩa là dựng MỘT PHIÊN BẢN MỚI
@@ -33,6 +33,8 @@ export interface DraftRow extends CaseValues {
   /** Trích đề HIỆN TẠI của ca. Sửa ca làm mất nó (đề không còn biện minh cho input mới). */
   constraintQuote: string | null;
   autoDroppedReason: string | null;
+  /** Ai bỏ ca `dropped`: `'dropped'` = giảng viên bỏ khi xác nhận (đợt 2); còn lại (kể cả vắng) = hệ thống tự bỏ. Chỉ để chọn nhãn hiển thị. */
+  resolvedChoice?: ResolvedChoice | null;
   state: RowState;
   /** Giá trị ở phiên bản gốc; null với ca thêm mới và ca hệ thống đã bỏ. */
   base: CaseValues | null;
@@ -60,6 +62,7 @@ export function startDraft(cases: TestBundleCase[] | null): DraftRow[] {
       expectedOutput: c.expectedOutput,
       constraintQuote: c.constraintQuote,
       autoDroppedReason: c.autoDroppedReason,
+      resolvedChoice: c.resolvedChoice,
       state: dropped ? 'dropped' : 'same',
       base: dropped ? null : valuesOf(c),
       baseQuote: c.constraintQuote,

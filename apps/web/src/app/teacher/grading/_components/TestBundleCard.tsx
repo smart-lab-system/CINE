@@ -21,6 +21,7 @@ import {
   type CaseValues,
   type DraftRow,
 } from '@/lib/test-case-draft';
+import { withDropPrefix } from '@/lib/cross-check';
 import { BundleActions } from './BundleActions';
 import { CaseForm } from './CaseForm';
 import { TestBundleList } from './TestBundleList';
@@ -318,7 +319,7 @@ function DraftRowView({
       </TableCell>
       <TableCell className="py-1 pr-2 align-top">
         {dropped
-          ? `Hệ thống đã bỏ: ${row.autoDroppedReason}`
+          ? withDropPrefix('Hệ thống đã bỏ: ', row.autoDroppedReason ?? '', row.resolvedChoice)
           : row.constraintQuote
             ? `“${row.constraintQuote}”`
             : <span className="text-muted-foreground">Chưa có trích đề</span>}
@@ -327,7 +328,7 @@ function DraftRowView({
         {row.state === 'added' && <Badge variant="accent">Mới</Badge>}
         {row.state === 'edited' && <Badge variant="warning">Đã sửa</Badge>}
         {removed && <Badge variant="outline">Sẽ bỏ</Badge>}
-        {dropped && <Badge variant="outline">Hệ thống bỏ</Badge>}
+        {dropped && <Badge variant="outline">{row.resolvedChoice === 'dropped' ? 'Giảng viên bỏ' : 'Hệ thống bỏ'}</Badge>}
       </TableCell>
       <TableCell className="py-1 align-top">
         {removed ? (

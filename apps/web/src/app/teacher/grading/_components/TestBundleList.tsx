@@ -8,7 +8,9 @@ import type { useBundleRuns } from '@/hooks/useBundleRuns';
 import { useApproveTestBundle, usePinTestBundle, useTestBundles } from '@/hooks/useTestBundle';
 import { useDropTestBundleCase, useTestBundleDetail } from '@/hooks/useTestBundleDetail';
 import { caseVerdict, summarizeRun, type BundleRunState } from '@/lib/bundle-runs';
+import { crossCheckLabel, pendingBlockReason, resolvedChoiceLabel, withDropPrefix } from '@/lib/cross-check';
 import { ApproveBundleDialog } from './ApproveBundleDialog';
+import { ResolveCasesPanel } from './ResolveCasesPanel';
 import { RubricCoveragePanel } from './RubricCoveragePanel';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
@@ -19,9 +21,12 @@ const formatMoment = (iso: string | null) => (iso ? new Date(iso).toLocaleString
 /**
  * Danh sách gói test + bảng duyệt bộ ca (UI spec §3.7, T-UI-18).
  *
- * Sáu cột: nhóm, input, output, câu trong đề mà ca kiểm, kết quả chạy thử, thao tác. Cột "câu trong đề mà ca này kiểm" đọc
+ * Bảy cột: nhóm, input, output, đối chiếu hai đáp án, câu trong đề mà ca kiểm, kết quả chạy thử, thao tác. Cột "câu trong đề mà ca này kiểm" đọc
  * `constraint_quote` - KHÔNG suy từ `group` (Security rule 9: cột nào kiểm cái gì phải được nói thẳng, không đoán), nên ca
  * giảng viên tự gõ hiện "-". Cột "Chạy thử" là kết quả lượt chạy đáp án mẫu gần nhất (G2b-R), chỉ còn trong phiên làm việc này.
+ *
+ * Cột "đối chiếu hai đáp án" (đợt 2) nói bằng CHỮ ca đã khớp, đang chờ xác nhận, đã xác nhận hay chưa đối chiếu. Gói còn ca chờ KHÔNG duyệt được và
+ * không dựng phiên bản mới được: hai nút đó tắt kèm lý do hiện ngay trên màn hình (không chỉ là tooltip), và bảng xác nhận nằm trong bảng ca.
  *
  * Ca hệ thống đã tự bỏ vẫn hiện, gạch ngang, kèm lý do, và không có nút chạy. Nó KHÔNG tính vào `caseCount`
  * (`TestBundleService.list` đã loại sẵn), nên con số ở đây là số ca THẬT sự chạy.
@@ -71,6 +76,9 @@ export function TestBundleList({
         const summary = run && run.status !== 'compile_error' ? summarizeRun(run) : null;
         // Chưa đủ mọi ca của phiên bản (lượt bị cắt, hoặc mới chạy lẻ vài ca): con số phải nói rõ là một phần.
         const partial = summary !== null && summary.total < bundle.caseCount;
+        // Chỉ gói CHƯA duyệt mới có ca chờ (trigger DB không cho duyệt gói còn ca chờ); `pendingCount` vắng (API cũ) nghĩa là không có.
+        const blockReason = bundle.approvedAt ? null : pendingBlockReason(bundle.pendingCount);
+        const blockReasonId = `pending-reason-${bundle.id}`;
         return (
           <div key={bundle.id} className="rounded-md border border-border bg-surface p-3 text-small">
             <div className="flex flex-wrap items-center gap-2">
@@ -84,14 +92,29 @@ export function TestBundleList({
                   Ghim
                 </Button>
               ) : (
-                <Button type="button" size="sm" variant="outline" loading={approveBundle.isPending} onClick={() => setReviewing(bundle.id)}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  loading={approveBundle.isPending}
+                  disabled={blockReason !== null}
+                  aria-describedby={blockReason !== null ? blockReasonId : undefined}
+                  onClick={() => setReviewing(bundle.id)}
+                >
                   Duyệt và ghim
                 </Button>
               )}
               <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => runs.run(bundle.id)}>
                 {runs.pendingKey === bundle.id ? 'Đang chạy…' : 'Chạy thử tất cả'}
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => onNewVersion(bundle.id)}>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={blockReason !== null}
+                aria-describedby={blockReason !== null ? blockReasonId : undefined}
+                onClick={() => onNewVersion(bundle.id)}
+              >
                 Tạo phiên bản mới từ gói này
               </Button>
               <Button
@@ -107,6 +130,11 @@ export function TestBundleList({
             {bundle.approvedAt && (
               <p className="text-caption text-muted-foreground">Đã duyệt lúc {formatMoment(bundle.approvedAt)}</p>
             )}
+            {blockReason !== null && (
+              <p id={blockReasonId} className="mt-1 text-caption font-medium text-warning-strong">
+                {`${blockReason}: mở "Xem bộ ca" và xác nhận từng ca rồi mới duyệt hay dựng phiên bản mới từ gói này được.`}
+              </p>
+            )}
             {summary && partial && run?.status === 'aborted' && (
               <p className="mt-1 text-caption font-medium text-warning-strong">
                 {`Chạy chưa hết (hết thời gian): ${summary.total} trên ${bundle.caseCount} ca đã chạy - chưa kết luận cả gói.`}
@@ -114,7 +142,7 @@ export function TestBundleList({
             )}
             {summary && !(partial && run?.status === 'aborted') && (
               <p className="mt-1 text-caption font-medium">
-                {`${summary.matched} khớp, ${summary.mismatched} lệch${partial ? ` - ${summary.total} trên ${bundle.caseCount} ca đã chạy` : ''}`}
+                {`${summary.matched} khớp, ${summary.mismatched} lệch${summary.pending > 0 ? `, ${summary.pending} chưa xác nhận` : ''}${partial ? ` - ${summary.total} trên ${bundle.caseCount} ca đã chạy` : ''}`}
               </p>
             )}
             {run?.status === 'compile_error' && (
@@ -201,13 +229,20 @@ function CaseTable({
       <div className="mt-3 empty:hidden">
         <RubricCoveragePanel coverage={detail.data?.rubricCoverage} />
       </div>
-      <Table container={{ className: 'mt-3' }} className="w-full min-w-[36rem] text-left text-small">
+      {/* Gói đã duyệt không còn ca chờ (trigger DB); bảng tự không vẽ gì khi gói không có ca chờ nào. */}
+      {!approved && detail.data && (
+        <div className="mt-3 empty:hidden">
+          <ResolveCasesPanel examSessionId={sessionId} bundleId={bundleId} cases={detail.data.cases} />
+        </div>
+      )}
+      <Table container={{ className: 'mt-3' }} className="w-full min-w-[44rem] text-left text-small">
         <caption className="sr-only">Bộ ca của gói test phiên bản này</caption>
         <TableHeader>
           <TableRow className="text-caption text-muted-foreground">
             <TableHead scope="col" className="w-16 py-1 pr-2">Nhóm</TableHead>
             <TableHead scope="col" className="w-24 py-1 pr-2">Input</TableHead>
             <TableHead scope="col" className="w-24 py-1 pr-2">Output mong đợi</TableHead>
+            <TableHead scope="col" className="w-28 py-1 pr-2">Đối chiếu hai đáp án</TableHead>
             <TableHead scope="col" className="min-w-[10rem] py-1 pr-2">Câu trong đề mà ca này kiểm</TableHead>
             <TableHead scope="col" className="w-32 py-1 pr-2">Chạy thử</TableHead>
             <TableHead scope="col" className="w-36 py-1"><span className="sr-only">Thao tác</span></TableHead>
@@ -223,8 +258,16 @@ function CaseTable({
                 <TableCell className="break-all py-1 pr-2 align-top font-mono text-caption">{c.input}</TableCell>
                 <TableCell className="break-all py-1 pr-2 align-top font-mono text-caption">{c.expectedOutput}</TableCell>
                 <TableCell className="py-1 pr-2 align-top">
+                  {c.crossCheck && (
+                    <div className="flex flex-col gap-0.5">
+                      <span>{crossCheckLabel(c.crossCheck)}</span>
+                      {c.resolvedChoice && <span className="text-caption text-muted-foreground">{resolvedChoiceLabel(c.resolvedChoice)}</span>}
+                    </div>
+                  )}
+                </TableCell>
+                <TableCell className="py-1 pr-2 align-top">
                   {c.autoDroppedReason ? (
-                    <span>Hệ thống đã bỏ ca này: {c.autoDroppedReason}</span>
+                    <span>{withDropPrefix('Hệ thống đã bỏ ca này: ', c.autoDroppedReason, c.resolvedChoice)}</span>
                   ) : c.constraintQuote ? (
                     <span className="italic text-muted-foreground">“{c.constraintQuote}”</span>
                   ) : (
@@ -234,6 +277,9 @@ function CaseTable({
                 <TableCell className="py-1 pr-2 align-top">
                   {c.autoDroppedReason ? (
                     '-'
+                  ) : c.crossCheck === 'pending' ? (
+                    // Hai đáp án còn bất đồng: chưa ai biết output nào đúng, nên KHÔNG nói khớp hay lệch dù máy đã chạy ca này.
+                    <span className="text-caption text-muted-foreground">Chưa xác nhận</span>
                   ) : verdict ? (
                     <div className="flex flex-col gap-0.5">
                       <Badge variant={verdict.tone === 'ok' ? 'success' : 'destructive'}>{verdict.label}</Badge>
