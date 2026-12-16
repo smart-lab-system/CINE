@@ -75,7 +75,7 @@
   - "đọc phiên bản HIỆN HÀNH của luật: INSERT thêm revision 2 với mô tả khác rồi đặt `current_revision_id`; kết quả mang mô tả mới";
   - "bỏ luật có `rubric_error.removed_at` khác null và luật không `active`";
   - "rubricId null → []"; "rubric của giảng viên khác → []";
-  - "`rubricIdOfProblem` trả `exam_problem.rubric_id` của câu; câu không tồn tại → null".
+  - "`rubricIdOfProblem` trả `exam_problem.rubric_id` của câu; câu không tồn tại → null; `problemId` null hay undefined → null (không truy vấn lỗi)".
 - [ ] **Step 6:** Chạy e2e. Expected: FAIL (hàm tải chưa có).
 - [ ] **Step 7: Cài đặt `loadRubricGroupIntents` và `rubricIdOfProblem`.** Truy vấn: bắt từ `rubric rb` (`rb.id = $2 AND rb.teacher_id = $1`), nối `rubric_error re` (`re.teacher_id = $1 AND re.rubric_name = rb.name AND re.removed_at IS NULL`), `error_rule r` (`r.id = re.error_rule_id AND r.state = 'active'`), `error_rule_revision v` (`v.id = r.current_revision_id`; cùng cách nối của `loadRuleSnapshots` ở `scoring/score-inputs.ts`); lọc `v.predicate->>'kind' = 'test_group_failed'`; chọn `v.predicate->>'group'`, `r.rule_key`, `v.name`, `v.description`; đưa qua `groupRuleRows`. `rubricId === null` → `[]` không truy vấn. Không đọc cột bí danh của phiên.
 - [ ] **Step 8:** Chạy lại e2e và `npx jest src/grading/problem/alias-read.import-scan.spec.ts`. Expected: PASS cả hai.
@@ -194,7 +194,7 @@
 **Files:**
 - Modify: `apps/web/src/lib/api/test-bundle.ts`, `apps/web/src/app/teacher/grading/_components/TestBundleList.tsx`, `BundleActions.tsx` (kết quả sinh cũng hiện độ phủ rubric, spec §5.7)
 - Create: `apps/web/src/app/teacher/grading/_components/RubricCoveragePanel.tsx`, `RubricCoveragePanel.test.tsx`
-- Test: `TestBundleList.test.tsx` (thêm một test)
+- Test: `TestBundleList.test.tsx` (thêm một test), `BundleActions.test.tsx` (thêm một test)
 
 **Interfaces:**
 - Produces: `export interface RubricCoverageEntry { group: string; ruleKeys: string[]; caseCount: number; agreedCount: number; pendingCount: number; notCheckedCount: number }`; `TestBundleDetail.rubricCoverage?: RubricCoverageEntry[]` và `GenerateResult.rubricCoverage?: RubricCoverageEntry[]` (tuỳ chọn: máy chủ cũ không gửi thì không vẽ gì); `RubricCoveragePanel({ coverage }: { coverage: RubricCoverageEntry[] | undefined })`.
@@ -208,7 +208,7 @@
   - "nhóm có ca mà `notCheckedCount` 0 và `agreedCount` 0 (không áp dụng) im lặng về đối chiếu";
   - `TestBundleList`: "hiện bảng độ phủ khi chi tiết gói mang `rubricCoverage`";
   - `BundleActions`: "kết quả sinh mang `rubricCoverage` thì hiện `RubricCoveragePanel` cho nó; không mang thì không hiện gì".
-- [ ] **Step 2:** Chạy `npx vitest run src/app/teacher/grading/_components/RubricCoveragePanel.test.tsx src/app/teacher/grading/_components/TestBundleList.test.tsx`. Expected: FAIL.
+- [ ] **Step 2:** Chạy `npx vitest run src/app/teacher/grading/_components/RubricCoveragePanel.test.tsx src/app/teacher/grading/_components/TestBundleList.test.tsx src/app/teacher/grading/_components/BundleActions.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Cài đặt** kiểu, `RubricCoveragePanel`, và đặt nó trong `TestBundleList` ngay trên bảng ca của gói đang mở, đọc `rubricCoverage` của chi tiết gói, và trong `BundleActions` dưới kết quả sinh, đọc `rubricCoverage` của kết quả sinh. Mỗi trạng thái truyền bằng chữ, không chỉ màu; không gọi API trực tiếp trong thân component.
 - [ ] **Step 4:** Chạy lại hai file test, rồi cả thư mục `_components`. Expected: PASS; mọi test đỏ có sẵn ở `main` vẫn nguyên (so với danh sách đỏ đã biết, không thêm file đỏ mới).
 - [ ] **Step 5: Chạy skill `cine-verify-ui`** cho màn chuẩn bị chấm: một gói có nhóm rubric 0 ca, một gói đủ ca, ở 390px và 1280px; 0 lỗi console, không tràn ngang. Ghi trạng thái nào CHƯA kiểm.
