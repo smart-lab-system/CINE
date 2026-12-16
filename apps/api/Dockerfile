@@ -19,7 +19,7 @@ ENV NODE_ENV=production
 COPY --from=build /app /app
 # JPlag CLI: jar gitignore nên tải SAU copy tree; JRE cho `java -jar`.
 ARG JPLAG_VERSION=6.3.0
-RUN apk add --no-cache openjdk21-jre-headless curl \
+RUN apk add --no-cache openjdk25-jdk curl \
   && mkdir -p /app/apps/api/tools/jplag \
   && curl -fsSL -o /app/apps/api/tools/jplag/jplag.jar \
     "https://github.com/jplag/JPlag/releases/download/v${JPLAG_VERSION}/jplag-${JPLAG_VERSION}-jar-with-dependencies.jar"
