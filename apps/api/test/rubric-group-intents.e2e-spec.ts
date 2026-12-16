@@ -124,6 +124,14 @@ describe('đọc ý định nhóm test của rubric (đợt 1)', () => {
     expect(await loadRubricGroupIntents(ds.manager, other, ctx.rubricId)).toEqual([]);
   });
 
+  it('rubric theo câu hỏi (kind qs) dù có luật test_group_failed gắn vào → []: chấm qs không đánh giá luật', async () => {
+    const { ctx, rubricName } = await sessionWithRubric('rgi-qs');
+    await ruleInRubric(ctx.teacherId, rubricName, 'sai_bien_am_qs', { kind: 'test_group_failed', group: 'bien_am' });
+    await ds.query(`UPDATE examcollect.rubric SET kind = 'qs' WHERE id = $1`, [ctx.rubricId]);
+
+    expect(await loadRubricGroupIntents(ds.manager, ctx.teacherId, ctx.rubricId)).toEqual([]);
+  });
+
   it('rubric không có luật máy nào → []', async () => {
     const { ctx, rubricName } = await sessionWithRubric('rgi-khong-luat');
     await ruleInRubric(ctx.teacherId, rubricName, 'chi_goi_ham', { kind: 'calls_function', name: 'f' });

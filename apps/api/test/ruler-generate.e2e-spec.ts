@@ -1150,6 +1150,22 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
       return { sessionId, keys };
     }
 
+    it('rubric của câu là kind qs dù có luật test_group_failed: không rubricGroups cho model, rubricCoverage rỗng, không cảnh báo thêm', async () => {
+      const { sessionId } = await sessionWithRubric([{ key: 'sai_bien_am', group: 'Biên âm' }]);
+      await ds.query(
+        `UPDATE examcollect.rubric SET kind = 'qs' WHERE id = (SELECT rubric_id FROM examcollect.exam_problem WHERE exam_session_id = $1 AND ordinal = 1)`,
+        [sessionId],
+      );
+      provider.next = async () => outcome(proposal({ cases: rubricCases() }));
+
+      const res = await post(rubricWho, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(provider.calls[0].rubricGroups).toBeUndefined();
+      expect(res.body.rubricCoverage).toEqual([]);
+      expect((res.body.warnings as string[]).some((w) => /không đo được/.test(w))).toBe(false);
+    });
+
     it('phiên có rubric hai luật máy: model nhận rubricGroups với tên nhóm và mô tả của luật', async () => {
       const { sessionId, keys } = await sessionWithRubric([
         { key: 'sai_bien_am', group: 'Biên âm' },

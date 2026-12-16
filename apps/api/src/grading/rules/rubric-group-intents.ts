@@ -52,6 +52,8 @@ export function groupRuleRows(rows: GroupRuleRow[]): RubricGroupIntent[] {
  * Các luật máy (`test_group_failed`) ĐANG DÙNG trong rubric `rubricId` của giảng viên `teacherId`, gom theo nhóm.
  * Cùng cách nối với `loadRuleSnapshots` (`scoring/score-inputs.ts`): dòng áp dụng chưa gỡ, luật `active`, bản sửa HIỆN HÀNH.
  * `rubricId === null` → `[]` và không truy vấn. Rubric của giảng viên khác → `[]`. Không đọc cột bí danh của phiên.
+ * Rubric theo câu hỏi (`kind = 'qs'`) → `[]`: chấm qs không bao giờ đánh giá luật (`score.service` rẽ sang `computeQsScore`),
+ * nên một luật gắn vào bước qs không làm nhóm nào "đo được" hay "không đo được".
  */
 export async function loadRubricGroupIntents(
   m: EntityManager,
@@ -67,6 +69,7 @@ export async function loadRubricGroupIntents(
        JOIN examcollect.error_rule r ON r.id = re.error_rule_id AND r.state = 'active'
        JOIN examcollect.error_rule_revision v ON v.id = r.current_revision_id
       WHERE rb.id = $2 AND rb.teacher_id = $1
+        AND rb.kind <> 'qs'
         AND v.predicate->>'kind' = 'test_group_failed'
         AND v.predicate->>'group' IS NOT NULL`,
     [teacherId, rubricId],
