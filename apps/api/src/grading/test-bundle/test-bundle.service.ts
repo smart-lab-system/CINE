@@ -7,6 +7,7 @@ import { ensureDefaultProblem, setProblemTestBundle } from '../problem/resolve-p
 import { assertBundleRouteAllowed, assertSessionRouteAllowed } from '../problem/session-route-guard';
 import { lockTeacherScoring } from '../scoring/teacher-lock';
 import { computeRubricCoverage } from '../rules/rubric-coverage';
+import type { CaseCrossCheck, ResolvedChoice } from './cross-check-types';
 import { loadRubricGroupIntents, rubricIdOfProblem } from '../rules/rubric-group-intents';
 
 /**
@@ -22,7 +23,29 @@ export interface BundleCaseInput {
   constraintQuote?: string | null;
   /** Lý do hệ thống tự bỏ ca này. Phải đi theo ca khi chép sang phiên bản mới: mất nó là ca bị bỏ sống lại thành ca thật. */
   autoDroppedReason?: string | null;
+  /**
+   * Đợt 2 (đối chiếu hai đáp án). Chỉ do MÁY CHỦ đặt: `TestCaseDto` (đầu vào của giảng viên) không có ba trường này.
+   * Vắng = null = ca chưa từng qua đối chiếu (gói cũ, ca giảng viên tự viết).
+   */
+  crossCheck?: CaseCrossCheck | null;
+  checkOutput?: string | null;
+  resolvedChoice?: ResolvedChoice | null;
 }
+
+/** Một hàng `grading_test_case` như SQL trả về, đủ cho mọi đường đọc/chép ca của service này. */
+interface CaseRow {
+  case_key: string;
+  group: string;
+  input: string;
+  expected_output: string;
+  constraint_quote: string | null;
+  auto_dropped_reason: string | null;
+  cross_check: CaseCrossCheck | null;
+  check_output: string | null;
+  resolved_choice: ResolvedChoice | null;
+}
+
+const CASE_COLUMNS = `case_key, "group", input, expected_output, constraint_quote, auto_dropped_reason, cross_check, check_output, resolved_choice`;
 
 /**
  * Gói test có phiên bản của MỘT phiên (§14.1). Raw SQL qua `DataSource`,
@@ -56,7 +79,8 @@ export class TestBundleService {
       } else {
         await assertBundleRouteAllowed(manager, examSessionId);
       }
-      const origin = await this.originFor(manager, examSessionId, dto.derivedFromBundleId);
+      const derived = await this.loadDerivedSource(manager, examSessionId, dto.derivedFromBundleId);
+      const origin = derived?.origin ?? 'teacher';
       const version = await this.nextVersion(manager, examSessionId);
       const problemId = dto.problemId ?? (await ensureDefaultProblem(manager, examSessionId));
       if (dto.problemId !== undefined) {
@@ -67,7 +91,7 @@ export class TestBundleService {
          VALUES ($1, $2, $5, $3, $4, $6::jsonb) RETURNING id, version`,
         [examSessionId, version, teacherId, problemId, origin, harness === null ? null : JSON.stringify(harness)],
       );
-      await this.insertCases(manager, bundle.id, dto.cases);
+      await this.insertCases(manager, bundle.id, derived ? this.carryCrossCheck(dto.cases, derived.cases) : dto.cases);
       return { id: bundle.id as string, version: bundle.version as number };
     });
   }
@@ -82,17 +106,51 @@ export class TestBundleService {
   }
 
   /**
-   * Origin của phiên bản mới: `teacher` khi không dẫn xuất từ đâu; ngược lại là origin của gói gốc, KHÔNG phải `teacher`. Gói
-   * gốc không thuộc phiên là 404, không rò sự tồn tại của gói phiên khác.
+   * Gói gốc mà phiên bản mới dẫn xuất (null khi không dẫn xuất): origin để kế thừa (`teacher` khi không dẫn xuất từ đâu; ngược
+   * lại là origin của gói gốc, KHÔNG phải `teacher`) và các ca của nó kèm trạng thái đối chiếu. Gói gốc không thuộc phiên là
+   * 404, không rò sự tồn tại của gói phiên khác. Gói gốc còn ca `pending` là 409: ca chờ chỉ thành ca thường qua route xác
+   * nhận, và một phiên bản dẫn xuất chép ca đó ra ngoài đường ấy sẽ biến một output chưa ai chốt thành thước.
    */
-  private async originFor(manager: EntityManager, examSessionId: string, derivedFromBundleId: string | undefined): Promise<string> {
-    if (derivedFromBundleId === undefined) return 'teacher';
+  private async loadDerivedSource(
+    manager: EntityManager,
+    examSessionId: string,
+    derivedFromBundleId: string | undefined,
+  ): Promise<{ origin: string; cases: Map<string, CaseRow> } | null> {
+    if (derivedFromBundleId === undefined) return null;
     const [source] = await manager.query(
       `SELECT origin FROM examcollect.grading_test_bundle WHERE id = $1 AND exam_session_id = $2`,
       [derivedFromBundleId, examSessionId],
     );
     if (!source) throw new NotFoundException(`Gói gốc ${derivedFromBundleId} không thuộc phiên này.`);
-    return source.origin as string;
+    const rows: CaseRow[] = await manager.query(
+      `SELECT ${CASE_COLUMNS} FROM examcollect.grading_test_case WHERE bundle_id = $1`,
+      [derivedFromBundleId],
+    );
+    const pending = rows.filter((r) => r.cross_check === 'pending').length;
+    if (pending > 0) {
+      throw new ConflictException(
+        `Gói gốc ${derivedFromBundleId} còn ${pending} ca chờ xác nhận — hãy xác nhận các ca chờ trước, rồi mới tạo phiên bản mới.`,
+      );
+    }
+    return { origin: source.origin as string, cases: new Map(rows.map((r) => [r.case_key, r])) };
+  }
+
+  /**
+   * Ca của phiên bản dẫn xuất GIỮ trạng thái đối chiếu của ca gốc chỉ khi `input` VÀ `expectedOutput` bằng đúng chuỗi của nó:
+   * sửa một trong hai là một ca khác, chưa ai đối chiếu. Ca thêm tay (khoá mới) và ca hệ thống đã tự bỏ ở gói gốc (nay thành
+   * ca chấm được) cũng không mang trạng thái cũ.
+   */
+  private carryCrossCheck(cases: BundleCaseInput[], source: Map<string, CaseRow>): BundleCaseInput[] {
+    return cases.map((c) => {
+      const old = source.get(c.caseKey);
+      const same =
+        old !== undefined &&
+        old.auto_dropped_reason === null &&
+        old.cross_check !== null &&
+        old.input === c.input &&
+        old.expected_output === c.expectedOutput;
+      return same ? { ...c, crossCheck: old.cross_check, checkOutput: old.check_output, resolvedChoice: old.resolved_choice } : c;
+    });
   }
 
   /**
@@ -107,7 +165,15 @@ export class TestBundleService {
    */
   async createGeneratedWithin(
     manager: EntityManager,
-    input: { sessionId: string; teacherId: string; origin: 'generated' | 'from_model_answer'; cases: BundleCaseInput[]; harness?: JavaHarness | null },
+    input: {
+      sessionId: string;
+      teacherId: string;
+      origin: 'generated' | 'from_model_answer';
+      cases: BundleCaseInput[];
+      harness?: JavaHarness | null;
+      /** Dòng chạy (`grading_test_run`) đã sinh gói này; null với gói không do một lượt sinh tạo. Ghi lúc INSERT, không đổi sau đó. */
+      sourceRunId?: string | null;
+    },
   ): Promise<{ id: string; version: number }> {
     if (!input.cases.some((c) => !c.autoDroppedReason)) {
       throw new ConflictException('Không còn ca nào chấm được sau khi lọc — không ghi gói. Một gói test phải còn ít nhất một ca.');
@@ -117,9 +183,9 @@ export class TestBundleService {
     const problemId = await ensureDefaultProblem(manager, input.sessionId);
     const harness = input.harness ?? null;
     const [bundle] = await manager.query(
-      `INSERT INTO examcollect.grading_test_bundle (exam_session_id, version, origin, created_by, problem_id, harness)
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb) RETURNING id, version`,
-      [input.sessionId, version, input.origin, input.teacherId, problemId, harness === null ? null : JSON.stringify(harness)],
+      `INSERT INTO examcollect.grading_test_bundle (exam_session_id, version, origin, created_by, problem_id, harness, source_run_id)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7) RETURNING id, version`,
+      [input.sessionId, version, input.origin, input.teacherId, problemId, harness === null ? null : JSON.stringify(harness), input.sourceRunId ?? null],
     );
     await this.insertCases(manager, bundle.id, input.cases);
     return { id: bundle.id as string, version: bundle.version as number };
@@ -134,6 +200,18 @@ export class TestBundleService {
     }
     return this.ds.transaction(async (m) => {
       await assertBundleRouteAllowed(m, examSessionId);
+      // Gói còn ca chờ không duyệt được: trigger `guard_test_bundle_no_pending_approve` là lưới cuối, và mã lỗi nó ném không
+      // được map (thành 500), nên kiểm ở đây để giảng viên nhận 409 nói rõ còn bao nhiêu ca. Ca của một gói không đổi sau
+      // INSERT (bảng chỉ thêm), nên con số này không đổi giữa lúc đếm và lúc UPDATE.
+      const [{ pending }] = await m.query(
+        `SELECT count(*)::int AS pending FROM examcollect.grading_test_case WHERE bundle_id = $1 AND cross_check = 'pending'`,
+        [bundleId],
+      );
+      if (pending > 0) {
+        throw new ConflictException(
+          `Gói test ${bundleId} còn ${pending} ca chờ xác nhận — xác nhận từng ca trước khi duyệt.`,
+        );
+      }
       await m.query(
         `UPDATE examcollect.grading_test_bundle SET approved_by = $1, approved_at = now() WHERE id = $2`,
         [teacherId, bundleId],
@@ -182,19 +260,10 @@ export class TestBundleService {
 
     return this.ds.transaction(async (manager) => {
       await assertBundleRouteAllowed(manager, examSessionId);
-      const rows: {
-        case_key: string;
-        group: string;
-        input: string;
-        expected_output: string;
-        constraint_quote: string | null;
-        auto_dropped_reason: string | null;
-      }[] =
-        await manager.query(
-          `SELECT case_key, "group", input, expected_output, constraint_quote, auto_dropped_reason
-             FROM examcollect.grading_test_case WHERE bundle_id = $1 ORDER BY case_key`,
-          [bundleId],
-        );
+      const rows: CaseRow[] = await manager.query(
+        `SELECT ${CASE_COLUMNS} FROM examcollect.grading_test_case WHERE bundle_id = $1 ORDER BY case_key`,
+        [bundleId],
+      );
       const kept = rows.filter((r) => r.case_key !== caseKey);
       if (kept.length === rows.length) {
         // "Không có ca đó" khác "bỏ được rồi": giảng viên cần biết là cái nào.
@@ -215,9 +284,10 @@ export class TestBundleService {
       // Harness của gói Java đi cùng mọi phiên bản: mất nó thì chạy thử bị 409 và đường chấm Java đổi sang đọc mã.
       const harness = bundle.harness ? JSON.stringify(bundle.harness) : null;
       const [next] = await manager.query(
-        `INSERT INTO examcollect.grading_test_bundle (exam_session_id, version, origin, created_by, problem_id, harness)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb) RETURNING id, version`,
-        [examSessionId, version, bundle.origin, bundle.created_by, problemId, harness],
+        `INSERT INTO examcollect.grading_test_bundle (exam_session_id, version, origin, created_by, problem_id, harness, source_run_id)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7) RETURNING id, version`,
+        // `source_run_id` đi cùng mọi phiên bản: bỏ ca một gói còn ca chờ rồi xác nhận xong vẫn phải tìm ra đáp án đã sinh ra nó.
+        [examSessionId, version, bundle.origin, bundle.created_by, problemId, harness, bundle.source_run_id ?? null],
       );
       await this.insertCases(
         manager,
@@ -229,6 +299,10 @@ export class TestBundleService {
           expectedOutput: r.expected_output,
           constraintQuote: r.constraint_quote,
           autoDroppedReason: r.auto_dropped_reason,
+          // Thiếu một trong ba cột này ở đây là mất trạng thái đối chiếu khi bỏ ca.
+          crossCheck: r.cross_check,
+          checkOutput: r.check_output,
+          resolvedChoice: r.resolved_choice,
         })),
       );
       return { id: next.id as string, version: next.version as number };
@@ -236,9 +310,17 @@ export class TestBundleService {
   }
 
   async list(examSessionId: string) {
-    const rows: { id: string; version: number; approved_at: string | null; origin: string; case_count: number }[] =
+    const rows: {
+      id: string;
+      version: number;
+      approved_at: string | null;
+      origin: string;
+      case_count: number;
+      pending_count: number;
+    }[] =
       await this.ds.query(
-        `SELECT b.id, b.version, b.approved_at, b.origin, COUNT(c.id)::int AS case_count
+        `SELECT b.id, b.version, b.approved_at, b.origin, COUNT(c.id)::int AS case_count,
+                COUNT(c.id) FILTER (WHERE c.cross_check = 'pending')::int AS pending_count
            FROM examcollect.grading_test_bundle b
            LEFT JOIN examcollect.grading_test_case c ON c.bundle_id = b.id AND c.auto_dropped_reason IS NULL
           WHERE b.exam_session_id = $1
@@ -251,6 +333,7 @@ export class TestBundleService {
       approvedAt: r.approved_at,
       origin: r.origin,
       caseCount: r.case_count,
+      pendingCount: r.pending_count,
     }));
   }
 
@@ -260,24 +343,15 @@ export class TestBundleService {
    */
   async get(examSessionId: string, bundleId: string, teacherId: string) {
     const bundle = await this.findOwnedBundle(examSessionId, bundleId);
-    const rows: {
-      case_key: string;
-      group: string;
-      input: string;
-      expected_output: string;
-      constraint_quote: string | null;
-      auto_dropped_reason: string | null;
-    }[] =
-      await this.ds.query(
-        `SELECT case_key, "group", input, expected_output, constraint_quote, auto_dropped_reason
-           FROM examcollect.grading_test_case WHERE bundle_id = $1 ORDER BY case_key`,
-        [bundleId],
-      );
+    const rows: CaseRow[] = await this.ds.query(
+      `SELECT ${CASE_COLUMNS} FROM examcollect.grading_test_case WHERE bundle_id = $1 ORDER BY case_key`,
+      [bundleId],
+    );
     const rubricId = await rubricIdOfProblem(this.ds.manager, bundle.problem_id as string | null);
     const intents = await loadRubricGroupIntents(this.ds.manager, teacherId, rubricId);
     const rubricCoverage = computeRubricCoverage(
       intents,
-      rows.map((r) => ({ group: r.group, autoDropped: r.auto_dropped_reason !== null })),
+      rows.map((r) => ({ group: r.group, autoDropped: r.auto_dropped_reason !== null, crossCheck: r.cross_check })),
     );
     return {
       id: bundle.id,
@@ -285,6 +359,7 @@ export class TestBundleService {
       approvedAt: bundle.approved_at,
       harness: bundle.harness ?? null,
       rubricCoverage,
+      pendingCount: rows.filter((r) => r.cross_check === 'pending').length,
       cases: rows.map((r) => ({
         caseKey: r.case_key,
         group: r.group,
@@ -292,6 +367,9 @@ export class TestBundleService {
         expectedOutput: r.expected_output,
         constraintQuote: r.constraint_quote,
         autoDroppedReason: r.auto_dropped_reason,
+        crossCheck: r.cross_check,
+        checkOutput: r.check_output,
+        resolvedChoice: r.resolved_choice,
       })),
     };
   }
@@ -314,9 +392,21 @@ export class TestBundleService {
   private async insertCases(manager: EntityManager, bundleId: string, cases: BundleCaseInput[]): Promise<void> {
     for (const c of cases) {
       await manager.query(
-        `INSERT INTO examcollect.grading_test_case (bundle_id, case_key, "group", input, expected_output, constraint_quote, auto_dropped_reason)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [bundleId, c.caseKey, c.group, c.input, c.expectedOutput, c.constraintQuote ?? null, c.autoDroppedReason ?? null],
+        `INSERT INTO examcollect.grading_test_case
+           (bundle_id, case_key, "group", input, expected_output, constraint_quote, auto_dropped_reason, cross_check, check_output, resolved_choice)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          bundleId,
+          c.caseKey,
+          c.group,
+          c.input,
+          c.expectedOutput,
+          c.constraintQuote ?? null,
+          c.autoDroppedReason ?? null,
+          c.crossCheck ?? null,
+          c.checkOutput ?? null,
+          c.resolvedChoice ?? null,
+        ],
       );
     }
   }
@@ -324,7 +414,7 @@ export class TestBundleService {
   /** Gói phải thuộc ĐÚNG phiên được truyền vào (Review Focus #3). */
   private async findOwnedBundle(examSessionId: string, bundleId: string) {
     const [bundle] = await this.ds.query(
-      `SELECT id, version, origin, created_by, approved_at, problem_id, harness FROM examcollect.grading_test_bundle
+      `SELECT id, version, origin, created_by, approved_at, problem_id, harness, source_run_id FROM examcollect.grading_test_bundle
         WHERE id = $1 AND exam_session_id = $2`,
       [bundleId, examSessionId],
     );

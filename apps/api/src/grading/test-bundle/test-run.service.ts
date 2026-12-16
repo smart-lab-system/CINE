@@ -15,6 +15,7 @@ import { StorageService } from '../../storage/storage.service';
 import { GradingReferenceService } from '../grading-reference.service';
 import { INVESTIGATOR_DEPS, InvestigatorDeps } from '../pipeline/investigator-deps';
 import { resolveProblemConfig } from '../problem/resolve-problem-config';
+import type { CaseCrossCheck } from './cross-check-types';
 import { buildExecRequest, MAX_CASES_PER_JOB, RunStatus, RunSummary, summarizeExec } from './run-source';
 import { TestBundleService } from './test-bundle.service';
 import { TestRunStore } from './test-run.store';
@@ -22,7 +23,11 @@ import { TestRunStore } from './test-run.store';
 export interface TestRunResult {
   runId: string;
   status: RunStatus;
-  cases: RunSummary['cases'];
+  /**
+   * `crossCheck` là trạng thái đối chiếu hai đáp án của ca GÓI (đợt 2), gắn vào để giao diện không nói "đạt" với ca còn chờ
+   * xác nhận. Nó KHÔNG vào cột `grading_test_run.cases`: dòng chạy là chứng cứ về những gì sandbox đã đo.
+   */
+  cases: (RunSummary['cases'][number] & { crossCheck: CaseCrossCheck | null })[];
   /** Chỉ có khi `compile_error`; không lưu. */
   compileLog?: string;
 }
@@ -136,10 +141,11 @@ export class TestRunService {
     if (summary.status === 'unavailable') {
       throw new ServiceUnavailableException('Máy chạy bài không phản hồi — thử lại sau.');
     }
+    const crossCheckOf = new Map(bundle.cases.map((c) => [c.caseKey, c.crossCheck]));
     return {
       runId,
       status: summary.status,
-      cases: summary.cases,
+      cases: summary.cases.map((c) => ({ ...c, crossCheck: crossCheckOf.get(c.name) ?? null })),
       ...(summary.compileLog !== null ? { compileLog: summary.compileLog } : {}),
     };
   }
