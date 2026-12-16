@@ -104,7 +104,7 @@ describe('Test bundle — tạo, duyệt, ghim (e2e)', () => {
       .set(as(owner.token));
     expect(list.status).toBe(200);
     expect(list.body).toEqual([
-      { id: bundleId, version: 1, approvedAt: null, origin: 'teacher', caseCount: 1 },
+      { id: bundleId, version: 1, approvedAt: null, origin: 'teacher', caseCount: 1, pendingCount: 0 },
     ]);
 
     const detail = await request(app.getHttpServer())
@@ -119,8 +119,20 @@ describe('Test bundle — tạo, duyệt, ghim (e2e)', () => {
       harness: null,
       // Độ phủ rubric (đợt 1): phiên seed này chưa có luật máy nào trong rubric nên danh sách rỗng.
       rubricCoverage: [],
+      // Đối chiếu hai đáp án (đợt 2): gói tạo tay chưa từng qua đối chiếu nên không có ca chờ và ba trường trạng thái là null.
+      pendingCount: 0,
       cases: [
-        { caseKey: 'ca1', group: 'public', input: '1\n', expectedOutput: '1\n', constraintQuote: null, autoDroppedReason: null },
+        {
+          caseKey: 'ca1',
+          group: 'public',
+          input: '1\n',
+          expectedOutput: '1\n',
+          constraintQuote: null,
+          autoDroppedReason: null,
+          crossCheck: null,
+          checkOutput: null,
+          resolvedChoice: null,
+        },
       ],
     });
   });
@@ -495,7 +507,7 @@ describe('Test bundle — tạo, duyệt, ghim (e2e)', () => {
       expect(alias.test_bundle_id).toBeNull();
 
       const list = await request(app.getHttpServer()).get(`/exam-sessions/${session.sessionId}/test-bundles`).set(as(owner.token));
-      expect(list.body).toEqual([{ id: made.id, version: 1, approvedAt: null, origin: 'from_model_answer', caseCount: 1 }]);
+      expect(list.body).toEqual([{ id: made.id, version: 1, approvedAt: null, origin: 'from_model_answer', caseCount: 1, pendingCount: 0 }]);
       const detail = await request(app.getHttpServer()).get(`/exam-sessions/${session.sessionId}/test-bundles/${made.id}`).set(as(owner.token));
       expect(detail.body.cases.map((c: { caseKey: string; autoDroppedReason: string | null; constraintQuote: string | null }) => [c.caseKey, c.autoDroppedReason, c.constraintQuote])).toEqual([
         ['bi-bo', 'không trích được câu nào trong đề', null],

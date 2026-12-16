@@ -69,7 +69,7 @@ describe('ReferenceForm (spec §3.7 - replaces GradingReferenceDialog, same writ
     const stamp = (iso: string) => new Date(iso).toLocaleString('vi-VN');
     const sources = (over: Record<string, unknown> = {}) => ({
       question: { present: true, kind: 'teacher_upload' as const, fileName: 'de-thi-cuoi-ky.pdf', setAt: '2026-09-29T01:14:00.000Z' },
-      modelAnswer: { present: true, kind: 'authoring' as const, fileName: 'dap-an-va-test.docx', setAt: '2026-09-29T01:05:00.000Z', unverified: true },
+      modelAnswer: { present: true, kind: 'authoring' as const, fileName: 'dap-an-va-test.docx', setAt: '2026-09-29T01:05:00.000Z', unverified: true, refuted: false },
       ...over,
     });
     const withSources = (s = sources()) => ({ ...readiness, hasQuestion: true, hasModelAnswer: true, sources: s });
@@ -106,7 +106,7 @@ describe('ReferenceForm (spec §3.7 - replaces GradingReferenceDialog, same writ
     it('a note is not called an upload', () => {
       renderForm({
         readiness: withSources(sources({
-          modelAnswer: { present: true, kind: 'teacher_upload' as const, fileName: null, setAt: '2026-09-29T02:00:00.000Z', unverified: false },
+          modelAnswer: { present: true, kind: 'teacher_upload' as const, fileName: null, setAt: '2026-09-29T02:00:00.000Z', unverified: false, refuted: false },
         })),
       });
       expect(screen.getByText(`Nguồn: bạn ghi chú lúc ${stamp('2026-09-29T02:00:00.000Z')}.`)).toBeInTheDocument();
@@ -127,7 +127,7 @@ describe('ReferenceForm (spec §3.7 - replaces GradingReferenceDialog, same writ
       modelAnswerNote: 'chấp nhận Outbox',
       sources: {
         question: { present: true, kind: 'teacher_upload' as const, fileName: 'de-thi-cuoi-ky.pdf', setAt: '2026-09-29T01:14:00.000Z' },
-        modelAnswer: { present: true, kind: 'authoring' as const, fileName: 'dap-an.docx', setAt: '2026-09-29T01:05:00.000Z', unverified: true },
+        modelAnswer: { present: true, kind: 'authoring' as const, fileName: 'dap-an.docx', setAt: '2026-09-29T01:05:00.000Z', unverified: true, refuted: false },
       },
     };
 
@@ -265,5 +265,78 @@ describe('ReferenceForm (spec §3.7 - replaces GradingReferenceDialog, same writ
       resolvePut({ ok: true });
       await waitFor(() => expect(saveMock).toHaveBeenCalled());
     });
+  });
+});
+
+// Đợt 2: giảng viên đã chọn output khác đáp án mẫu của hệ thống ở một ca chờ → đáp án đó bị bác. Câu "chưa từng chạy thử" sẽ nói SAI
+// (nó đã chạy, và đã bị đối chiếu thua), nên chỗ đó phải đổi câu, không được xếp hai câu cạnh nhau.
+describe('ReferenceForm - đáp án mẫu đã bị bác (đợt 2)', () => {
+  const REFUTED = /đáp án mẫu của hệ thống đã bị bác/i;
+  const sourcesWith = (refuted: boolean) => ({
+    question: { present: true, kind: 'teacher_upload' as const, fileName: 'de-thi-cuoi-ky.pdf', setAt: '2026-09-29T01:14:00.000Z' },
+    modelAnswer: { present: true, kind: 'authoring' as const, fileName: 'dap-an.docx', setAt: '2026-09-29T01:05:00.000Z', unverified: true, refuted },
+  });
+  const withRefuted = (refuted: boolean) => ({ ...readiness, hasQuestion: true, hasModelAnswer: true, sources: sourcesWith(refuted) });
+
+  it('biểu mẫu sửa: bị bác thì nói "đã bị bác" và KHÔNG nói "chưa từng chạy thử"', () => {
+    renderForm({ readiness: withRefuted(true), hasPinnedBundle: false });
+    const band = screen.getByRole('status');
+    expect(band).toHaveTextContent(REFUTED);
+    expect(band).toHaveTextContent(/về giảng viên/);
+    expect(band).not.toHaveTextContent(/chưa từng chạy thử/);
+  });
+
+  it('biểu mẫu sửa: bị bác thì có gói ghim cũng không đổi câu, và vẫn đúng một dải cảnh báo', () => {
+    renderForm({ readiness: withRefuted(true), hasPinnedBundle: true });
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.getByRole('status')).toHaveTextContent(REFUTED);
+    expect(screen.getByRole('status')).not.toHaveTextContent(/chưa từng chạy thử/);
+  });
+
+  it('chỉ xem: bị bác thì cũng nói "đã bị bác", không nói "chưa từng chạy thử"', () => {
+    renderForm({ readiness: withRefuted(true), readOnly: true });
+    expect(screen.getByRole('status')).toHaveTextContent(REFUTED);
+    expect(screen.getByRole('status')).not.toHaveTextContent(/chưa từng chạy thử/);
+  });
+
+  it('chưa kiểm chứng nhưng KHÔNG bị bác: giữ câu cũ, không nói "đã bị bác"', () => {
+    renderForm({ readiness: withRefuted(false), hasPinnedBundle: false });
+    expect(screen.getByRole('status')).toHaveTextContent(/chưa từng chạy thử/);
+    expect(screen.getByRole('status')).not.toHaveTextContent(REFUTED);
+  });
+
+  it('chỉ xem, chưa kiểm chứng và không bị bác: giữ câu cũ', () => {
+    renderForm({ readiness: withRefuted(false), readOnly: true });
+    expect(screen.getByRole('status')).toHaveTextContent(/chưa từng chạy thử/);
+    expect(screen.getByRole('status')).not.toHaveTextContent(REFUTED);
+  });
+
+  // Đáp án sinh từ đề là MÃ NGUỒN (cột nguồn), không phải file hay ghi chú, nên `present` là false - mà chính nó là thứ bị bác.
+  // Dải cảnh báo không được phụ thuộc `present` khi đã bị bác, không thì giảng viên chỉ thấy câu ở đầu trang mà không thấy ở nơi quản lý đáp án.
+  it('đáp án sinh từ đề (không có file/ghi chú, present false) bị bác vẫn hiện dải "đã bị bác" ở biểu mẫu sửa', () => {
+    const generatedOnly = {
+      ...withRefuted(true),
+      sources: { ...sourcesWith(true), modelAnswer: { present: false, kind: 'authoring' as const, fileName: null, setAt: '2026-09-29T01:05:00.000Z', unverified: true, refuted: true } },
+    };
+    renderForm({ readiness: generatedOnly });
+    expect(screen.getByRole('status')).toHaveTextContent(REFUTED);
+  });
+
+  it('cùng trường hợp đó ở chế độ chỉ xem', () => {
+    const generatedOnly = {
+      ...withRefuted(true),
+      sources: { ...sourcesWith(true), modelAnswer: { present: false, kind: 'authoring' as const, fileName: null, setAt: '2026-09-29T01:05:00.000Z', unverified: true, refuted: true } },
+    };
+    renderForm({ readiness: generatedOnly, readOnly: true });
+    expect(screen.getByRole('status')).toHaveTextContent(REFUTED);
+  });
+
+  it('không có file/ghi chú và KHÔNG bị bác: vẫn không có dải nào (hành vi cũ)', () => {
+    const none = {
+      ...withRefuted(false),
+      sources: { ...sourcesWith(false), modelAnswer: { present: false, kind: 'authoring' as const, fileName: null, setAt: null, unverified: true, refuted: false } },
+    };
+    renderForm({ readiness: none });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

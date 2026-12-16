@@ -6,7 +6,9 @@ import { RolesGuard } from '../../auth/roles.guard';
 import { ExamSessionService } from '../../exam-session/exam-session.service';
 import { CreateTestBundleDto } from './dto/create-test-bundle.dto';
 import { DropTestCaseDto } from './dto/drop-test-case.dto';
+import { ResolveCasesDto } from './dto/resolve-cases.dto';
 import { RunTestBundleDto } from './dto/run-test-bundle.dto';
+import { TestBundleResolveService } from './test-bundle-resolve.service';
 import { TestBundleService } from './test-bundle.service';
 import { TestRunService } from './test-run.service';
 
@@ -19,6 +21,7 @@ import { TestRunService } from './test-run.service';
 export class TestBundleController {
   constructor(
     private readonly bundles: TestBundleService,
+    private readonly resolver: TestBundleResolveService,
     private readonly runs: TestRunService,
     private readonly examSessions: ExamSessionService,
   ) {}
@@ -100,5 +103,22 @@ export class TestBundleController {
   ) {
     const session = await this.examSessions.findEntityForOwner(id, req.user!.sub);
     return this.bundles.dropCase(session.id, bundleId, dto.caseKey);
+  }
+
+  /**
+   * Xác nhận MỌI ca chờ của gói trong một lần (đợt 2): một phiên bản mới cho cả lô, phiên bản cũ nguyên vẹn. `refuted` cho biết có ca
+   * nào giảng viên chọn output của lượt kiểm (hay tự gõ khác đáp án chính).
+   */
+  @Post('exam-sessions/:id/test-bundles/:bundleId/resolve-cases')
+  @Roles('teacher')
+  @HttpCode(201)
+  async resolveCases(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('bundleId', ParseUUIDPipe) bundleId: string,
+    @Body() dto: ResolveCasesDto,
+    @Req() req: Request,
+  ) {
+    const session = await this.examSessions.findEntityForOwner(id, req.user!.sub);
+    return this.resolver.resolveCases(session, bundleId, req.user!.sub, dto);
   }
 }

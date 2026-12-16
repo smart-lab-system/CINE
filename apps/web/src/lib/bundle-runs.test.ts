@@ -71,12 +71,27 @@ describe('kết quả chạy thử theo phiên bản gói (G2b-R)', () => {
       { name: 'b', status: 'fail', ms: 1, diff: 'x' },
       { name: 'c', status: 'timeout', ms: 1000, diff: null },
     ] })).b1;
-    expect(summarizeRun(entry)).toEqual({ matched: 1, mismatched: 2, total: 3 });
+    expect(summarizeRun(entry)).toEqual({ matched: 1, mismatched: 2, total: 3, pending: 0 });
   });
 
   it('nhãn của từng trạng thái ca: pass là Khớp, fail là Lệch, các trạng thái khác nêu nguyên văn', () => {
     expect(caseVerdict('pass')).toEqual({ label: 'Khớp', tone: 'ok' });
     expect(caseVerdict('fail')).toEqual({ label: 'Lệch', tone: 'bad' });
     expect(caseVerdict('timeout')).toEqual({ label: 'Lỗi chạy: timeout', tone: 'bad' });
+  });
+});
+
+describe('summarizeRun - ca chờ xác nhận (đợt 2)', () => {
+  const caseOf = (name: string, status: string, crossCheck?: 'pending' | 'agreed' | null) => ({ name, status, ms: 1, diff: null, crossCheck });
+
+  it('ca `pending` không được tính vào số khớp hay lệch dù máy chạy ra pass hay fail; có số riêng', () => {
+    const entry = {
+      status: 'pass' as const,
+      compileLog: null,
+      cases: Object.fromEntries(
+        [caseOf('a', 'pass', 'agreed'), caseOf('b', 'pass', 'pending'), caseOf('c', 'fail', 'pending'), caseOf('d', 'fail', null), caseOf('e', 'pass')].map((c) => [c.name, c]),
+      ),
+    };
+    expect(summarizeRun(entry)).toEqual({ matched: 2, mismatched: 1, pending: 2, total: 5 });
   });
 });

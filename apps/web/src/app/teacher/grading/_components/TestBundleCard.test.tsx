@@ -275,3 +275,31 @@ describe('TestBundleCard - nối khối, và bản nháp phiên bản mới (G2b
     expect(screen.queryByRole('region', { name: /Bản nháp/ })).not.toBeInTheDocument();
   });
 });
+
+describe('TestBundleCard - nhãn lý do bỏ ca trong bản nháp nói đúng ai bỏ (đợt 2)', () => {
+  it('ca hệ thống bỏ giữ "Hệ thống đã bỏ: …" và nhãn "Hệ thống bỏ"; ca giảng viên bỏ khi xác nhận hiện đúng lý do và nhãn "Giảng viên bỏ"', async () => {
+    h.fetchDetail = vi.fn().mockResolvedValue({
+      ...base(),
+      cases: [
+        ...base().cases,
+        {
+          caseKey: 'ca4', group: 'bien', input: 'in-teacher', expectedOutput: '7', constraintQuote: null,
+          autoDroppedReason: 'Giảng viên bỏ ca này khi xác nhận', crossCheck: 'resolved', checkOutput: '8', resolvedChoice: 'dropped',
+        },
+      ],
+    });
+    render(<TestBundleCard sessionId="s1" pinnedBundleId={null} />);
+    await startFromB1();
+
+    const draft = within(screen.getByRole('region', { name: /Bản nháp/ }));
+    const system = draft.getByText('ca3').closest('tr')!;
+    expect(system).toHaveTextContent('Hệ thống đã bỏ: không trích được câu nào trong đề');
+    expect(within(system).getByText('Hệ thống bỏ')).toBeInTheDocument();
+
+    const teacher = draft.getByText('ca4').closest('tr')!;
+    expect(teacher).toHaveTextContent('Giảng viên bỏ ca này khi xác nhận');
+    expect(teacher.textContent).not.toMatch(/Hệ thống/);
+    expect(within(teacher).getByText('Giảng viên bỏ')).toBeInTheDocument();
+    expect(within(teacher).queryByRole('button')).not.toBeInTheDocument();
+  });
+});

@@ -125,7 +125,8 @@ export interface GradingReadiness {
   modelAnswerNote?: string | null;
   sources?: {
     question: GradingSourceInfo;
-    modelAnswer: GradingSourceInfo & { unverified: boolean };
+    /** `refuted`: giảng viên đã bác đáp án này khi xác nhận ca chờ của gói test (đợt 2) — xác nhận thước bị khoá tới khi đáp án đổi. */
+    modelAnswer: GradingSourceInfo & { unverified: boolean; refuted: boolean };
   };
 }
 

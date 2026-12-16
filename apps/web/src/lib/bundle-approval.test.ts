@@ -3,7 +3,7 @@ import type { TestBundleCase } from '@/lib/api/test-bundle';
 import { casesToRead, runnableCases } from './bundle-approval';
 
 const c = (caseKey: string, group: string, autoDroppedReason: string | null = null): TestBundleCase => ({
-  caseKey, group, input: '1', expectedOutput: '1', constraintQuote: null, autoDroppedReason,
+  caseKey, group, input: '1', expectedOutput: '1', constraintQuote: null, autoDroppedReason, crossCheck: null, checkOutput: null, resolvedChoice: null,
 });
 
 describe('ca cần đọc kỹ trước khi duyệt và ghim một gói (mock-up v2)', () => {

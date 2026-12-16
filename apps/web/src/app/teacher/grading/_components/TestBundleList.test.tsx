@@ -34,6 +34,15 @@ vi.mock('./ApproveBundleDialog', () => ({
     ) : null,
 }));
 
+// Bảng xác nhận ca chờ có test riêng; ở đây chỉ cần biết danh sách có đặt nó đúng chỗ, với đúng các ca.
+vi.mock('./ResolveCasesPanel', () => ({
+  ResolveCasesPanel: ({ bundleId, cases }: { bundleId: string; cases: { caseKey: string }[] }) => (
+    <div data-testid="resolve-panel">
+      bảng xác nhận {bundleId}: {cases.map((c) => c.caseKey).join(',')}
+    </div>
+  ),
+}));
+
 const summary = (over: Record<string, unknown> = {}) => ({
   id: 'b1', version: 2, approvedAt: null as string | null, origin: 'teacher', caseCount: 2, ...over,
 });
@@ -350,5 +359,160 @@ describe('TestBundleList - độ phủ rubric', () => {
     renderList();
     open();
     expect(screen.queryByRole('region', { name: 'Độ phủ rubric' })).not.toBeInTheDocument();
+  });
+});
+
+describe('TestBundleList - đối chiếu hai đáp án (đợt 2)', () => {
+  const crossDetail = () => ({
+    data: {
+      id: 'b1', version: 2, approvedAt: null, pendingCount: 1,
+      cases: [
+        { caseKey: 'ca1', group: 'co_ban', input: 'in-agreed', expectedOutput: '6', constraintQuote: null, autoDroppedReason: null, crossCheck: 'agreed', checkOutput: '6', resolvedChoice: null },
+        { caseKey: 'ca2', group: 'co_ban', input: 'in-pending', expectedOutput: '7', constraintQuote: null, autoDroppedReason: null, crossCheck: 'pending', checkOutput: '8', resolvedChoice: null },
+        { caseKey: 'ca3', group: 'bien', input: 'in-resolved', expectedOutput: '9', constraintQuote: null, autoDroppedReason: null, crossCheck: 'resolved', checkOutput: '10', resolvedChoice: 'check' },
+        { caseKey: 'ca4', group: 'lon', input: 'in-notchecked', expectedOutput: '11', constraintQuote: null, autoDroppedReason: null, crossCheck: 'not_checked', checkOutput: null, resolvedChoice: null },
+        { caseKey: 'ca5', group: 'bien', input: 'in-teacher', expectedOutput: '12', constraintQuote: null, autoDroppedReason: null, crossCheck: null, checkOutput: null, resolvedChoice: null },
+      ],
+    },
+    isLoading: false, isError: false, error: null,
+  });
+  const rowOf = (input: string) => screen.getByText(input, { selector: 'td.font-mono' }).closest('tr')!;
+
+  it('cột "Đối chiếu hai đáp án" nói trạng thái từng ca BẰNG CHỮ; ca không qua đối chiếu không hiện gì', () => {
+    h.detail = crossDetail();
+    renderList();
+    open();
+    expect(screen.getByRole('columnheader', { name: 'Đối chiếu hai đáp án' })).toBeInTheDocument();
+    expect(within(rowOf('in-agreed')).getByText('Khớp')).toBeInTheDocument();
+    expect(within(rowOf('in-pending')).getByText('Chờ xác nhận')).toBeInTheDocument();
+    expect(within(rowOf('in-resolved')).getByText('Đã xác nhận')).toBeInTheDocument();
+    expect(within(rowOf('in-notchecked')).getByText('Chưa đối chiếu')).toBeInTheDocument();
+    for (const label of ['Khớp', 'Chờ xác nhận', 'Đã xác nhận', 'Chưa đối chiếu']) {
+      expect(within(rowOf('in-teacher')).queryByText(label)).not.toBeInTheDocument();
+    }
+  });
+
+  it('ca đã xác nhận nói giảng viên đã chọn gì', () => {
+    h.detail = crossDetail();
+    renderList();
+    open();
+    expect(within(rowOf('in-resolved')).getByText(/chọn đáp án kiểm/)).toBeInTheDocument();
+  });
+
+  it('bảng xác nhận ca chờ hiện trong bảng ca của gói CHƯA duyệt, với đúng các ca chờ', () => {
+    h.bundles = { data: [summary({ pendingCount: 1 })], isLoading: false };
+    h.detail = crossDetail();
+    renderList();
+    expect(screen.queryByTestId('resolve-panel')).not.toBeInTheDocument();
+    open();
+    expect(screen.getByTestId('resolve-panel')).toHaveTextContent('bảng xác nhận b1: ca1,ca2,ca3,ca4,ca5');
+  });
+
+  it('gói đã duyệt không vẽ bảng xác nhận (không còn ca chờ để xác nhận)', () => {
+    h.bundles = { data: [summary({ approvedAt: '2026-09-29T08:00:00.000Z' })], isLoading: false };
+    h.detail = { ...crossDetail(), data: { ...crossDetail().data, approvedAt: '2026-09-29T08:00:00.000Z' } };
+    renderList();
+    open();
+    expect(screen.queryByTestId('resolve-panel')).not.toBeInTheDocument();
+  });
+
+  it('gói còn ca chờ: "Duyệt và ghim" tắt VÀ có lý do bằng chữ ngay trên màn hình', () => {
+    h.bundles = { data: [summary({ pendingCount: 3 })], isLoading: false };
+    renderList();
+    const approve = screen.getByRole('button', { name: 'Duyệt và ghim' });
+    expect(approve).toBeDisabled();
+    const reason = screen.getByText(/Còn 3 ca chờ xác nhận/);
+    expect(reason).toBeVisible();
+    expect(approve.getAttribute('aria-describedby')).toBe(reason.id);
+    fireEvent.click(approve);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('gói còn ca chờ: "Tạo phiên bản mới từ gói này" tắt, cùng lý do', () => {
+    h.bundles = { data: [summary({ pendingCount: 3 })], isLoading: false };
+    const { onNewVersion } = renderList();
+    const button = screen.getByRole('button', { name: 'Tạo phiên bản mới từ gói này' });
+    expect(button).toBeDisabled();
+    expect(button.getAttribute('aria-describedby')).toBe(screen.getByText(/Còn 3 ca chờ xác nhận/).id);
+    fireEvent.click(button);
+    expect(onNewVersion).not.toHaveBeenCalled();
+  });
+
+  it('gói hết ca chờ (hay máy chủ cũ không báo pendingCount): hai nút như cũ, không có dòng lý do', () => {
+    h.bundles = { data: [summary({ pendingCount: 0 }), summary({ id: 'b2', version: 3, pendingCount: undefined })], isLoading: false };
+    renderList();
+    expect(screen.getAllByRole('button', { name: 'Duyệt và ghim' }).every((b) => !(b as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.getAllByRole('button', { name: 'Tạo phiên bản mới từ gói này' }).every((b) => !(b as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.queryByText(/ca chờ xác nhận/)).not.toBeInTheDocument();
+  });
+
+  it('chỉ gói còn ca chờ bị chặn, gói khác của cùng phiên không', () => {
+    h.bundles = { data: [summary({ id: 'b1', version: 1, pendingCount: 2 }), summary({ id: 'b2', version: 2, pendingCount: 0 })], isLoading: false };
+    renderList();
+    const approves = screen.getAllByRole('button', { name: 'Duyệt và ghim' });
+    expect(approves[0]).toBeDisabled();
+    expect(approves[1]).toBeEnabled();
+  });
+
+  it('ca đang chờ xác nhận hiện "Chưa xác nhận" ở cột chạy thử, không Khớp, không Lệch, và lượt chạy không đếm nó là khớp', () => {
+    h.detail = crossDetail();
+    h.bundles = { data: [summary({ caseCount: 5, pendingCount: 1 })], isLoading: false };
+    const state: RunsState = {
+      b1: {
+        status: 'pass',
+        compileLog: null,
+        cases: {
+          ca1: { name: 'ca1', status: 'pass', ms: 1, diff: null, crossCheck: 'agreed' },
+          ca2: { name: 'ca2', status: 'pass', ms: 1, diff: null, crossCheck: 'pending' },
+          ca3: { name: 'ca3', status: 'pass', ms: 1, diff: null, crossCheck: 'resolved' },
+          ca4: { name: 'ca4', status: 'pass', ms: 1, diff: null, crossCheck: 'not_checked' },
+          ca5: { name: 'ca5', status: 'pass', ms: 1, diff: null, crossCheck: null },
+        },
+      },
+    };
+    renderList({ runs: runs({ state }) });
+    expect(screen.getByText('4 khớp, 0 lệch, 1 chưa xác nhận')).toBeInTheDocument();
+    open();
+    const pending = rowOf('in-pending');
+    expect(within(pending).getByText('Chưa xác nhận')).toBeInTheDocument();
+    expect(within(pending).queryByText('Khớp')).not.toBeInTheDocument();
+    expect(within(pending).queryByText('Lệch')).not.toBeInTheDocument();
+  });
+
+  it('ca chờ chưa chạy cũng ghi "Chưa xác nhận", không phải "Chưa chạy"', () => {
+    h.detail = crossDetail();
+    renderList();
+    open();
+    expect(within(rowOf('in-pending')).getByText('Chưa xác nhận')).toBeInTheDocument();
+    expect(within(rowOf('in-pending')).queryByText('Chưa chạy')).not.toBeInTheDocument();
+  });
+});
+
+describe('TestBundleList - nhãn lý do bỏ ca nói đúng AI bỏ', () => {
+  const droppedDetail = () => ({
+    data: {
+      id: 'b1', version: 2, approvedAt: null,
+      cases: [
+        { caseKey: 'ca1', group: 'bien', input: 'in-system', expectedOutput: '1', constraintQuote: null, autoDroppedReason: 'đề không ràng buộc số phần tử', resolvedChoice: null, crossCheck: null, checkOutput: null },
+        { caseKey: 'ca2', group: 'bien', input: 'in-teacher', expectedOutput: '2', constraintQuote: null, autoDroppedReason: 'Giảng viên bỏ ca này khi xác nhận', resolvedChoice: 'dropped', crossCheck: 'resolved', checkOutput: '3' },
+      ],
+    },
+    isLoading: false, isError: false, error: null,
+  });
+
+  it('ca hệ thống tự bỏ giữ chữ "Hệ thống đã bỏ ca này: …"', () => {
+    h.detail = droppedDetail();
+    renderList();
+    open();
+    expect(screen.getByText('Hệ thống đã bỏ ca này: đề không ràng buộc số phần tử')).toBeInTheDocument();
+  });
+
+  it('ca giảng viên bỏ khi xác nhận hiện đúng lý do, KHÔNG mang chữ "Hệ thống đã bỏ"', () => {
+    h.detail = droppedDetail();
+    renderList();
+    open();
+    const row = screen.getByText('in-teacher', { selector: 'td.font-mono' }).closest('tr')!;
+    expect(within(row).getByText('Giảng viên bỏ ca này khi xác nhận')).toBeInTheDocument();
+    expect(row.textContent).not.toMatch(/Hệ thống đã bỏ/);
   });
 });

@@ -116,3 +116,28 @@ describe('ApproveBundleDialog - duyệt và ghim gộp (mock-up v2, spec G2b §5
     expect(screen.getByRole('dialog')).toHaveTextContent('không còn ca nào');
   });
 });
+
+describe('ApproveBundleDialog - gói còn ca chờ xác nhận (đợt 2)', () => {
+  it('còn ca chờ: nút duyệt tắt dù đã tích "đã đọc", có lý do bằng chữ, và không gọi onConfirm', () => {
+    const base = detail();
+    h.detail = { ...base, data: { ...base.data, pendingCount: 2 } };
+    const { onConfirm } = setup();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Tôi đã đọc/ }));
+
+    expect(confirmButton()).toBeDisabled();
+    const reason = within(screen.getByRole('dialog')).getByText(/Còn 2 ca chờ xác nhận/);
+    expect(reason).toBeVisible();
+    expect(confirmButton().getAttribute('aria-describedby')).toBe(reason.id);
+    fireEvent.click(confirmButton());
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('hết ca chờ (hay máy chủ cũ không báo): duyệt như cũ, không có dòng lý do', () => {
+    const base = detail();
+    h.detail = { ...base, data: { ...base.data, pendingCount: 0 } };
+    setup();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Tôi đã đọc/ }));
+    expect(confirmButton()).toBeEnabled();
+    expect(screen.queryByText(/ca chờ xác nhận/)).not.toBeInTheDocument();
+  });
+});

@@ -13,7 +13,7 @@ vi.mock('@/hooks/useTestBundle', () => ({ useTestBundles: () => h.bundles }));
 vi.mock('@/hooks/useTestBundleDetail', () => ({ useTestBundleDetail: () => h.detail }));
 
 const summary = (over: Partial<TestBundleSummary> = {}): TestBundleSummary => ({
-  id: 'b1', version: 2, approvedAt: '2026-10-22T02:00:00.000Z', origin: 'teacher', caseCount: 1, ...over,
+  id: 'b1', version: 2, approvedAt: '2026-10-22T02:00:00.000Z', origin: 'teacher', caseCount: 1, pendingCount: 0, ...over,
 });
 
 beforeEach(() => {
@@ -23,7 +23,8 @@ beforeEach(() => {
       id: 'b1',
       version: 2,
       approvedAt: '2026-10-22T02:00:00.000Z',
-      cases: [{ caseKey: 'ca1', group: 'co_ban', input: '1', expectedOutput: '2', constraintQuote: null, autoDroppedReason: null }],
+      pendingCount: 0,
+      cases: [{ caseKey: 'ca1', group: 'co_ban', input: '1', expectedOutput: '2', constraintQuote: null, autoDroppedReason: null, crossCheck: null, checkOutput: null, resolvedChoice: null }],
     },
     isLoading: false,
     isError: false,
@@ -50,5 +51,22 @@ describe('TestBundleReview', () => {
     expect(screen.getByText('Chưa ghim gói test.')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('nhãn lý do bỏ ca nói đúng ai bỏ: hệ thống giữ "Đã bỏ: …", giảng viên bỏ khi xác nhận thì hiện đúng lý do, không mang "Đã bỏ:"', () => {
+    h.detail = {
+      ...h.detail,
+      data: {
+        id: 'b1', version: 2, approvedAt: '2026-10-22T02:00:00.000Z', pendingCount: 0,
+        cases: [
+          { caseKey: 'ca1', group: 'bien', input: 'in-system', expectedOutput: '1', constraintQuote: null, autoDroppedReason: 'đề không ràng buộc', crossCheck: null, checkOutput: null, resolvedChoice: null },
+          { caseKey: 'ca2', group: 'bien', input: 'in-teacher', expectedOutput: '2', constraintQuote: null, autoDroppedReason: 'Giảng viên bỏ ca này khi xác nhận', crossCheck: 'resolved', checkOutput: '3', resolvedChoice: 'dropped' },
+        ],
+      },
+    };
+    render(<TestBundleReview sessionId="s1" pinnedBundleId="b1" />);
+    expect(screen.getByText('Đã bỏ: đề không ràng buộc')).toBeInTheDocument();
+    expect(screen.getByText('Giảng viên bỏ ca này khi xác nhận')).toBeInTheDocument();
+    expect(screen.queryByText(/Đã bỏ: Giảng viên/)).not.toBeInTheDocument();
   });
 });

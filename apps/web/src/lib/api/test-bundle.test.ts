@@ -5,7 +5,7 @@ vi.mock('@/lib/api-client', () => ({ apiClient: h }));
 
 import { ApiStatusError } from './error';
 import { confirmAnswerSource, requestAnswerSourceUpload, uploadAnswerSource } from './grading';
-import { createTestBundle, generateTestBundle, runTestBundle } from './test-bundle';
+import { createTestBundle, generateTestBundle, resolveCases, runTestBundle } from './test-bundle';
 
 const ok = (data: unknown, status = 201) => ({ data, error: undefined, response: { ok: true, status } });
 const bad = (status: number, body: unknown) => ({ data: undefined, error: body, response: { ok: false, status } });
@@ -155,5 +155,45 @@ describe('lib/api/grading - tải mã đáp án (G2b-R Task 2, phía FE)', () =>
 
     await expect(uploadAnswerSource('s1', new File(['x'], 'a.cpp'))).rejects.toThrow(/tải được/);
     expect(h.POST).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('lib/api/test-bundle - xác nhận ca chờ (đợt 2)', () => {
+  const RESOLUTIONS = [
+    { caseKey: 'ca1', choice: 'main' as const },
+    { caseKey: 'ca2', choice: 'check' as const },
+    { caseKey: 'ca3', choice: 'typed' as const, output: '1 2\n' },
+    { caseKey: 'ca4', choice: 'drop' as const },
+  ];
+
+  it('POST .../{bundleId}/resolve-cases với thân { resolutions } và trả kết quả của server', async () => {
+    const result = { id: 'b9', version: 4, refuted: true, trustChanged: true, note: null };
+    h.POST.mockResolvedValue(ok(result));
+
+    await expect(resolveCases('s1', 'b1', RESOLUTIONS)).resolves.toEqual(result);
+    expect(h.POST).toHaveBeenLastCalledWith('/exam-sessions/{id}/test-bundles/{bundleId}/resolve-cases', {
+      params: { path: { id: 's1', bundleId: 'b1' } },
+      body: { resolutions: RESOLUTIONS },
+    });
+  });
+
+  it('trả nguyên `note` khi đáp án hiện hành không phải đáp án đã sinh gói (xác nhận vẫn thành công)', async () => {
+    const result = { id: 'b9', version: 4, refuted: true, trustChanged: false, note: 'Đáp án mẫu hiện tại không phải đáp án đã sinh gói này nên độ tin cậy của nó không đổi.' };
+    h.POST.mockResolvedValue(ok(result));
+    await expect(resolveCases('s1', 'b1', RESOLUTIONS)).resolves.toMatchObject({ trustChanged: false, note: expect.stringContaining('không phải đáp án đã sinh') });
+  });
+
+  it('409 (đã duyệt / không còn ca chờ / phiên đã chấm) ném ApiStatusError giữ thông điệp tiếng Việt và mã 409', async () => {
+    h.POST.mockResolvedValue(bad(409, { message: 'Gói test b1 không còn ca chờ xác nhận.' }));
+    const conflict = await resolveCases('s1', 'b1', RESOLUTIONS).catch((e: unknown) => e);
+    expect(conflict).toBeInstanceOf(ApiStatusError);
+    expect(conflict).toMatchObject({ status: 409, message: 'Gói test b1 không còn ca chờ xác nhận.' });
+  });
+
+  it('400 (ValidationPipe, thông điệp dạng mảng) nối bằng "; "; không có thông điệp thì nêu mã HTTP', async () => {
+    h.POST.mockResolvedValue(bad(400, { message: ['ca1 chọn nhiều lần', 'ca2 thiếu chữ gõ'] }));
+    await expect(resolveCases('s1', 'b1', RESOLUTIONS)).rejects.toThrow('ca1 chọn nhiều lần; ca2 thiếu chữ gõ');
+    h.POST.mockResolvedValue(bad(500, undefined));
+    await expect(resolveCases('s1', 'b1', RESOLUTIONS)).rejects.toThrow('HTTP 500');
   });
 });

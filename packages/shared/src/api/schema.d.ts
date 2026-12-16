@@ -1535,6 +1535,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/exam-sessions/{id}/test-bundles/{bundleId}/resolve-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TestBundleController_resolveCases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/exam-sessions/{id}/problems": {
         parameters: {
             query?: never;
@@ -2963,6 +2979,15 @@ export interface components {
         };
         DropTestCaseDto: {
             caseKey: string;
+        };
+        ResolutionDto: {
+            caseKey: string;
+            /** @enum {string} */
+            choice: "main" | "check" | "typed" | "drop";
+            output?: string;
+        };
+        ResolveCasesDto: {
+            resolutions: components["schemas"]["ResolutionDto"][];
         };
         AddProblemDto: {
             title: string;
@@ -5897,6 +5922,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DropTestCaseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TestBundleController_resolveCases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                bundleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveCasesDto"];
             };
         };
         responses: {

@@ -1,11 +1,18 @@
 import { createHash } from 'node:crypto';
 import { Test } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication, ServiceUnavailableException, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { PostgresExceptionFilter } from '../src/common/postgres-exception.filter';
-import { RULER_PROVIDER, RulerOutcome, RulerProvider, RulerRequest } from '../src/exam-authoring/ruler/ruler-provider';
+import {
+  RULER_PROVIDER,
+  RulerCheckOutcome,
+  RulerOutcome,
+  RulerProvider,
+  RulerProviderFailure,
+  RulerRequest,
+} from '../src/exam-authoring/ruler/ruler-provider';
 import { ExamSessionEntity } from '../src/exam-session/entities/exam-session.entity';
 import { GradingReferenceService } from '../src/grading/grading-reference.service';
 import { StorageService } from '../src/storage/storage.service';
@@ -142,6 +149,10 @@ RUN('DIỄN TẬP THẬT — đường đầy đủ với sandbox thật (không
     name: 'diễn-tập-cố-định',
     async propose(_request: RulerRequest): Promise<RulerOutcome> {
       return { proposal: proposal as never, usage: { modelUsed: 'diễn-tập-cố-định', inputTokens: 0, outputTokens: 0 }, promptVersion: 'diễn-tập' };
+    },
+    // Diễn tập không có lượt kiểm độc lập: nó hỏng như một model chưa cấu hình, và đường sinh vẫn ghi gói với ca `not_checked`.
+    async proposeChecker(): Promise<RulerCheckOutcome> {
+      throw new RulerProviderFailure(new ServiceUnavailableException('diễn tập không có lượt kiểm'), null);
     },
   };
 

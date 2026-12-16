@@ -1,6 +1,15 @@
 import { apiClient } from '@/lib/api-client';
 import { apiStatusFailure } from './error';
 
+/**
+ * Trạng thái đối chiếu hai đáp án của một ca (đợt 2). `agreed` hai đáp án cho cùng output; `pending` chờ giảng viên chọn (ca này CHƯA được chấm);
+ * `resolved` giảng viên đã chọn; `not_checked` không đối chiếu được (ca lớn, hết thời gian, máy chạy lỗi). `null` ở ca không qua đối chiếu.
+ */
+export type CaseCrossCheck = 'not_checked' | 'agreed' | 'pending' | 'resolved';
+
+/** Lựa chọn đã ghi ở một ca `resolved`: `check` = output của lượt kiểm, `typed` = chữ giảng viên gõ, `dropped` = bỏ ca. */
+export type ResolvedChoice = 'main' | 'check' | 'typed' | 'dropped';
+
 /** Mirrors TestBundleService.list() (apps/api/src/grading/test-bundle/test-bundle.service.ts). */
 export interface TestBundleSummary {
   id: string;
@@ -9,6 +18,8 @@ export interface TestBundleSummary {
   /** `examcollect.test_bundle_origin` - ai viết các ca trong gói này. */
   origin: 'teacher' | 'from_model_answer' | 'generated';
   caseCount: number;
+  /** Số ca còn chờ giảng viên xác nhận (đợt 2). Gói còn ca chờ thì chưa duyệt được. */
+  pendingCount: number;
 }
 
 /**
@@ -33,6 +44,12 @@ export interface TestBundleCase {
   /** Trích nguyên văn ràng buộc trong đề mà ca này kiểm. `null` khi giảng viên tự gõ. */
   constraintQuote: string | null;
   autoDroppedReason: string | null;
+  /** Đợt 2. `null` ở ca không qua đối chiếu hai đáp án (gói giảng viên tự viết, gói sinh từ đáp án). */
+  crossCheck: CaseCrossCheck | null;
+  /** Output của lượt kiểm độc lập: chỉ có ở ca đã đối chiếu và lệch (`pending`, hoặc `resolved` sau đó). */
+  checkOutput: string | null;
+  /** Giảng viên đã chọn gì ở ca này. `null` khi chưa xác nhận. */
+  resolvedChoice: ResolvedChoice | null;
 }
 
 export interface TestBundleDetail {
@@ -40,6 +57,8 @@ export interface TestBundleDetail {
   version: number;
   approvedAt: string | null;
   cases: TestBundleCase[];
+  /** Số ca còn chờ xác nhận (đợt 2). */
+  pendingCount: number;
   /** Tuỳ chọn: máy chủ cũ không gửi thì không vẽ gì. */
   rubricCoverage?: RubricCoverageEntry[];
 }
@@ -112,6 +131,8 @@ export interface RunCaseResult {
   status: string;
   ms: number;
   diff: string | null;
+  /** Đợt 2: ca còn chờ xác nhận thì giao diện không được nói "đạt". Máy chủ cũ không gửi. */
+  crossCheck?: CaseCrossCheck | null;
 }
 
 /** Mirrors `TestRunService.run()`. `compileLog` chỉ có khi `compile_error` và không được lưu ở server. */
@@ -145,6 +166,8 @@ export interface GenerateResult {
   warnings: string[];
   /** Tuỳ chọn: máy chủ cũ không gửi thì không vẽ gì. */
   rubricCoverage?: RubricCoverageEntry[];
+  /** Đợt 2 (chỉ khi sinh từ đề, cpp/python): kết quả đối chiếu hai đáp án. `skipped` = lượt kiểm không chạy được nên không ca nào được đối chiếu. */
+  crossCheck?: { status: 'done' | 'skipped'; agreed: number; pending: number; notChecked: number };
 }
 
 /**
@@ -160,4 +183,36 @@ export async function generateTestBundle(examSessionId: string, mode: GenerateMo
   const { data, error, response } = await apiClient.POST(path, { params: { path: { id: examSessionId } } });
   if (error || !response.ok) throw apiStatusFailure(error, response);
   return data as unknown as GenerateResult;
+}
+
+/** Một lựa chọn của giảng viên ở một ca chờ. `typed` bắt buộc kèm `output` (chữ họ gõ); các lựa chọn khác không có. */
+export interface ResolveCaseInput {
+  caseKey: string;
+  choice: 'main' | 'check' | 'typed' | 'drop';
+  output?: string;
+}
+
+/**
+ * `id`/`version` là PHIÊN BẢN MỚI chứa các ca đã xác nhận (gói là append-only). `refuted`: có ca chọn output khác đáp án chính, tức đáp án chính
+ * bị bác. `trustChanged`: độ tin cậy của đáp án mẫu vì thế đã bị hạ; `note` nói vì sao không hạ (đáp án hiện hành không phải đáp án đã sinh gói).
+ */
+export interface ResolveCasesResult {
+  id: string;
+  version: number;
+  refuted: boolean;
+  trustChanged: boolean;
+  note: string | null;
+}
+
+/**
+ * Xác nhận các ca chờ của một phiên bản gói, một lượt cho cả lô: tạo phiên bản mới, chưa duyệt. 409 khi gói đã duyệt, không còn ca chờ, phiên đã
+ * chấm, hay bỏ hết ca; 400 khi lựa chọn sai khuôn (trùng ca, thiếu chữ gõ, ca không chờ).
+ */
+export async function resolveCases(examSessionId: string, bundleId: string, resolutions: ResolveCaseInput[]): Promise<ResolveCasesResult> {
+  const { data, error, response } = await apiClient.POST('/exam-sessions/{id}/test-bundles/{bundleId}/resolve-cases', {
+    params: { path: { id: examSessionId, bundleId } },
+    body: { resolutions },
+  });
+  if (error || !response.ok) throw apiStatusFailure(error, response);
+  return data as unknown as ResolveCasesResult;
 }

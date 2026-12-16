@@ -21,6 +21,9 @@ const bundleCase = (over: Partial<TestBundleCase> = {}): TestBundleCase => ({
   expectedOutput: '6\n',
   constraintQuote: 'Dòng đầu là n (1 ≤ n ≤ 100)',
   autoDroppedReason: null,
+  crossCheck: null,
+  checkOutput: null,
+  resolvedChoice: null,
   ...over,
 });
 

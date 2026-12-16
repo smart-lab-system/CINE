@@ -5,7 +5,6 @@ import {
   Inject,
   Injectable,
   Logger,
-  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -24,8 +23,8 @@ import { assertSessionRouteAllowed } from '../grading/problem/session-route-guar
 import { TestRunStatus } from '../grading/entities/grading-test-run.entity';
 import { buildExecRequest, MAX_CASES_PER_JOB, RunnableCase } from '../grading/test-bundle/run-source';
 import { BundleCaseInput, TestBundleService } from '../grading/test-bundle/test-bundle.service';
-import { busyMessage, FinishRun, TestRunStore } from '../grading/test-bundle/test-run.store';
-import { ExecResult, JAVA_MAX_CASES_PER_JOB, JavaHarness, SandboxLanguage, sandboxLanguage } from '../sandbox/contract';
+import { busyMessage, CheckTrace, FinishRun, RunUsage, TestRunStore } from '../grading/test-bundle/test-run.store';
+import { JAVA_MAX_CASES_PER_JOB, SandboxLanguage, sandboxLanguage } from '../sandbox/contract';
 import { StorageService } from '../storage/storage.service';
 import { AiUsageEntity } from './entities/ai-usage.entity';
 import { GenerateQuotaService } from './generate-quota.service';
@@ -41,41 +40,29 @@ import {
   javaArgsProblem,
   KeptCase,
   prefilterCases,
-  RulerProposal,
   rubricCoverageWarnings,
 } from './ruler/ruler-core';
 import { RULER_PROMPT_VERSION, RulerMode } from './ruler/ruler-prompt';
-import { RULER_PROVIDER, RulerProvider, RulerProviderFailure } from './ruler/ruler-provider';
+import { RULER_PROVIDER, RulerCheckOutcome, RulerProvider, RulerProviderFailure } from './ruler/ruler-provider';
+import { selectCandidates, shouldAbort } from './ruler/ruler-crosscheck';
+import {
+  caseStates,
+  CHECKER_UNAVAILABLE_WARNING,
+  CrossCheckRun,
+  clip,
+  CrossCheckSummary,
+  disagreementError,
+  EXAMPLE_PREFIX,
+  MAX_MISMATCHES_SHOWN,
+  runCrossCheck,
+} from './ruler/cross-check-run';
+import { execOrStop, harnessOf, liveSandbox } from './ruler/ruler-exec';
 
-/** Job nhỏ để biết worker còn sống TRƯỚC khi tốn một lời gọi model. */
-const PREFLIGHT_BUDGET_MS = 10_000;
-const PREFLIGHT_CASE = 'preflight';
-// Java: preflight gọi `probe()` (không đối số) qua bộ chạy gọi hàm, nên ca có đối số `[]`.
-const PREFLIGHT_CODE: Record<SandboxLanguage, string> = {
-  cpp: 'int main() { return 0; }\n',
-  python: 'pass\n',
-  java: 'class Solution { public int probe() { return 0; } }\n',
-};
-const PREFLIGHT_INPUT: Record<SandboxLanguage, string> = { cpp: '', python: '', java: '[]' };
 /** Đuôi file mã đáp án theo ngôn ngữ (khoá kho: `source-<băm>.<đuôi>`). Khớp `ANSWER_SOURCE_EXTENSIONS`. */
 const SOURCE_EXTENSION: Record<SandboxLanguage, string> = { cpp: 'cpp', python: 'py', java: 'java' };
 /** Cảnh báo luôn có với bài Java: ví dụ trong đề là dạng nhập/xuất nên thước không được kiểm bằng ví dụ. */
 const JAVA_UNVERIFIED_WARNING =
   'Bài Java: không kiểm được bằng ví dụ trong đề (ví dụ trong đề là dạng nhập/xuất). Hãy xem các ca và kết quả trước khi duyệt gói.';
-
-/** Bộ chạy gọi hàm chỉ có với Java. `null` cho cpp, python, và cho Java chưa có tên phương thức (đã chặn trước khi gọi). */
-function harnessOf(language: SandboxLanguage, method: string | null): JavaHarness | null {
-  if (language !== 'java' || method === null) return null;
-  return { kind: 'java_function', method, listOutput: 'json' };
-}
-/**
- * Tên ca của ví dụ trong job. Có dấu chấm, mà khoá ca của gói không bao giờ có (`uniqueKey` chỉ giữ `[a-z0-9_-]`), nên
- * ví dụ không thể đụng tên một ca của model.
- */
-const EXAMPLE_PREFIX = 'ex.';
-const MAX_MISMATCHES_SHOWN = 5;
-const SNIPPET_CHARS = 200;
-const COMPILE_LOG_CHARS = 1_024;
 
 export interface RulerGenerateResult {
   testBundle: { id: string; version: number; caseCount: number; droppedCount: number };
@@ -85,7 +72,12 @@ export interface RulerGenerateResult {
   warnings: string[];
   /** Mỗi nhóm test của rubric có bao nhiêu ca trong gói; rỗng khi rubric của câu không có luật máy. */
   rubricCoverage: RubricCoverageEntry[];
+  /** Chỉ có khi sinh từ đề cho cpp/python (đợt 2): số ca mỗi trạng thái đối chiếu hai đáp án. Java và đường `answer` không có. */
+  crossCheck?: CrossCheckSummary;
 }
+
+/** Kết quả lượt model kiểm: mã để chạy, hay lý do bỏ đối chiếu. `null` = lượt này không có lượt kiểm (Java, đường `answer`). */
+type CheckLeg = { kind: 'code'; code: string } | { kind: 'skipped'; warning: string } | null;
 
 interface Plan {
   problemId: string;
@@ -96,8 +88,6 @@ interface Plan {
   /** Nhóm test của các luật máy trong rubric của CÂU (không phải của phiên); rỗng nếu không có. */
   rubricGroups: RubricGroupIntent[];
 }
-
-const clip = (text: string) => (text.length > SNIPPET_CHARS ? `${text.slice(0, SNIPPET_CHARS)}…` : text);
 
 /**
  * Sinh gói test cho MỘT câu (G2b-R Task 3), theo hai đường:
@@ -126,7 +116,7 @@ export class RulerGenerateService {
 
   async generate(session: ExamSessionEntity, teacherId: string, mode: RulerMode): Promise<RulerGenerateResult> {
     const plan = await this.precheck(session, mode);
-    const sandbox = await this.liveSandbox(plan.language);
+    const sandbox = await liveSandbox(this.deps.sandbox, plan.language, this.logger);
     await this.quota.assertWithin(teacherId);
 
     const runId = await this.store.begin({
@@ -138,14 +128,21 @@ export class RulerGenerateService {
       sourceSha256: plan.teacher?.sha256 ?? null,
       teacherId,
     });
+    // Dấu vết lượt kiểm, do `produce` điền dần: để cả lỗi bất ngờ ở dưới đây cũng đóng dòng chạy với token lượt kiểm đã tiêu.
+    const check: CheckTrace = { sourceSha256: null, usage: null };
     try {
-      return await this.produce(session, teacherId, mode, plan, sandbox, runId);
+      return await this.produce(session, teacherId, mode, plan, sandbox, runId, check);
     } catch (error) {
       // Dòng `running` không bao giờ được treo: lỗi bất ngờ, hay transaction hoàn tác, đều để dòng ở `running`. Đã đóng
       // rồi thì UPDATE này không đổi gì (`WHERE status = 'running'`).
-      await this.store.finish(runId, 'aborted').catch((e: unknown) => this.logger.error(`không đóng được dòng chạy ${runId}: ${String(e)}`));
+      await this.closeAborted(runId, undefined, check).catch((e: unknown) => this.logger.error(`không đóng được dòng chạy ${runId}: ${String(e)}`));
       throw error;
     }
+  }
+
+  /** MỘT chỗ đóng dòng chạy bằng `aborted`, luôn mang dấu vết lượt kiểm (`check`) và token lượt chính nếu đã biết. */
+  private closeAborted(runId: string, usage: RunUsage | undefined, check: CheckTrace): Promise<boolean> {
+    return this.store.finish(runId, 'aborted', { ...(usage ? { usage } : {}), check });
   }
 
   /** Mọi kiểm tra không tốn tiền, theo thứ tự rẻ → đắt. Không gì ở đây gọi model hay chạy sandbox. */
@@ -211,33 +208,6 @@ export class RulerGenerateService {
     return { ...source, code };
   }
 
-  /** Worker còn trả lời không? Dừng bằng 503 TRƯỚC khi tốn một lời gọi model. */
-  private async liveSandbox(language: SandboxLanguage): Promise<SandboxPort> {
-    const sandbox = this.deps.sandbox;
-    if (!sandbox) {
-      throw new ServiceUnavailableException('Máy chạy bài chưa được cấu hình trên máy chủ này — chưa sinh được gói test.');
-    }
-    let result: ExecResult;
-    try {
-      result = await sandbox.exec(
-        buildExecRequest(
-          language,
-          PREFLIGHT_CODE[language],
-          [{ name: PREFLIGHT_CASE, group: null, input: PREFLIGHT_INPUT[language], expected: null }],
-          PREFLIGHT_BUDGET_MS,
-          harnessOf(language, 'probe'),
-        ),
-      );
-    } catch (error) {
-      this.logger.warn(`preflight sandbox ném lỗi: ${String(error)}`);
-      throw new ServiceUnavailableException('Máy chạy bài không phản hồi — thử lại sau.');
-    }
-    if (result.unavailable !== null || (result.compile && !result.compile.ok)) {
-      throw new ServiceUnavailableException('Máy chạy bài không phản hồi — thử lại sau.');
-    }
-    return sandbox;
-  }
-
   private async produce(
     session: ExamSessionEntity,
     teacherId: string,
@@ -245,36 +215,28 @@ export class RulerGenerateService {
     plan: Plan,
     sandbox: SandboxPort,
     runId: string,
+    check: CheckTrace,
   ): Promise<RulerGenerateResult> {
-    // 1. Model đề xuất. Token đã tiêu thì ghi TRƯỚC mọi việc khác: lượt hỏng sau đó vẫn tốn tiền thật.
-    let proposal: RulerProposal;
-    let usage: NonNullable<FinishRun['usage']>;
-    try {
-      const outcome = await this.provider.propose({
+    // 1. Hai lượt model ĐỘC LẬP chạy song song: model đề xuất, và (chỉ đường đề, cpp/python) model kiểm viết một đáp án brute-force
+    // chỉ từ đề. Token đã tiêu thì ghi TRƯỚC mọi việc khác, kể cả khi lượt chính hỏng: lượt hỏng sau đó vẫn tốn tiền thật.
+    const [mainResult, checkResult] = await Promise.allSettled([
+      this.provider.propose({
         statement: plan.statement,
         language: plan.language,
         ...(plan.teacher ? { teacherAnswer: plan.teacher.code } : {}),
         // Vắng hẳn khi không có nhóm: request tới model không đổi so với trước.
         ...(plan.rubricGroups.length > 0 ? { rubricGroups: plan.rubricGroups } : {}),
-      });
-      proposal = outcome.proposal;
-      usage = this.usageOf(outcome.usage, outcome.promptVersion);
-      await this.recordUsage(teacherId, outcome.usage, usage.costUsd);
-    } catch (error) {
-      if (error instanceof RulerProviderFailure) {
-        if (error.usage) {
-          // Lượt hỏng không có `promptVersion` từ provider, nhưng khuôn prompt đã dùng là khuôn hiện hành.
-          const failed = this.usageOf(error.usage, RULER_PROMPT_VERSION);
-          await this.recordUsage(teacherId, error.usage, failed.costUsd);
-          await this.store.finish(runId, 'aborted', { usage: failed });
-        }
-        throw error.httpError;
-      }
-      throw error;
-    }
+      }),
+      mode === 'statement' && plan.language !== 'java' ? this.provider.proposeChecker({ statement: plan.statement, language: plan.language }) : Promise.resolve(null),
+    ]);
+    const leg = await this.settleChecker(teacherId, checkResult, check);
+    if (mainResult.status === 'rejected') return this.failMain(runId, teacherId, mainResult.reason, check);
+    const { proposal } = mainResult.value;
+    const usage = this.usageOf(mainResult.value.usage, mainResult.value.promptVersion);
+    await this.recordUsage(teacherId, mainResult.value.usage, usage.costUsd);
 
     const close = (status: TestRunStatus, extra: FinishRun = {}, manager?: EntityManager): Promise<boolean> =>
-      this.store.finish(runId, status, { usage, ...extra }, manager);
+      this.store.finish(runId, status, { usage, check, ...extra }, manager);
     const stop = async (status: TestRunStatus, error: HttpException, extra: FinishRun = {}): Promise<never> => {
       await close(status, extra);
       throw error;
@@ -324,8 +286,8 @@ export class RulerGenerateService {
     ];
     const harness = harnessOf(plan.language, proposal.harnessMethod);
     const request = buildExecRequest(plan.language, code, jobCases, undefined, harness);
-    const first = await this.execOrStop(sandbox, request, stop);
-    const second = await this.execOrStop(sandbox, request, stop);
+    const first = await execOrStop(sandbox, request, stop, this.logger);
+    const second = await execOrStop(sandbox, request, stop, this.logger);
     const runCases = first.cases.map((c) => ({ name: c.name, status: c.status, ms: c.ms, diff: null }));
     const host = first.host ? { ...first.host } : null;
 
@@ -361,14 +323,40 @@ export class RulerGenerateService {
       ];
       return stop('dropped_all', new ConflictException(this.droppedAllMessage(proposal.cases.length, reasons)), { host, cases: runCases });
     }
+
+    // 6b. Đối chiếu với đáp án kiểm độc lập (đợt 2), chỉ trên ca nhỏ. Hỏng hóc của lượt kiểm chỉ BỎ đối chiếu (ca not_checked kèm cảnh báo),
+    // không bao giờ dừng lượt sinh; chỉ bất đồng ở ĐA SỐ ca mới dừng (422). Output của đáp án kiểm không bao giờ thành expected_output.
+    const candidates = leg === null ? [] : selectCandidates(kept, stable);
+    let crossRun: CrossCheckRun | null = null;
+    if (leg?.kind === 'skipped') crossRun = { status: 'skipped', warning: leg.warning };
+    else if (leg?.kind === 'code' && plan.language !== 'java') {
+      crossRun = await runCrossCheck({
+        sandbox,
+        language: plan.language,
+        checkCode: leg.code,
+        statement: plan.statement,
+        examples,
+        runnableExamples,
+        candidates,
+        onJobFailure: (detail) => this.logger.warn(detail),
+      });
+      if (crossRun.status === 'done' && shouldAbort(crossRun.result)) {
+        return stop('fail', disagreementError(candidates, crossRun.result), { host, cases: runCases });
+      }
+    }
+    const crossed = crossRun ? caseStates(stableKept.map((k) => k.key), crossRun) : null;
+    const stateOf = (key: string) => {
+      const one = crossed?.states.get(key);
+      return one ? { crossCheck: one.state, checkOutput: one.checkOutput } : {};
+    };
     const bundleCases: BundleCaseInput[] = [
-      ...stableKept.map((k) => ({ caseKey: k.key, group: k.group, input: k.input, expectedOutput: stable.get(k.key) as string, constraintQuote: k.quote })),
+      ...stableKept.map((k) => ({ caseKey: k.key, group: k.group, input: k.input, expectedOutput: stable.get(k.key) as string, constraintQuote: k.quote, ...stateOf(k.key) })),
       ...unstableKept.map((k) => this.droppedCase(k, unstableReason.get(k.key) ?? 'không chạy ổn định')),
       ...dropped.map((d) => ({ caseKey: d.key, group: d.group, input: d.input, expectedOutput: '', constraintQuote: null, autoDroppedReason: d.reason })),
     ];
     const rubricCoverage = computeRubricCoverage(
       plan.rubricGroups,
-      bundleCases.map((c) => ({ group: c.group, autoDropped: c.autoDroppedReason != null })),
+      bundleCases.map((c) => ({ group: c.group, autoDropped: c.autoDroppedReason != null, crossCheck: c.crossCheck })),
     );
     const warnings = [
       ...coverageWarnings(
@@ -380,12 +368,16 @@ export class RulerGenerateService {
       ...rubricCoverageWarnings(rubricCoverage, groupMap.collisions),
     ];
     if (java) warnings.unshift(JAVA_UNVERIFIED_WARNING);
+    if (crossRun?.warning) warnings.push(crossRun.warning);
 
     // 7. Ghi. Mã của model lên kho TRƯỚC transaction (như đường gắn đề): lỗi DB để lại object mồ côi, chấp nhận.
     const trust: 'verified' | 'unverified' = checked.checked > 0 ? 'verified' : 'unverified';
     const source: AnswerSource = plan.teacher
       ? { key: plan.teacher.key, sha256: plan.teacher.sha256 }
-      : await this.putGeneratedSource(session.id, plan.language, code);
+      : await this.putSource(session.id, plan.language, code, 'source');
+    // Mã kiểm lên kho khi đối chiếu đã chạy (lựa chọn của giảng viên về sau truy được tới đúng chương trình đã đối chiếu). Băm chỉ vào `check`
+    // SAU khi object đã lên kho: nhánh dừng sớm đóng dòng chạy với `check_source_sha256` null.
+    if (crossRun?.status === 'done' && leg?.kind === 'code') check.sourceSha256 = (await this.putSource(session.id, plan.language, leg.code, 'check-source')).sha256;
     const bundle = await this.ds.transaction(async (m) => {
       const created = await this.bundles.createGeneratedWithin(m, {
         sessionId: session.id,
@@ -393,6 +385,7 @@ export class RulerGenerateService {
         origin: mode === 'statement' ? 'generated' : 'from_model_answer',
         cases: bundleCases,
         harness,
+        sourceRunId: runId,
       });
       // Đáp án của giảng viên KHÔNG đổi (nguồn gốc, mã, độ tin cậy): chỉ đường đề mới ghi `grading_reference`.
       if (mode === 'statement') await this.references.writeGeneratedSource(m, session, teacherId, source, trust);
@@ -410,41 +403,44 @@ export class RulerGenerateService {
       run: { runId, status: 'pass' },
       warnings,
       rubricCoverage,
+      ...(crossed ? { crossCheck: crossed.summary } : {}),
     };
   }
 
   /**
-   * Một lượt chạy đáp án. Không dùng được thì đóng dòng chạy bằng đúng kết cục và dừng: worker mất → 503, hết ngân sách →
-   * 503, không biên dịch → 422 kèm log. Không bao giờ ghi một output rỗng thay cho "không chạy được".
+   * Lượt model kiểm: ghi token đã tiêu (ai_usage `ruler_check` và `check.usage`) cho MỌI kết cục, TRƯỚC khi lượt chính được xử lý, để
+   * lượt chính hỏng cũng để lại dấu vết lượt kiểm. Kể cả mã kiểm trống hay quá lớn thì token đã tiêu thật.
    */
-  private async execOrStop(
-    sandbox: SandboxPort,
-    request: ReturnType<typeof buildExecRequest>,
-    stop: (status: TestRunStatus, error: HttpException, extra?: FinishRun) => Promise<never>,
-  ): Promise<ExecResult> {
-    let result: ExecResult;
-    try {
-      result = await sandbox.exec(request);
-    } catch (error) {
-      this.logger.error(`lượt chạy đáp án hỏng bất ngờ: ${String(error)}`);
-      return stop('aborted', new ServiceUnavailableException('Máy chạy bài gặp lỗi khi chạy đáp án — thử lại sau.'));
+  private async settleChecker(teacherId: string, settled: PromiseSettledResult<RulerCheckOutcome | null>, check: CheckTrace): Promise<CheckLeg> {
+    if (settled.status === 'fulfilled') {
+      const outcome = settled.value;
+      if (outcome === null) return null;
+      check.usage = this.usageOf(outcome.usage, outcome.promptVersion);
+      await this.recordUsage(teacherId, outcome.usage, check.usage.costUsd, 'ruler_check');
+      const unusable = outcome.checkAnswer.trim() === '' || Buffer.byteLength(outcome.checkAnswer, 'utf8') > ANSWER_SOURCE_MAX_BYTES;
+      return unusable ? { kind: 'skipped', warning: CHECKER_UNAVAILABLE_WARNING } : { kind: 'code', code: outcome.checkAnswer };
     }
-    if (result.unavailable !== null) {
-      return stop('unavailable', new ServiceUnavailableException('Máy chạy bài không phản hồi — thử lại sau.'), { host: result.host ? { ...result.host } : null });
+    const error: unknown = settled.reason;
+    if (error instanceof RulerProviderFailure && error.usage) {
+      check.usage = this.usageOf(error.usage, RULER_PROMPT_VERSION);
+      await this.recordUsage(teacherId, error.usage, check.usage.costUsd, 'ruler_check');
     }
-    if (result.compile && !result.compile.ok) {
-      return stop(
-        'compile_error',
-        new UnprocessableEntityException({ message: 'Đáp án không biên dịch được — không ghi gói test.', compileLog: result.compile.log.slice(0, COMPILE_LOG_CHARS) }),
-        { host: result.host ? { ...result.host } : null },
-      );
+    this.logger.warn(`lượt model kiểm hỏng, bỏ đối chiếu: ${error instanceof Error ? error.message : 'lỗi không rõ'}`);
+    return { kind: 'skipped', warning: CHECKER_UNAVAILABLE_WARNING };
+  }
+
+  /** Lượt chính hỏng: giữ nguyên mã lỗi của provider; token đã tiêu (nếu có) vẫn được ghi. Lỗi khác ném tiếp để `generate` đóng dòng chạy. */
+  private async failMain(runId: string, teacherId: string, error: unknown, check: CheckTrace): Promise<never> {
+    if (error instanceof RulerProviderFailure) {
+      if (error.usage) {
+        // Lượt hỏng không có `promptVersion` từ provider, nhưng khuôn prompt đã dùng là khuôn hiện hành.
+        const failed = this.usageOf(error.usage, RULER_PROMPT_VERSION);
+        await this.recordUsage(teacherId, error.usage, failed.costUsd);
+        await this.closeAborted(runId, failed, check);
+      }
+      throw error.httpError;
     }
-    if (result.aborted !== null) {
-      return stop('aborted', new ServiceUnavailableException('Chạy đáp án hết ngân sách thời gian — không ghi gói test; thử lại hoặc giảm số ca.'), {
-        host: result.host ? { ...result.host } : null,
-      });
-    }
-    return result;
+    throw error;
   }
 
   private droppedCase(k: KeptCase, reason: string): BundleCaseInput {
@@ -455,9 +451,10 @@ export class RulerGenerateService {
     return `Không còn ca nào chấm được sau khi lọc (${proposed} ca đề xuất${reasons.length ? ` — ${describeDropped(reasons)}` : ''}). Không ghi gói test; hãy tự tạo gói bằng route tạo gói test.`;
   }
 
-  private async putGeneratedSource(sessionId: string, language: SandboxLanguage, code: string): Promise<AnswerSource> {
+  /** `prefix` 'source' = mã đáp án mẫu; 'check-source' = mã kiểm (khác mẫu khoá đáp án nên không lẫn với nó). */
+  private async putSource(sessionId: string, language: SandboxLanguage, code: string, prefix: 'source' | 'check-source'): Promise<AnswerSource> {
     const sha256 = createHash('sha256').update(code, 'utf8').digest('hex');
-    const key = `grading-reference/${sessionId}/source-${sha256}.${SOURCE_EXTENSION[language]}`;
+    const key = `grading-reference/${sessionId}/${prefix}-${sha256}.${SOURCE_EXTENSION[language]}`;
     await this.storage.putObject(key, Buffer.from(code, 'utf8'), 'text/plain; charset=utf-8');
     return { key, sha256 };
   }
@@ -473,12 +470,12 @@ export class RulerGenerateService {
    * ghi được một dòng thống kê — nhưng phải kêu trong log. `verification_status` là `unchecked`: lúc gọi model chưa có bước
    * kiểm nào; kết cục thật của lượt nằm ở `grading_test_run.status`.
    */
-  private async recordUsage(teacherId: string, u: AuthoringUsage, costUsd: number | null): Promise<void> {
+  private async recordUsage(teacherId: string, u: AuthoringUsage, costUsd: number | null, feature: 'ruler_generate' | 'ruler_check' = 'ruler_generate'): Promise<void> {
     try {
       await this.usage.save(
         this.usage.create({
           teacherId,
-          feature: 'ruler_generate',
+          feature,
           modelUsed: u.modelUsed,
           inputTokens: u.inputTokens,
           outputTokens: u.outputTokens,

@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
 vi.mock('./AnswerSourceForm', () => ({ AnswerSourceForm: () => <div data-testid="answer-source-form" /> }));
 
 const bundle = (over: Partial<TestBundleSummary> = {}): TestBundleSummary => ({
-  id: 'b1', version: 1, approvedAt: null, origin: 'teacher', caseCount: 3, ...over,
+  id: 'b1', version: 1, approvedAt: null, origin: 'teacher', caseCount: 3, pendingCount: 0, ...over,
 });
 
 const runs = (over: Record<string, unknown> = {}) => ({
@@ -247,5 +247,46 @@ describe('BundleActions - độ phủ rubric của kết quả sinh', () => {
     setup();
     expect(screen.getByText(/Đã sinh phiên bản 3/)).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Độ phủ rubric' })).not.toBeInTheDocument();
+  });
+});
+
+describe('BundleActions - đối chiếu hai đáp án của kết quả sinh (đợt 2)', () => {
+  beforeEach(() => {
+    h.generate.isSuccess = true;
+    h.generate.variables = 'statement';
+  });
+
+  it('đã đối chiếu: nêu số ca khớp, chờ xác nhận, chưa đối chiếu; còn ca chờ thì chỉ chỗ xác nhận và nói gói chưa duyệt được', () => {
+    h.generate.data = generated({ crossCheck: { status: 'done', agreed: 3, pending: 2, notChecked: 1 } });
+    setup();
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('3 ca khớp');
+    expect(status).toHaveTextContent('2 ca chờ xác nhận');
+    expect(status).toHaveTextContent('1 ca chưa đối chiếu');
+    expect(status).toHaveTextContent('Xem bộ ca');
+    expect(status).toHaveTextContent(/chưa duyệt được/);
+  });
+
+  it('đã đối chiếu mà không có ca chờ: có số đếm, không dặn đi xác nhận', () => {
+    h.generate.data = generated({ crossCheck: { status: 'done', agreed: 5, pending: 0, notChecked: 0 } });
+    setup();
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('5 ca khớp');
+    expect(status).not.toHaveTextContent('Xem bộ ca');
+  });
+
+  it('lượt kiểm không chạy được (skipped): cảnh báo thẳng là chưa ca nào được kiểm chéo, không đưa số đếm', () => {
+    h.generate.data = generated({ crossCheck: { status: 'skipped', agreed: 0, pending: 0, notChecked: 5 } });
+    setup();
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent(/Không đối chiếu được hai đáp án/);
+    expect(status).toHaveTextContent(/chưa ca nào được kiểm chéo/);
+    expect(status).not.toHaveTextContent('ca khớp');
+  });
+
+  it('kết quả không mang crossCheck (từ đáp án của giảng viên, hay máy chủ cũ): không nhắc đối chiếu', () => {
+    h.generate.data = generated();
+    setup();
+    expect(screen.getByRole('status')).not.toHaveTextContent(/đối chiếu hai đáp án/i);
   });
 });

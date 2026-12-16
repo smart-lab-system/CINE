@@ -1,17 +1,28 @@
 import { createHash } from 'node:crypto';
 import { Test } from '@nestjs/testing';
-import { BadGatewayException, INestApplication, UnprocessableEntityException, ValidationPipe } from '@nestjs/common';
+import { BadGatewayException, INestApplication, ServiceUnavailableException, UnprocessableEntityException, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { PostgresExceptionFilter } from '../src/common/postgres-exception.filter';
+import { AiUsageEntity } from '../src/exam-authoring/entities/ai-usage.entity';
+import { GenerateQuotaService } from '../src/exam-authoring/generate-quota.service';
 import { RulerProposal } from '../src/exam-authoring/ruler/ruler-core';
-import { RULER_PROVIDER, RulerOutcome, RulerProviderFailure, RulerRequest } from '../src/exam-authoring/ruler/ruler-provider';
+import {
+  RULER_PROVIDER,
+  RulerCheckOutcome,
+  RulerCheckRequest,
+  RulerOutcome,
+  RulerProviderFailure,
+  RulerRequest,
+} from '../src/exam-authoring/ruler/ruler-provider';
 import { ExamSessionEntity } from '../src/exam-session/entities/exam-session.entity';
 import { GradingReferenceService } from '../src/grading/grading-reference.service';
 import { ensureDefaultProblem } from '../src/grading/problem/resolve-problem-config';
 import { execResult, fakeSandbox } from '../src/grading/investigator/testing/fake-sandbox';
 import { INVESTIGATOR_DEPS, InvestigatorDeps } from '../src/grading/pipeline/investigator-deps';
+import { ExecResult } from '../src/sandbox/contract';
+import { ExecRequest } from '../src/sandbox/sandbox.client';
 import { TestRunStore } from '../src/grading/test-bundle/test-run.store';
 import { StorageService } from '../src/storage/storage.service';
 import { createTestAccount } from './helpers/create-account';
@@ -69,6 +80,8 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
   const EX_INPUT = '2\n5 6\n';
   const MODEL_CODE = '#include <bits/stdc++.h>\nint main() { /* do model viết */ }\n';
   const TEACHER_CODE = '#include <iostream>\nint main() { /* do giảng viên viết */ }\n';
+  /** Mã của lượt kiểm độc lập (đợt 2). `reverseSandbox` nhận ra job kiểm bằng chính chuỗi này. */
+  const CHECK_CODE = '#include <bits/stdc++.h>\nint main() { /* brute-force do model kiểm viết */ }\n';
   const LARGE_INPUT = `1000\n${Array.from({ length: 1000 }, (_, i) => i).join(' ')}\n`;
 
   /** Đảo dòng số thứ hai — "đáp án đúng" của đề mẫu. */
@@ -100,6 +113,18 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
     ...over,
   });
 
+  const checkOutcome = (over: Partial<RulerCheckOutcome> = {}): RulerCheckOutcome => ({
+    checkAnswer: CHECK_CODE,
+    usage: { modelUsed: 'fake-check-model', inputTokens: 700, outputTokens: 300 },
+    promptVersion: 'pv-check-test',
+    ...over,
+  });
+  /** Lượt kiểm mặc định hỏng như một model chưa cấu hình: test của đợt 1 không phụ thuộc nó. Test đợt 2 đặt `checkNext` chạy được. */
+  const failingCheck = async (): Promise<RulerCheckOutcome> => {
+    throw new RulerProviderFailure(new ServiceUnavailableException('lượt kiểm chưa được kịch bản'), null);
+  };
+  const workingCheck = async (): Promise<RulerCheckOutcome> => checkOutcome();
+
   /** Model giả: ghi lại mọi lời gọi (số lần gọi là thứ nhiều test khẳng định bằng 0). */
   const provider = {
     name: 'fake-ruler',
@@ -109,15 +134,44 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
       this.calls.push(req);
       return this.next();
     },
+    checkCalls: [] as RulerCheckRequest[],
+    checkNext: failingCheck as () => Promise<RulerCheckOutcome>,
+    async proposeChecker(req: RulerCheckRequest) {
+      this.checkCalls.push(req);
+      return this.checkNext();
+    },
   };
 
   type CaseOut = Partial<ReturnType<typeof execResult>['cases'][number]>;
 
+  const sourceOf = (req: ExecRequest) => {
+    const ref = req.program.files[0]?.ref;
+    return ref?.kind === 'inline' ? ref.content : '';
+  };
+  /** Job của lượt kiểm = job chạy đúng `CHECK_CODE` (đợt 2). */
+  const isCheckRequest = (req: ExecRequest) => sourceOf(req) === CHECK_CODE;
+
+  interface CheckJob {
+    /** Chỉnh output của đáp án kiểm theo input (mặc định đáp án kiểm "đảo dãy" đúng như đáp án chính). */
+    tweak?: (input: string) => CaseOut | undefined;
+    /** Thay hẳn câu trả lời của job kiểm (có thể ném). */
+    job?: (req: ExecRequest) => ExecResult;
+  }
+
   /** Sandbox giả: preflight trả `ran`; còn lại chạy "đáp án đảo dãy", mỗi test chỉnh được từng ca theo input. */
-  function reverseSandbox(tweak: (input: string, run: number) => CaseOut | undefined = () => undefined) {
+  function reverseSandbox(tweak: (input: string, run: number) => CaseOut | undefined = () => undefined, check: CheckJob = {}) {
     let run = 0;
     const sandbox = fakeSandbox((req) => {
       if (req.cases[0]?.name === 'preflight') return execResult([{ name: 'preflight', status: 'ran', stdout: '' }]);
+      if (isCheckRequest(req)) {
+        if (check.job) return check.job(req);
+        return execResult(
+          req.cases.map((cs) => {
+            const input = cs.stdin.kind === 'inline' ? cs.stdin.content : '';
+            return { name: cs.name, group: cs.group, status: 'ran', stdout: reverse(input), ...check.tweak?.(input) };
+          }),
+        );
+      }
       run += 1;
       return execResult(
         req.cases.map((cs) => {
@@ -128,7 +182,10 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
     });
     return sandbox;
   }
-  const workRequests = (sandbox: ReturnType<typeof reverseSandbox>) => sandbox.requests.filter((r) => r.cases[0]?.name !== 'preflight');
+  /** Job của ĐÁP ÁN CHÍNH (không tính preflight và job kiểm): các test đợt 1 đếm số lần chạy đáp án chính. */
+  const workRequests = (sandbox: ReturnType<typeof reverseSandbox>) =>
+    sandbox.requests.filter((r) => r.cases[0]?.name !== 'preflight' && !isCheckRequest(r));
+  const checkRequests = (sandbox: ReturnType<typeof reverseSandbox>) => sandbox.requests.filter(isCheckRequest);
 
   async function makeWho(prefix: string): Promise<Who> {
     const email = `${prefix}_${stamp}_${Math.random().toString(36).slice(2, 7)}@example.com`;
@@ -215,7 +272,8 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
   };
   const runsOf = (sessionId: string) =>
     ds.query(
-      `SELECT id, kind, status, test_bundle_id, source_sha256, prompt_version, model_used, tokens_in, tokens_out, cost_usd, finished_at
+      `SELECT id, kind, status, test_bundle_id, source_sha256, prompt_version, model_used, tokens_in, tokens_out, cost_usd, finished_at,
+              check_source_sha256, check_usage
          FROM examcollect.grading_test_run WHERE exam_session_id = $1 ORDER BY requested_at`,
       [sessionId],
     );
@@ -284,7 +342,9 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
 
   beforeEach(() => {
     provider.calls.length = 0;
+    provider.checkCalls.length = 0;
     provider.next = async () => outcome(proposal());
+    provider.checkNext = failingCheck;
     deps.sandbox = reverseSandbox();
     deps.priceOf = undefined;
   });
@@ -297,6 +357,7 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
   describe('sinh từ đề', () => {
     it('đề có ví dụ và đáp án tái tạo đúng → gói chưa duyệt, chưa ghim, thước verified, mã lưu theo băm', async () => {
       const sessionId = await prepare(a);
+      provider.checkNext = workingCheck; // lượt kiểm chạy được: nếu không, "chưa đối chiếu được" là một cảnh báo thật
 
       const res = await post(a, sessionId, 'statement');
 
@@ -1233,21 +1294,50 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
       );
     });
 
-    it('nhóm có ca: caseCount đúng, agreedCount, pendingCount, notCheckedCount bằng 0', async () => {
+    it('nhóm có ca, lượt kiểm khớp hết: caseCount đúng, agreedCount bằng caseCount, pendingCount và notCheckedCount bằng 0', async () => {
       const { sessionId, keys } = await sessionWithRubric([
         { key: 'sai_bien_am', group: 'bien_am' },
         { key: 'sai_tran', group: 'tran' },
       ]);
       provider.next = async () => outcome(proposal({ cases: rubricCases() }));
+      provider.checkNext = workingCheck;
 
       const res = await post(rubricWho, sessionId, 'statement');
 
       expect(res.status).toBe(201);
       expect(res.body.rubricCoverage).toEqual([
-        { group: 'bien_am', ruleKeys: [keys.sai_bien_am], caseCount: 2, agreedCount: 0, pendingCount: 0, notCheckedCount: 0 },
-        { group: 'tran', ruleKeys: [keys.sai_tran], caseCount: 2, agreedCount: 0, pendingCount: 0, notCheckedCount: 0 },
+        { group: 'bien_am', ruleKeys: [keys.sai_bien_am], caseCount: 2, agreedCount: 2, pendingCount: 0, notCheckedCount: 0 },
+        { group: 'tran', ruleKeys: [keys.sai_tran], caseCount: 2, agreedCount: 2, pendingCount: 0, notCheckedCount: 0 },
       ]);
       expect((res.body.warnings as string[]).some((w) => w.includes('không đo được'))).toBe(false);
+    });
+
+    it('rubricCoverage khớp trạng thái ca: một ca nhóm tran lệch → pendingCount 1, agreedCount 1; lượt kiểm hỏng → mọi ca notCheckedCount', async () => {
+      const { sessionId, keys } = await sessionWithRubric([
+        { key: 'sai_bien_am', group: 'bien_am' },
+        { key: 'sai_tran', group: 'tran' },
+      ]);
+      provider.next = async () => outcome(proposal({ cases: rubricCases() }));
+      provider.checkNext = workingCheck;
+      deps.sandbox = reverseSandbox(undefined, { tweak: (input) => (input === '2\n2147483647 1\n' ? { stdout: 'LỆCH\n' } : undefined) });
+
+      const res = await post(rubricWho, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(res.body.rubricCoverage).toEqual([
+        { group: 'bien_am', ruleKeys: [keys.sai_bien_am], caseCount: 2, agreedCount: 2, pendingCount: 0, notCheckedCount: 0 },
+        { group: 'tran', ruleKeys: [keys.sai_tran], caseCount: 2, agreedCount: 1, pendingCount: 1, notCheckedCount: 0 },
+      ]);
+
+      // Lượt kiểm hỏng: không ca nào được đối chiếu, nên mọi ca của nhóm là "chưa đối chiếu", không phải "khớp".
+      const second = await sessionWithRubric([{ key: 'sai_tran', group: 'tran' }]);
+      provider.checkNext = failingCheck;
+      deps.sandbox = reverseSandbox();
+      const failed = await post(rubricWho, second.sessionId, 'statement');
+      expect(failed.status).toBe(201);
+      expect(failed.body.rubricCoverage).toEqual([
+        { group: 'tran', ruleKeys: [second.keys.sai_tran], caseCount: 2, agreedCount: 0, pendingCount: 0, notCheckedCount: 2 },
+      ]);
     });
 
     it('phiên không có rubric: request tới model KHÔNG có khóa rubricGroups, rubricCoverage là [], warnings như cũ', async () => {
@@ -1314,6 +1404,414 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
 
       expect(res.status).toBe(201);
       expect((res.body.warnings as string[]).join(' ')).not.toMatch(/Thiếu ca nhóm bien/);
+    });
+  });
+
+  describe('đối chiếu hai đáp án (đợt 2)', () => {
+    // Mỗi test một giảng viên mới: hạn mức đếm theo từng giảng viên (20 lượt / 10 phút).
+    let x: Who;
+    beforeEach(async () => {
+      x = await makeWho('rg_cc');
+      provider.checkNext = workingCheck;
+    });
+
+    const smallCase = (name: string, input: string) => ({ name, group: 'co_ban', input, quote: Q_FORMAT, answerIsUnique: true });
+    const CHECK_SAYS = 'ĐẦU RA CỦA ĐÁP ÁN KIỂM\n';
+
+    interface CaseState {
+      case_key: string;
+      expected_output: string;
+      cross_check: string | null;
+      check_output: string | null;
+      resolved_choice: string | null;
+      auto_dropped_reason: string | null;
+    }
+    const statesOf = (bundleId: string): Promise<CaseState[]> =>
+      ds.query(
+        `SELECT case_key, expected_output, cross_check, check_output, resolved_choice, auto_dropped_reason
+           FROM examcollect.grading_test_case WHERE bundle_id = $1 ORDER BY case_key`,
+        [bundleId],
+      );
+    const stateOf = (rows: CaseState[], key: string) => rows.find((r) => r.case_key === key);
+
+    /** Chờ `cond` đúng, tối đa 5 giây; hết hạn thì ném: nếu hai lượt chạy nối tiếp, lượt đứng trước chờ lượt sau mãi mãi. */
+    async function until(cond: () => boolean, what: string) {
+      for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 25));
+      if (!cond()) throw new Error(`hết hạn chờ: ${what}`);
+    }
+
+    it('hai lượt gọi model bắt đầu song song: mỗi bên chỉ xong sau khi bên kia đã được gọi', async () => {
+      const sessionId = await prepare(x);
+      let mainCalled = false;
+      let checkCalled = false;
+      provider.next = async () => {
+        mainCalled = true;
+        await until(() => checkCalled, 'lượt kiểm chưa được gọi khi lượt chính đã chờ');
+        return outcome(proposal());
+      };
+      provider.checkNext = async () => {
+        checkCalled = true;
+        await until(() => mainCalled, 'lượt chính chưa được gọi khi lượt kiểm đã chờ');
+        return checkOutcome();
+      };
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(provider.calls).toHaveLength(1);
+      expect(provider.checkCalls).toHaveLength(1);
+      // Lượt kiểm chỉ nhận đề và ngôn ngữ: không đáp án chính, không ca, không nhóm rubric.
+      expect(provider.checkCalls[0]).toEqual({ statement: STATEMENT, language: 'cpp' });
+    });
+
+    it('ca nhỏ khớp → agreed; ca lệch → pending (expected_output của đáp án CHÍNH, check_output của lượt kiểm); ca dài → not_checked; ca bị bỏ tự động → NULL', async () => {
+      const sessionId = await prepare(x);
+      provider.next = async () =>
+        outcome(
+          proposal({
+            cases: [
+              smallCase('co ban', '3\n1 2 3\n'),
+              smallCase('bien n=1', '1\n7\n'),
+              proposal().cases[2], // ca lớn (≥ 1000 ký tự)
+              smallCase('am', '2\n-1 -2\n'),
+              { name: 'bịa', group: 'co_ban', input: '1\n1\n', quote: 'câu hoàn toàn không có trong đề bài', answerIsUnique: true },
+            ],
+          }),
+        );
+      deps.sandbox = reverseSandbox(undefined, { tweak: (input) => (input === '1\n7\n' ? { stdout: CHECK_SAYS } : undefined) });
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(res.body.crossCheck).toEqual({ status: 'done', agreed: 2, pending: 1, notChecked: 1 });
+      const rows = await statesOf(res.body.testBundle.id);
+      expect(stateOf(rows, 'co-ban')).toMatchObject({ cross_check: 'agreed', check_output: null, expected_output: '3 2 1\n', resolved_choice: null });
+      expect(stateOf(rows, 'am')).toMatchObject({ cross_check: 'agreed', check_output: null });
+      expect(stateOf(rows, 'bien-n-1')).toMatchObject({ cross_check: 'pending', expected_output: '7\n', check_output: CHECK_SAYS });
+      expect(stateOf(rows, 'lon')).toMatchObject({ cross_check: 'not_checked', check_output: null });
+      const dropped = rows.filter((r) => r.auto_dropped_reason !== null);
+      expect(dropped).toHaveLength(1);
+      expect(dropped[0].cross_check).toBeNull();
+    });
+
+    it('lượt kiểm hỏng kèm usage: gói vẫn được ghi, mọi ca ổn định not_checked, cảnh báo, crossCheck skipped, ai_usage ruler_check', async () => {
+      const sessionId = await prepare(x);
+      provider.checkNext = async () => {
+        throw new RulerProviderFailure(new BadGatewayException('kiểm hỏng'), { modelUsed: 'fake-check-model', inputTokens: 300, outputTokens: 20 });
+      };
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(res.body.crossCheck).toEqual({ status: 'skipped', agreed: 0, pending: 0, notChecked: 5 });
+      expect((res.body.warnings as string[]).join('\n')).toMatch(/chưa đối chiếu được/);
+      const rows = await statesOf(res.body.testBundle.id);
+      expect(rows).toHaveLength(5);
+      expect(rows.every((r) => r.cross_check === 'not_checked' && r.check_output === null)).toBe(true);
+      const checkRows = (await usageOf(x.id)).filter((u: { feature: string }) => u.feature === 'ruler_check');
+      expect(checkRows).toHaveLength(1);
+      expect(checkRows[0]).toMatchObject({ model_used: 'fake-check-model', input_tokens: 300, output_tokens: 20 });
+      const [run] = await runsOf(sessionId);
+      expect(run).toMatchObject({ status: 'pass', check_source_sha256: null });
+      expect(run.check_usage).toMatchObject({ modelUsed: 'fake-check-model', tokensIn: 300, tokensOut: 20 });
+    });
+
+    for (const [label, failure] of [
+      ['RulerProviderFailure không kèm usage', () => new RulerProviderFailure(new BadGatewayException('kiểm hỏng'), null)],
+      ['lỗi không phải RulerProviderFailure', () => new Error('bất ngờ')],
+    ] as const) {
+      it(`lượt kiểm hỏng (${label}): gói vẫn được ghi, not_checked, cảnh báo, không có dòng ai_usage ruler_check`, async () => {
+        const sessionId = await prepare(x);
+        provider.checkNext = async () => {
+          throw failure();
+        };
+
+        const res = await post(x, sessionId, 'statement');
+
+        expect(res.status).toBe(201);
+        expect(res.body.crossCheck).toMatchObject({ status: 'skipped', pending: 0 });
+        expect((res.body.warnings as string[]).join('\n')).toMatch(/chưa đối chiếu được/);
+        expect((await usageOf(x.id)).filter((u: { feature: string }) => u.feature === 'ruler_check')).toHaveLength(0);
+        expect((await runsOf(sessionId))[0].check_usage).toBeNull();
+      });
+    }
+
+    for (const [label, next, status] of [
+      [
+        'RulerProviderFailure kèm usage',
+        async (): Promise<RulerOutcome> => {
+          throw new RulerProviderFailure(new UnprocessableEntityException('Model từ chối dựng thước'), { modelUsed: 'fake-ruler-model', inputTokens: 500, outputTokens: 40 });
+        },
+        422,
+      ],
+      [
+        'RulerProviderFailure không kèm usage',
+        async (): Promise<RulerOutcome> => {
+          throw new RulerProviderFailure(new BadGatewayException('Không gọi được model'), null);
+        },
+        502,
+      ],
+      [
+        'lỗi không phải RulerProviderFailure',
+        async (): Promise<RulerOutcome> => {
+          throw new Error('bất ngờ');
+        },
+        500,
+      ],
+    ] as const) {
+      it(`lượt CHÍNH hỏng (${label}) nhưng lượt kiểm đã xong: ai_usage vẫn có ruler_check, dòng chạy aborted mang check_usage`, async () => {
+        const sessionId = await prepare(x);
+        provider.next = next;
+
+        const res = await post(x, sessionId, 'statement');
+
+        expect(res.status).toBe(status);
+        const checkRows = (await usageOf(x.id)).filter((u: { feature: string }) => u.feature === 'ruler_check');
+        expect(checkRows).toHaveLength(1);
+        expect(checkRows[0]).toMatchObject({ model_used: 'fake-check-model', input_tokens: 700, output_tokens: 300 });
+        const [run] = await runsOf(sessionId);
+        expect(run).toMatchObject({ status: 'aborted', check_source_sha256: null });
+        expect(run.check_usage).toEqual({ promptVersion: 'pv-check-test', modelUsed: 'fake-check-model', tokensIn: 700, tokensOut: 300, costUsd: null });
+        await expectNothingWritten(sessionId);
+      });
+    }
+
+    it('nhánh dừng sớm (mã đáp án chính quá lớn → 422) đóng dòng chạy với check_usage nhưng check_source_sha256 null, mã kiểm không lên kho', async () => {
+      const sessionId = await prepare(x);
+      provider.next = async () => outcome(proposal({ modelAnswer: `// ${'x'.repeat(256 * 1024)}\nint main() {}\n` }));
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(422);
+      const [run] = await runsOf(sessionId);
+      expect(run).toMatchObject({ status: 'fail', check_source_sha256: null });
+      expect(run.check_usage).toMatchObject({ tokensIn: 700, tokensOut: 300 });
+      expect(await storage.objectExists(`grading-reference/${sessionId}/check-source-${sha(CHECK_CODE)}.cpp`)).toBe(false);
+    });
+
+    it('ví dụ trong đề lệch đáp án chính vẫn là 422 như cũ: job kiểm không chạy, gói không ghi, check_usage vẫn được giữ', async () => {
+      const sessionId = await prepare(x);
+      const sandbox = reverseSandbox((input) => (input === EX_INPUT ? { stdout: '5 6\n' } : undefined));
+      deps.sandbox = sandbox;
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(422);
+      expect(JSON.stringify(res.body)).toMatch(/6 5/);
+      expect(checkRequests(sandbox)).toHaveLength(0);
+      await expectNothingWritten(sessionId);
+      const [run] = await runsOf(sessionId);
+      expect(run).toMatchObject({ status: 'fail', check_source_sha256: null });
+      expect(run.check_usage).toMatchObject({ tokensIn: 700 });
+    });
+
+    it('đáp án kiểm không tái tạo ví dụ của đề (hiệu chuẩn no): bỏ đối chiếu, mọi ca not_checked, cảnh báo, KHÔNG ca pending, KHÔNG 422', async () => {
+      const sessionId = await prepare(x);
+      const sandbox = reverseSandbox(undefined, { tweak: (input) => (input === EX_INPUT ? { stdout: 'sai\n' } : undefined) });
+      deps.sandbox = sandbox;
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(checkRequests(sandbox)).toHaveLength(1);
+      expect(res.body.crossCheck).toEqual({ status: 'skipped', agreed: 0, pending: 0, notChecked: 5 });
+      expect((res.body.warnings as string[]).join('\n')).toMatch(/chưa đối chiếu được/);
+      const rows = await statesOf(res.body.testBundle.id);
+      expect(rows.every((r) => r.cross_check === 'not_checked' && r.check_output === null)).toBe(true);
+    });
+
+    it('đề không có ví dụ kiểm được (hiệu chuẩn unknown): vẫn đối chiếu, có cảnh báo "chưa hiệu chuẩn được"', async () => {
+      const sessionId = await prepare(x);
+      provider.next = async () => outcome(proposal({ examples: [] }));
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(res.body.crossCheck).toEqual({ status: 'done', agreed: 4, pending: 0, notChecked: 1 });
+      expect((res.body.warnings as string[]).join('\n')).toMatch(/chưa hiệu chuẩn được/);
+    });
+
+    const jobFailures: [string, (req: ExecRequest) => ExecResult][] = [
+      [
+        'sandbox ném lỗi',
+        () => {
+          throw new Error('worker chết');
+        },
+      ],
+      ['worker unavailable', () => execResult([], { unavailable: 'worker rớt giữa chừng' })],
+      ['không biên dịch', () => execResult([], { compile: { ok: false, log: 'error: lỗi trong mã kiểm', ms: 3 } })],
+    ];
+    for (const [label, job] of jobFailures) {
+      it(`job kiểm hỏng (${label}): bỏ đối chiếu, không 500, gói vẫn được ghi, mọi ca not_checked`, async () => {
+        const sessionId = await prepare(x);
+        deps.sandbox = reverseSandbox(undefined, { job });
+
+        const res = await post(x, sessionId, 'statement');
+
+        expect(res.status).toBe(201);
+        expect(res.body.crossCheck).toEqual({ status: 'skipped', agreed: 0, pending: 0, notChecked: 5 });
+        expect((res.body.warnings as string[]).join('\n')).toMatch(/chưa đối chiếu được/);
+        const rows = await statesOf(res.body.testBundle.id);
+        expect(rows.every((r) => r.cross_check === 'not_checked' && r.check_output === null)).toBe(true);
+        expect(JSON.stringify(res.body)).not.toContain('lỗi trong mã kiểm'); // log biên dịch của mã kiểm không đi ra ngoài
+      });
+    }
+
+    it('job kiểm hết ngân sách giữa chừng: ca đã chạy vẫn được đối chiếu, ca chưa chạy not_checked, không 500', async () => {
+      const sessionId = await prepare(x);
+      // Ví dụ chạy TRƯỚC ca (để hiệu chuẩn có cơ hội xong trước khi hết ngân sách): hai ca đầu của job là ex.0 và ca nhỏ đầu tiên.
+      deps.sandbox = reverseSandbox(undefined, {
+        job: (req) =>
+          execResult(
+            req.cases.slice(0, 2).map((cs) => {
+              const input = cs.stdin.kind === 'inline' ? cs.stdin.content : '';
+              return { name: cs.name, status: 'ran', stdout: reverse(input) };
+            }),
+            { aborted: 'budget' },
+          ),
+      });
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(res.body.crossCheck).toEqual({ status: 'done', agreed: 1, pending: 0, notChecked: 4 });
+      const rows = await statesOf(res.body.testBundle.id);
+      expect(stateOf(rows, 'co-ban')?.cross_check).toBe('agreed');
+      expect(rows.filter((r) => r.cross_check === 'not_checked')).toHaveLength(4);
+    });
+
+    it('một ca của đáp án kiểm chết hay quá giờ là not_checked, KHÔNG phải pending', async () => {
+      const sessionId = await prepare(x);
+      deps.sandbox = reverseSandbox(undefined, {
+        tweak: (input) =>
+          input === '3\n4 4 4\n' ? { status: 'runtime_crash', stdout: null } : input === '2\n-1 -2\n' ? { status: 'timeout', stdout: null } : undefined,
+      });
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(res.body.crossCheck).toEqual({ status: 'done', agreed: 2, pending: 0, notChecked: 3 });
+      const rows = await statesOf(res.body.testBundle.id);
+      expect(stateOf(rows, 'lap')?.cross_check).toBe('not_checked');
+      expect(stateOf(rows, 'am')?.cross_check).toBe('not_checked');
+    });
+
+    it('3 ca lệch trên 5 ca đối chiếu → 422 kèm mẫu, không ghi gói, dòng chạy fail, check_usage giữ, check_source_sha256 null', async () => {
+      const sessionId = await prepare(x);
+      provider.next = async () =>
+        outcome(proposal({ cases: [1, 2, 3, 4, 5].map((i) => smallCase(`ca ${i}`, `1\n${i}\n`)) }));
+      deps.sandbox = reverseSandbox(undefined, { tweak: (input) => (['1\n1\n', '1\n2\n', '1\n3\n'].includes(input) ? { stdout: CHECK_SAYS } : undefined) });
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(422);
+      expect(res.body.mismatches).toHaveLength(3);
+      expect(res.body.mismatches[0]).toMatchObject({ expected: expect.any(String), actual: CHECK_SAYS });
+      await expectNothingWritten(sessionId);
+      const [run] = await runsOf(sessionId);
+      expect(run).toMatchObject({ status: 'fail', test_bundle_id: null, check_source_sha256: null });
+      expect(run.check_usage).toMatchObject({ tokensIn: 700 });
+    });
+
+    it('6 ca lệch trên 7 ca → 422 chỉ kèm tối đa 5 mẫu, mỗi mẫu cắt ngắn', async () => {
+      const sessionId = await prepare(x);
+      const LONG = `${'K'.repeat(500)}\n`;
+      provider.next = async () =>
+        outcome(proposal({ cases: [1, 2, 3, 4, 5, 6, 7].map((i) => smallCase(`ca ${i}`, `1\n${i}\n`)) }));
+      // Sáu ca đầu lệch; ví dụ của đề (EX_INPUT) và ca thứ bảy vẫn khớp, để đáp án kiểm qua được bước hiệu chuẩn.
+      deps.sandbox = reverseSandbox(undefined, { tweak: (input) => (/^1\n[1-6]\n$/.test(input) ? { stdout: LONG } : undefined) });
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(422);
+      expect(res.body.mismatches).toHaveLength(5);
+      for (const m of res.body.mismatches as { input: string; expected: string; actual: string }[]) {
+        expect(m.actual.length).toBeLessThanOrEqual(201);
+      }
+      await expectNothingWritten(sessionId);
+    });
+
+    it('Java không gọi lượt kiểm: không crossCheck, ca NULL, không cảnh báo đối chiếu', async () => {
+      const sessionId = await prepare(x, 'java');
+      deps.sandbox = fakeSandbox((req) =>
+        req.cases[0]?.name === 'preflight'
+          ? execResult([{ name: 'preflight', status: 'ran', stdout: '' }])
+          : execResult(req.cases.map((cs) => ({ name: cs.name, group: cs.group, status: 'ran', stdout: '[6,5]\n' }))),
+      );
+      provider.next = async () =>
+        outcome(
+          proposal({
+            modelAnswer: 'class Solution { public int[] reverseArr(int[] a) { return a; } }\n',
+            harnessMethod: 'reverseArr',
+            examples: [],
+            cases: [{ name: 'co ban', group: 'co_ban', input: '[[5, 6]]', quote: Q_FORMAT, answerIsUnique: true }],
+          }),
+        );
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      expect(provider.checkCalls).toHaveLength(0);
+      expect(res.body).not.toHaveProperty('crossCheck');
+      expect((res.body.warnings as string[]).join('\n')).not.toMatch(/đối chiếu|hiệu chuẩn/);
+      const rows = await statesOf(res.body.testBundle.id);
+      expect(rows.every((r) => r.cross_check === null && r.check_output === null)).toBe(true);
+      expect((await runsOf(sessionId))[0].check_usage).toBeNull();
+    });
+
+    it('chế độ answer không gọi lượt kiểm: không crossCheck, ca NULL, không cảnh báo đối chiếu', async () => {
+      const sessionId = await prepare(x);
+      await giveSource(x, sessionId, TEACHER_CODE, 'teacher');
+
+      const res = await post(x, sessionId, 'answer');
+
+      expect(res.status).toBe(201);
+      expect(provider.checkCalls).toHaveLength(0);
+      expect(res.body).not.toHaveProperty('crossCheck');
+      expect((res.body.warnings as string[]).join('\n')).not.toMatch(/đối chiếu|hiệu chuẩn/);
+      const rows = await statesOf(res.body.testBundle.id);
+      expect(rows.every((r) => r.cross_check === null && r.check_output === null)).toBe(true);
+    });
+
+    it('dấu vết: dòng chạy có check_source_sha256 và check_usage, mã kiểm có trên kho, output của lượt kiểm KHÔNG là expected_output của ca nào', async () => {
+      const sessionId = await prepare(x);
+      deps.sandbox = reverseSandbox(undefined, { tweak: (input) => (input === '1\n7\n' ? { stdout: CHECK_SAYS } : undefined) });
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      const [run] = await runsOf(sessionId);
+      expect(run.check_source_sha256).toBe(sha(CHECK_CODE));
+      expect(run.check_usage).toEqual({ promptVersion: 'pv-check-test', modelUsed: 'fake-check-model', tokensIn: 700, tokensOut: 300, costUsd: null });
+      const key = `grading-reference/${sessionId}/check-source-${sha(CHECK_CODE)}.cpp`;
+      expect((await storage.getObject(key)).toString('utf8')).toBe(CHECK_CODE);
+      const rows = await statesOf(res.body.testBundle.id);
+      expect(rows.some((r) => r.cross_check === 'pending' && r.check_output === CHECK_SAYS)).toBe(true);
+      expect(rows.some((r) => r.expected_output === CHECK_SAYS)).toBe(false);
+      // Mã kiểm KHÔNG là đáp án mẫu của phiên.
+      expect((await referenceOf(sessionId))?.model_answer_source_sha256).toBe(sha(MODEL_CODE));
+    });
+
+    it('ruler_check không tính vào hạn mức ngày: một lượt thành công ghi ruler_generate và ruler_check, hạn mức 2 vẫn còn chỗ', async () => {
+      const sessionId = await prepare(x);
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      const features = (await usageOf(x.id)).map((u: { feature: string }) => u.feature).sort();
+      expect(features).toEqual(['ruler_check', 'ruler_generate']);
+      const quota = new GenerateQuotaService(ds.getRepository(AiUsageEntity), { dailyLimit: 2 });
+      await expect(quota.assertWithin(x.id)).resolves.toBeUndefined();
+    });
+
+    it('gói sinh ra có source_run_id bằng runId của lượt sinh', async () => {
+      const sessionId = await prepare(x);
+
+      const res = await post(x, sessionId, 'statement');
+
+      expect(res.status).toBe(201);
+      const [bundle] = await ds.query(`SELECT source_run_id FROM examcollect.grading_test_bundle WHERE id = $1`, [res.body.testBundle.id]);
+      expect(bundle.source_run_id).toBe(res.body.run.runId);
     });
   });
 });

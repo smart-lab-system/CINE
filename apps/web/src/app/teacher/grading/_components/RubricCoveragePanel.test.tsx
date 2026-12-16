@@ -65,4 +65,15 @@ describe('RubricCoveragePanel', () => {
     render(<RubricCoveragePanel coverage={[entry({ caseCount: 0, notCheckedCount: 0 })]} />);
     expect(screen.getByRole('listitem').textContent).not.toMatch(/đối chiếu/i);
   });
+
+  it('nhóm có ca chờ xác nhận ghi số ca chờ bằng chữ; nhóm không có ca chờ thì không nhắc', () => {
+    render(
+      <RubricCoveragePanel
+        coverage={[entry({ group: 'bien_am', caseCount: 3, agreedCount: 1, pendingCount: 2 }), entry({ group: 'tran', caseCount: 2, agreedCount: 2, pendingCount: 0 })]}
+      />,
+    );
+    const rows = screen.getAllByRole('listitem');
+    expect(rows[0].textContent).toMatch(/2 ca chờ xác nhận/);
+    expect(rows[1].textContent).not.toMatch(/chờ xác nhận/);
+  });
 });

@@ -12,7 +12,7 @@ import { BadGatewayException, ServiceUnavailableException, UnprocessableEntityEx
 import { AUTHORING_MODEL } from '../ai-provider/claude-authoring.provider';
 import { ClaudeRulerProvider } from './claude-ruler.provider';
 import { RulerProviderFailure } from './ruler-provider';
-import { RULER_OUTPUT_SCHEMA, RULER_PROMPT_VERSION } from './ruler-prompt';
+import { CHECKER_OUTPUT_SCHEMA, RULER_OUTPUT_SCHEMA, RULER_PROMPT_VERSION } from './ruler-prompt';
 import { StubRulerProvider } from './stub-ruler.provider';
 
 const STATEMENT = 'Cho n số nguyên. In ra các số theo thứ tự ngược lại.';
@@ -142,11 +142,86 @@ describe('ClaudeRulerProvider', () => {
   });
 });
 
+describe('ClaudeRulerProvider.proposeChecker() — lượt kiểm độc lập', () => {
+  const provider = new ClaudeRulerProvider();
+  const CHECK_BODY = { checkAnswer: 'print(sum(map(int, input().split())))' };
+
+  beforeEach(() => {
+    streamMock.mockClear();
+    finalMessageMock.mockReset();
+  });
+
+  it('gọi model đúng một lần với khuôn lượt kiểm, trả mã kiểm, usage và phiên bản prompt', async () => {
+    finalMessageMock.mockResolvedValue(message({}, CHECK_BODY));
+
+    const r = await provider.proposeChecker({ statement: STATEMENT, language: 'python' });
+
+    expect(streamMock).toHaveBeenCalledTimes(1);
+    const [body] = streamMock.mock.calls[0] as [
+      { model: string; max_tokens: number; messages: { content: string }[]; output_config: { format: { schema: unknown } } },
+    ];
+    expect(body.model).toBe(AUTHORING_MODEL);
+    expect(body.messages[0].content).toContain(STATEMENT);
+    expect(body.messages[0].content).not.toContain('dap_an_giang_vien');
+    expect(body.messages[0].content).not.toContain('modelAnswer');
+    expect(body.output_config.format.schema).toEqual(CHECKER_OUTPUT_SCHEMA);
+    expect(body.max_tokens).toBeGreaterThan(0);
+    expect(r.checkAnswer).toBe(CHECK_BODY.checkAnswer);
+    expect(r.usage).toEqual({ modelUsed: 'claude-sonnet-5', inputTokens: 900, outputTokens: 2400 });
+    expect(r.promptVersion).toBe(RULER_PROMPT_VERSION);
+  });
+
+  it('trần token nhỏ hơn lượt chính (chỉ một chương trình)', async () => {
+    finalMessageMock.mockResolvedValue(message({}, CHECK_BODY));
+    await provider.proposeChecker({ statement: STATEMENT, language: 'cpp' });
+    finalMessageMock.mockResolvedValue(message());
+    await provider.propose({ statement: STATEMENT, language: 'cpp' });
+    const checkerMax = (streamMock.mock.calls[0] as [{ max_tokens: number }])[0].max_tokens;
+    const mainMax = (streamMock.mock.calls[1] as [{ max_tokens: number }])[0].max_tokens;
+    expect(checkerMax).toBeLessThan(mainMax);
+  });
+
+  it('model từ chối → RulerProviderFailure 422 KÈM usage (vẫn tốn token)', async () => {
+    finalMessageMock.mockResolvedValue(message({ stop_reason: 'refusal' }, CHECK_BODY));
+    const f = await failureOf(provider.proposeChecker({ statement: STATEMENT, language: 'cpp' }));
+    expect(f.httpError).toBeInstanceOf(UnprocessableEntityException);
+    expect(f.usage).toEqual({ modelUsed: 'claude-sonnet-5', inputTokens: 900, outputTokens: 2400 });
+  });
+
+  it('hết trần token → RulerProviderFailure 422 KÈM usage', async () => {
+    finalMessageMock.mockResolvedValue(message({ stop_reason: 'max_tokens' }, CHECK_BODY));
+    const f = await failureOf(provider.proposeChecker({ statement: STATEMENT, language: 'cpp' }));
+    expect(f.httpError).toBeInstanceOf(UnprocessableEntityException);
+    expect(f.usage).not.toBeNull();
+  });
+
+  it('JSON hỏng hay thiếu checkAnswer → RulerProviderFailure 502 KÈM usage, lời báo không chứa nội dung model trả', async () => {
+    finalMessageMock.mockResolvedValue(message({}, { khac: 'bí mật của model' }));
+    const f = await failureOf(provider.proposeChecker({ statement: STATEMENT, language: 'cpp' }));
+    expect(f.httpError).toBeInstanceOf(BadGatewayException);
+    expect(f.httpError.message).not.toContain('bí mật của model');
+    expect(f.usage).not.toBeNull();
+  });
+
+  it('lỗi TRƯỚC khi có response → 502 với usage null (chưa tốn token nào)', async () => {
+    finalMessageMock.mockRejectedValue(new Error('ECONNRESET'));
+    const f = await failureOf(provider.proposeChecker({ statement: STATEMENT, language: 'cpp' }));
+    expect(f.httpError).toBeInstanceOf(BadGatewayException);
+    expect(f.usage).toBeNull();
+  });
+});
+
 describe('StubRulerProvider', () => {
   it('không có model thật → 503 nói rõ phải cấu hình, không bịa ra thước', async () => {
     const f = await failureOf(new StubRulerProvider().propose({ statement: STATEMENT, language: 'cpp' }));
     expect(f.httpError).toBeInstanceOf(ServiceUnavailableException);
     expect(f.httpError.message).toMatch(/ANTHROPIC_API_KEY/);
+    expect(f.usage).toBeNull();
+  });
+
+  it('lượt kiểm cũng từ chối như propose: 503, usage null', async () => {
+    const f = await failureOf(new StubRulerProvider().proposeChecker({ statement: STATEMENT, language: 'cpp' }));
+    expect(f.httpError).toBeInstanceOf(ServiceUnavailableException);
     expect(f.usage).toBeNull();
   });
 });

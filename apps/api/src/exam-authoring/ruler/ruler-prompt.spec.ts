@@ -1,6 +1,16 @@
 import { createHash } from 'node:crypto';
 import type { RubricGroupIntent } from '../../grading/rules/rubric-group-intents';
-import { buildRulerPrompt, computeRulerPromptVersion, parseRulerResponse, RULER_OUTPUT_SCHEMA, RULER_PROMPT_VERSION } from './ruler-prompt';
+import {
+  buildCheckerPrompt,
+  buildRulerPrompt,
+  CHECKER_OUTPUT_SCHEMA,
+  CHECKER_TEMPLATE,
+  computeRulerPromptVersion,
+  parseCheckerResponse,
+  parseRulerResponse,
+  RULER_OUTPUT_SCHEMA,
+  RULER_PROMPT_VERSION,
+} from './ruler-prompt';
 
 const STATEMENT = 'Cho n số nguyên. In ra các số theo thứ tự ngược lại, cách nhau một dấu cách.';
 const TEACHER_CODE = '#include <iostream>\nint main() { return 0; }\n';
@@ -198,10 +208,88 @@ describe('RULER_PROMPT_VERSION', () => {
     expect(RULER_PROMPT_VERSION).toBe(base);
   });
 
+  // Giá trị của RULER_PROMPT_VERSION ngay trước khi thêm lượt kiểm độc lập: khuôn lượt kiểm phải ĐÃ vào băm, nếu không các lượt sinh
+  // trước và sau đợt này mang cùng một phiên bản dù prompt gửi đi khác nhau.
+  const VERSION_BEFORE_CHECKER = '143e143b7c84';
+
+  it('khuôn lượt kiểm và lược đồ của nó đã được băm: phiên bản khác phiên bản trước đợt này', () => {
+    expect(RULER_PROMPT_VERSION).not.toBe(VERSION_BEFORE_CHECKER);
+  });
+
+  it('đổi một chữ của khuôn lượt kiểm, hay đổi lược đồ của nó, là đổi phiên bản; khuôn gốc cho đúng RULER_PROMPT_VERSION', () => {
+    const same = { template: CHECKER_TEMPLATE, schema: CHECKER_OUTPUT_SCHEMA };
+    expect(computeRulerPromptVersion(RULER_OUTPUT_SCHEMA, undefined, same)).toBe(RULER_PROMPT_VERSION);
+    expect(computeRulerPromptVersion(RULER_OUTPUT_SCHEMA, undefined, { ...same, template: CHECKER_TEMPLATE + ' ' })).not.toBe(RULER_PROMPT_VERSION);
+    expect(computeRulerPromptVersion(RULER_OUTPUT_SCHEMA, undefined, { ...same, schema: { ...CHECKER_OUTPUT_SCHEMA, required: [] } })).not.toBe(
+      RULER_PROMPT_VERSION,
+    );
+  });
+
   it('không phụ thuộc đề hay mã cụ thể (cùng một khuôn thì cùng một phiên bản)', () => {
     // Hằng số được tính một lần từ khuôn; đổi nội dung đề không đổi nó.
     buildRulerPrompt({ statement: 'đề khác', language: 'cpp' });
     expect(RULER_PROMPT_VERSION).toMatch(/^[0-9a-f]{12}$/);
+  });
+});
+
+describe('buildCheckerPrompt() — lượt kiểm độc lập', () => {
+  const prompt = buildCheckerPrompt({ statement: STATEMENT, language: 'cpp' });
+
+  it('chứa đề và ngôn ngữ', () => {
+    expect(prompt).toContain(STATEMENT);
+    expect(buildCheckerPrompt({ statement: STATEMENT, language: 'python' })).toContain('python');
+  });
+
+  it('KHÔNG chứa đáp án giảng viên, khối nhóm theo rubric, ca hay đáp án chính: lượt kiểm phải độc lập', () => {
+    for (const forbidden of ['{{TEACHER_ANSWER}}', '<dap_an_giang_vien>', '<nhom_theo_rubric>', 'modelAnswer', '"cases"', 'answerIsUnique']) {
+      expect(prompt).not.toContain(forbidden);
+    }
+    expect(prompt).not.toMatch(/\{\{[A-Z_]+\}\}/);
+  });
+
+  it('đòi chương trình đơn giản nhất, hiển nhiên đúng (vét cạn), đọc stdin ghi stdout, đầu ra JSON một trường checkAnswer', () => {
+    expect(prompt).toMatch(/vét cạn/);
+    expect(prompt).toMatch(/stdin/);
+    expect(prompt).toMatch(/stdout/);
+    expect(prompt).toContain('{"checkAnswer": "..."}');
+  });
+
+  it('đề chứa {{LANGUAGE}} hay $& giữ nguyên văn (một lượt thay thế, không hiểu mẫu thay)', () => {
+    const tricky = 'In {{LANGUAGE}} ra $& và {{STATEMENT}} và {{TEACHER_ANSWER}}';
+    const built = buildCheckerPrompt({ statement: tricky, language: 'cpp' });
+    expect(built).toContain(tricky);
+  });
+
+  it('cùng đầu vào cho cùng prompt (không có chỗ nào phụ thuộc thứ khác ngoài đề và ngôn ngữ)', () => {
+    expect(buildCheckerPrompt({ statement: STATEMENT, language: 'cpp' })).toBe(prompt);
+  });
+});
+
+describe('parseCheckerResponse()', () => {
+  it('JSON hợp lệ trả đúng mã', () => {
+    expect(parseCheckerResponse('{"checkAnswer": "int main() { return 0; }"}')).toBe('int main() { return 0; }');
+  });
+
+  it('được bọc trong rào mã ```json vẫn đọc được (cùng cách xử lý với parseRulerResponse)', () => {
+    expect(parseCheckerResponse('```json\n{"checkAnswer": "print(1)"}\n```')).toBe('print(1)');
+  });
+
+  it.each([
+    ['thiếu checkAnswer', '{"khac": "x"}'],
+    ['rỗng', '{"checkAnswer": ""}'],
+    ['chỉ có khoảng trắng', '{"checkAnswer": "  \\n "}'],
+    ['không phải chuỗi', '{"checkAnswer": 5}'],
+    ['null', '{"checkAnswer": null}'],
+  ])('%s → ném, và lời báo không chứa giá trị', (_name, text) => {
+    expect(() => parseCheckerResponse(text)).toThrow(/checkAnswer/);
+  });
+
+  it('không phải JSON → ném "JSON hỏng"', () => {
+    expect(() => parseCheckerResponse('đây là văn xuôi')).toThrow(/JSON hỏng/);
+  });
+
+  it('JSON bị cắt giữa chừng → ném, không vá phần thiếu', () => {
+    expect(() => parseCheckerResponse('{"checkAnswer": "int main(')).toThrow(/JSON hỏng/);
   });
 });
 
