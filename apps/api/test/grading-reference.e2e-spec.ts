@@ -955,6 +955,7 @@ describe('Tài liệu tham chiếu để chấm (e2e)', () => {
       fileName: null,
       setAt: null,
       unverified: false,
+      refuted: false,
     });
   });
 
@@ -984,6 +985,7 @@ describe('Tài liệu tham chiếu để chấm (e2e)', () => {
       fileName: null,
       setAt: expect.any(String),
       unverified: false,
+      refuted: false,
     });
   });
 });
