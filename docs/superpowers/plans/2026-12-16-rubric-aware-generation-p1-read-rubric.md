@@ -210,7 +210,7 @@
   - `BundleActions`: "kết quả sinh mang `rubricCoverage` thì hiện `RubricCoveragePanel` cho nó; không mang thì không hiện gì".
 - [ ] **Step 2:** Chạy `npx vitest run src/app/teacher/grading/_components/RubricCoveragePanel.test.tsx src/app/teacher/grading/_components/TestBundleList.test.tsx src/app/teacher/grading/_components/BundleActions.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Cài đặt** kiểu, `RubricCoveragePanel`, và đặt nó trong `TestBundleList` ngay trên bảng ca của gói đang mở, đọc `rubricCoverage` của chi tiết gói, và trong `BundleActions` dưới kết quả sinh, đọc `rubricCoverage` của kết quả sinh. Mỗi trạng thái truyền bằng chữ, không chỉ màu; không gọi API trực tiếp trong thân component.
-- [ ] **Step 4:** Chạy lại hai file test, rồi cả thư mục `_components`. Expected: PASS; mọi test đỏ có sẵn ở `main` vẫn nguyên (so với danh sách đỏ đã biết, không thêm file đỏ mới).
+- [ ] **Step 4:** Chạy lại ba file test của Step 2, rồi cả thư mục `_components`. Expected: PASS; mọi test đỏ có sẵn ở `main` vẫn nguyên (so với danh sách đỏ đã biết, không thêm file đỏ mới).
 - [ ] **Step 5: Chạy skill `cine-verify-ui`** cho màn chuẩn bị chấm: một gói có nhóm rubric 0 ca, một gói đủ ca, ở 390px và 1280px; 0 lỗi console, không tràn ngang. Ghi trạng thái nào CHƯA kiểm.
 - [ ] **Step 6: Commit** `feat(web): bảng độ phủ rubric trên gói test`.
 

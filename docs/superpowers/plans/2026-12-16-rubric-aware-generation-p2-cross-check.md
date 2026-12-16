@@ -228,7 +228,7 @@
 - Consumes: Task 2 (cột, `insertCases`), `isGradingLocked(m, sessionId)` và `GRADING_LOCKED_MESSAGE` (`grading/grading-lock.ts`), `normalizeLines` (`sandbox-worker/comparators`, cùng nguồn mà `sameOutput` của `ruler-core.ts` dùng). `grading` không import được `exam-authoring`, nên `resolve-cases.ts` tự viết `sameOutput` hai dòng trên `normalizeLines` và có một test khẳng định nó cho kết quả giống `ruler-core.sameOutput` trên cùng các cặp (khác dấu cách cuối dòng, CRLF, dòng trống cuối, khác thật).
 - Produces:
   ```ts
-  // dto: { resolutions: { caseKey: string; choice: 'main' | 'check' | 'typed' | 'drop'; output?: string }[] }  (ArrayMinSize(1), choice IsIn, output tối đa 65 535 ký tự, dưới ngưỡng `STDOUT_LIMIT` 65 536; hằng số này đặt trong một file lá để DTO không import vòng)
+  // dto: { resolutions: { caseKey: string; choice: 'main' | 'check' | 'typed' | 'drop'; output?: string }[] }  (ArrayMinSize(1), choice IsIn, output tối đa `MAX_TYPED_OUTPUT_CHARS` = 65 535 ký tự; hằng số này đặt trong `cross-check-types.ts` — file lá không import gì, để DTO và `planResolutions` cùng đọc mà không vòng — và vì `grading` không import được `exam-authoring` (nơi có `STDOUT_LIMIT` = 65 536 ở `ruler-core.ts`), `resolve-cases.spec.ts` có một test khẳng định `MAX_TYPED_OUTPUT_CHARS + 1 === STDOUT_LIMIT`, cùng khuôn với test `sameOutput` bên dưới)
   export function planResolutions(
     pending: { caseKey: string; expectedOutput: string; checkOutput: string }[],
     resolutions: { caseKey: string; choice: 'main' | 'check' | 'typed' | 'drop'; output?: string }[],
@@ -291,7 +291,7 @@
 
 **Files:**
 - Modify: `packages/shared/src/api/schema.d.ts` (sinh), `apps/web/src/lib/api/test-bundle.ts`, `apps/web/src/lib/api/grading.ts` (kiểu `GradingReadiness`: `sources.modelAnswer` thêm `refuted: boolean`, cạnh `unverified` ở dòng 128; chỉ là kiểu, nên `tsc` là bước kiểm, không có file test riêng), `apps/web/src/hooks/useTestBundleDetail.ts` (thêm `useResolveCases(examSessionId)` cạnh `useDropTestBundleCase`: cùng tác dụng "tạo phiên bản mới", cùng khoá `['exam-sessions', id, 'test-bundles']`; thêm `invalidateQueries` cho `readinessQueryKey(examSessionId)` của `hooks/useGrading.ts` vì trust của đáp án mẫu có thể đổi)
-- Test: `apps/web/src/lib/api/test-bundle.test.ts` (đã có), và hook theo khuôn test hook có sẵn
+- Test: `apps/web/src/lib/api/test-bundle.test.ts` (đã có), và `apps/web/src/hooks/useTestBundleDetail.test.tsx` (mới, theo khuôn một test hook có sẵn trong `hooks/`)
 
 **Interfaces:**
 - Produces:
@@ -333,7 +333,7 @@
   - `BundleActions`: "kết quả sinh hiện `crossCheck` (số khớp, chờ xác nhận, chưa đối chiếu) và cảnh báo khi `skipped`";
   - nhãn lý do bỏ ca (`TestBundleCard`, `TestBundleList`, `TestBundleReview`): "ca hệ thống tự bỏ giữ chữ 'Hệ thống đã bỏ…' như cũ; ca giảng viên bỏ khi xác nhận (`resolvedChoice === 'dropped'`) hiện đúng lý do 'Giảng viên bỏ ca này khi xác nhận' và KHÔNG mang tiền tố 'Hệ thống đã bỏ'/'Đã bỏ:'" (hiện `TestBundleCard.tsx:321`, `TestBundleList.tsx:222`, `TestBundleReview.tsx:82` đều gắn chữ hệ thống bất kể ai bỏ);
   - `ReferenceForm`: "đáp án `refuted` hiện câu 'đáp án mẫu của hệ thống đã bị bác' chứ KHÔNG hiện 'chưa từng chạy thử'; đáp án `unverified` không bị bác vẫn hiện câu cũ";
-  - `RubricCoveragePanel` (đợt 1 đã có ghi 'chưa đối chiếu ca nào') và `RulerOriginNote` (đọc `refuted` từ readiness; câu chung "đáp án mẫu đã bị bác" chỉ cần readiness; danh sách ca bị bác lấy từ chi tiết gói đang GHIM của phiên — nguồn duy nhất của ghi chú này, vì nó đứng ở trang chấm và hồ sơ bài, nơi không có gói nào "đang mở" — gồm các ca có `resolvedChoice` là `check` hay `typed`; thiếu gói ghim, hay gói ghim chưa có ca nào bị bác, thì chỉ hiện câu chung, không đoán): "sau khi bác, ghi rõ ca nào đã bị bác và vì sao các bài không tự quyết; các ca lớn `not_checked` do đáp án đó tính được ghi là không đáng tin".
+  - `RubricCoveragePanel` (đợt 1 đã có ghi 'chưa đối chiếu ca nào') và `RulerOriginNote` (đọc `refuted` từ readiness; câu chung "đáp án mẫu đã bị bác" chỉ cần readiness; danh sách ca bị bác lấy từ chi tiết gói đang GHIM của phiên — nguồn duy nhất của ghi chú này, vì nó đứng ở trang chấm và hồ sơ bài, nơi không có gói nào "đang mở" — gồm các ca có `resolvedChoice` là `check` hay `typed`; thiếu gói ghim, hay gói ghim chưa có ca nào bị bác, thì chỉ hiện câu chung, không đoán; test thêm "`refuted` mà không có gói ghim → vẫn hiện câu chung", vì `RulerOriginNote` hiện `return null` sớm khi chưa có gói ghim và cần bỏ chặn đó cho riêng ca `refuted`, còn test có sẵn "không nói gì khi chưa có gói ghim" vẫn đúng khi `refuted` là false): "sau khi bác, ghi rõ ca nào đã bị bác và vì sao các bài không tự quyết; các ca lớn `not_checked` do đáp án đó tính được ghi là không đáng tin".
 - [ ] **Step 2:** Chạy các file test. Expected: FAIL.
 - [ ] **Step 3: Cài đặt** theo mô tả; giữ mỗi file dưới 500 dòng (tách `TestBundleCard` nếu vượt).
 - [ ] **Step 4:** Chạy lại các file test, rồi cả `_components`. Expected: PASS; các test đỏ có sẵn ở `main` nguyên (không thêm file đỏ mới).
