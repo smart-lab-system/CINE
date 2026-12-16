@@ -225,3 +225,27 @@ describe('BundleActions - ba nút sinh và chạy thử (G2b-R)', () => {
     expect(screen.queryByTestId('answer-source-form')).not.toBeInTheDocument();
   });
 });
+
+describe('BundleActions - độ phủ rubric của kết quả sinh', () => {
+  const coverage = [
+    { group: 'bien_am', ruleKeys: ['sai_bien_am'], caseCount: 2, agreedCount: 0, pendingCount: 0, notCheckedCount: 0 },
+    { group: 'tran', ruleKeys: ['sai_tran'], caseCount: 0, agreedCount: 0, pendingCount: 0, notCheckedCount: 0 },
+  ];
+
+  it('kết quả sinh mang rubricCoverage thì hiện bảng độ phủ cho nó', () => {
+    h.generate.isSuccess = true;
+    h.generate.data = generated({ rubricCoverage: coverage });
+    setup();
+    const region = screen.getByRole('region', { name: 'Độ phủ rubric' });
+    expect(region.textContent).toContain('bien_am');
+    expect(region.textContent).toContain('tran');
+  });
+
+  it('kết quả sinh không mang rubricCoverage thì không hiện bảng độ phủ', () => {
+    h.generate.isSuccess = true;
+    h.generate.data = generated();
+    setup();
+    expect(screen.getByText(/Đã sinh phiên bản 3/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Độ phủ rubric' })).not.toBeInTheDocument();
+  });
+});
