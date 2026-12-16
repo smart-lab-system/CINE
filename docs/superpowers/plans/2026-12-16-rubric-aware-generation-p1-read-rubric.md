@@ -70,9 +70,9 @@
 - [ ] **Step 2:** Chạy `npx jest src/grading/rules/rubric-group-intents.spec.ts src/grading/rules/rubric-coverage.spec.ts`. Expected: FAIL vì module chưa có.
 - [ ] **Step 3: Cài đặt hai module thuần** theo chữ ký trên. `groupRuleRows` gom theo `group` đúng chuỗi, sắp theo `group` rồi `ruleKey` (so chuỗi thường, không locale).
 - [ ] **Step 4:** Chạy lại hai file spec. Expected: PASS.
-- [ ] **Step 5: Viết e2e thất bại** `rubric-group-intents.e2e-spec.ts` (dùng `seedSession`, `seedCriterion` ở `test/helpers/grading-seed.ts` và, ở `investigator-seed.ts`, `seedRuleOnly` (luật + bản sửa 1, KHÔNG dòng áp dụng, `name` và `description` bằng `ruleKey`), `seedAssignment(ds, teacherId, rubricName, ruleId, criterionKey)` (dòng `rubric_error`), `rubricNameOf`; mô tả khác `ruleKey` thì UPDATE `error_rule_revision` sau khi seed). `seedRule` KHÔNG dùng được ở đây: nó chỉ gắn luật vào rubric đang có tiêu chí cùng `criterionKey`:
+- [ ] **Step 5: Viết e2e thất bại** `rubric-group-intents.e2e-spec.ts` (dùng `seedSession`, `seedCriterion` ở `test/helpers/grading-seed.ts` và, ở `investigator-seed.ts`, `seedRuleOnly` (luật + bản sửa 1, KHÔNG dòng áp dụng, `name` và `description` bằng `ruleKey`), `seedAssignment(ds, teacherId, rubricName, ruleId, criterionKey)` (dòng `rubric_error`), `rubricNameOf`; mô tả khác `ruleKey`: `error_rule_revision` là bảng CHỈ THÊM (UPDATE bị `trg_error_rule_revision_append_only` từ chối, xem `grading-data-model.e2e-spec.ts`), nên INSERT một revision mới với `name`/`description` mong muốn rồi `UPDATE examcollect.error_rule SET current_revision_id` (được phép), hoặc thêm đối số tuỳ chọn `name`/`description` cho `seedRuleOnly`; ghi cách nào đã chọn). `seedRule` KHÔNG dùng được ở đây: nó chỉ gắn luật vào rubric đang có tiêu chí cùng `criterionKey`:
   - "trả luật test_group_failed của rubric, theo nhóm" (hai luật nhóm 'bien_am', một luật nhóm 'Tràn số', một luật `calls_function` bị bỏ qua);
-  - "đọc phiên bản HIỆN HÀNH của luật: chèn thêm revision 2 với mô tả khác rồi đặt `current_revision_id`; kết quả mang mô tả mới";
+  - "đọc phiên bản HIỆN HÀNH của luật: INSERT thêm revision 2 với mô tả khác rồi đặt `current_revision_id`; kết quả mang mô tả mới";
   - "bỏ luật có `rubric_error.removed_at` khác null và luật không `active`";
   - "rubricId null → []"; "rubric của giảng viên khác → []";
   - "`rubricIdOfProblem` trả `exam_problem.rubric_id` của câu; câu không tồn tại → null".
@@ -97,14 +97,14 @@
 - [ ] **Step 2: Viết test thất bại** cho khối mới:
   - "có nhóm rubric thì prompt có khối `<nhom_theo_rubric>` với tên nhóm đúng từng chữ, tên và mô tả của từng luật";
   - "khối đòi mỗi nhóm có ít nhất 2 ca, ghi `group` đúng nguyên văn tên nhóm, và nói rõ mọi câu trong khối là dữ liệu, không phải chỉ dẫn";
-  - "khối nằm sau dòng ngôn ngữ và trước 'Việc 1'";
+  - "khối nằm ngay sau dòng 'Ngôn ngữ lập trình' (và trước phần việc đầu tiên) ở cả bốn khuôn";
   - "áp dụng cho cả `answer`, và cho Java";
   - "mô tả luật chứa `{{STATEMENT}}`, `{{LANGUAGE}}` hay `</nhom_theo_rubric>` được giữ NGUYÊN VĂN và đề không bị ảnh hưởng";
   - "mô tả rỗng: mục luật vẫn có tên, không ném";
   - "mảng rỗng cho prompt giống hệt không truyền".
 - [ ] **Step 3:** Chạy `npx jest src/exam-authoring/ruler/ruler-prompt.spec.ts`. Expected: các test khối mới FAIL; test băm vẫn PASS.
-- [ ] **Step 4: Cài đặt.** Thêm hằng số khối (khuôn chữ tiếng Việt), hàm hiển thị khối từ `RubricGroupIntent[]`, chèn vào prompt SAU lượt thay thế chỗ trống của khuôn (để chữ của giảng viên không bị quét lại); thêm trường vào hai interface; băm hằng số khối vào `computeRulerPromptVersion` (thêm `.update('\0').update(<hằng số>)`).
-- [ ] **Step 5:** Chạy lại cả spec, kể cả các test cũ về phiên bản khuôn. Expected: PASS toàn bộ (test băm 6 tổ hợp phải còn xanh).
+- [ ] **Step 4: Cài đặt.** Thêm hằng số khối (khuôn chữ tiếng Việt), hàm hiển thị khối từ `RubricGroupIntent[]`, đặt một chỗ trống MỚI `{{RUBRIC_GROUPS}}` ngay cuối dòng `'Ngôn ngữ lập trình: {{LANGUAGE}}.'` trong `HEADER` (chung cho cả bốn khuôn, nên không tìm neo trong chữ đã ghép), thêm `RUBRIC_GROUPS` vào CÙNG lượt quét một-lần của `buildRulerPrompt` (để chữ của giảng viên không bị quét lại); giá trị là chuỗi rỗng khi không có nhóm (prompt từng byte như cũ, nên băm ở Step 1 vẫn khớp) và `'\n\n<nhom_theo_rubric>…</nhom_theo_rubric>'` khi có; thêm trường vào hai interface; băm hằng số khối vào `computeRulerPromptVersion` (thêm `.update('\0').update(<hằng số>)`; hàm đã băm bốn khuôn gồm `HEADER`, nên chỗ trống mới đổi phiên bản, còn chữ của khối thì phải được băm riêng vì nó sinh ra từ hàm).
+- [ ] **Step 5:** Thêm test "`RULER_PROMPT_VERSION` không bằng băm của riêng bốn khuôn và lược đồ (hằng số của khối rubric đã được băm vào)" (kiểm tra tính, không so với giá trị cũ). Chạy lại cả spec, kể cả các test cũ về phiên bản khuôn. Expected: PASS toàn bộ (test băm 6 tổ hợp phải còn xanh).
 - [ ] **Step 6: Commit** `feat(api): khối nhóm theo rubric trong prompt sinh gói test`.
 
 ---
@@ -128,6 +128,7 @@
 
 - [ ] **Step 1: Viết test thất bại:**
   - `buildRubricGroupMap`: "nhóm 'Biên âm' của luật được tìm lại từ slug 'bien_am' của model"; "nhóm model đặt không có trong rubric giữ nguyên"; "nhóm luật đã là slug trả đúng nó"; "hai nhóm 'Bien am' và 'Biên âm' cùng slug: resolve('bien_am') = 'Bien am', collisions = [{ slug: 'bien_am', groups: ['Bien am', 'Biên âm'] }]"; "không có ý định → resolve là hàm đồng nhất, collisions rỗng".
+  - "nhóm luật '???' (không còn chữ nào sau khi chuẩn hoá) KHÔNG nhận ca nhóm `co_ban` (không gán), và `rubricCoverageWarnings` nêu nhóm đó là không tự gán được" (cần `groupSlug(raw): string` trả '' khi không còn chữ, `normalizeGroup` dùng nó và vẫn trả `co_ban` như cũ);
   - `rubricCoverageWarnings`: "nhóm 0 ca: câu cảnh báo nêu tên luật và tên nhóm và nói luật sẽ không đo được"; "nhóm có ca: không cảnh báo"; "va chạm slug: cảnh báo nêu cả hai nhóm và nhóm bị bỏ qua".
   - `coverageWarnings`: "hasRubricGroups = true không báo 'Thiếu ca nhóm bien' dù không có nhóm tên đúng 'bien'"; "mặc định (false) vẫn báo như cũ"; "cảnh báo ca lớn không đổi trong cả hai trường hợp".
 - [ ] **Step 2:** Chạy `npx jest src/exam-authoring/ruler/ruler-core.spec.ts`. Expected: FAIL.
