@@ -2,7 +2,7 @@ import { HttpException } from '@nestjs/common';
 import { AuthoringUsage } from '../ai-provider/exam-authoring-provider';
 import { RulerProposal } from './ruler-core';
 import type { RubricGroupIntent } from '../../grading/rules/rubric-group-intents';
-import { RulerLanguage } from './ruler-prompt';
+import { CheckerLanguage, RulerLanguage } from './ruler-prompt';
 
 /**
  * Seam của model đề xuất THƯỚC (đáp án + ca test) từ một đề cố định. Tách khỏi `ExamAuthoringProvider`: soạn đề
@@ -26,9 +26,26 @@ export interface RulerOutcome {
   promptVersion: string;
 }
 
+/**
+ * Lượt KIỂM độc lập (đợt 2): chỉ đề và ngôn ngữ. Không có đáp án chính, đáp án giảng viên, ca hay nhóm theo rubric: model kiểm
+ * không được thấy gì có thể làm nó lặp lại sai lầm của đáp án chính.
+ */
+export interface RulerCheckRequest {
+  statement: string;
+  language: CheckerLanguage;
+}
+
+export interface RulerCheckOutcome {
+  /** Mã nguồn đáp án kiểm (brute-force). KHÔNG BAO GIỜ là nguồn của `expected_output`: chỉ để đối chiếu. */
+  checkAnswer: string;
+  usage: AuthoringUsage;
+  promptVersion: string;
+}
+
 export interface RulerProvider {
   readonly name: string;
   propose(request: RulerRequest): Promise<RulerOutcome>;
+  proposeChecker(request: RulerCheckRequest): Promise<RulerCheckOutcome>;
 }
 
 export const RULER_PROVIDER = Symbol('RULER_PROVIDER');

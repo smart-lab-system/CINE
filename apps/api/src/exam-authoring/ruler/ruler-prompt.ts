@@ -5,6 +5,8 @@ import type { RubricGroupIntent } from '../../grading/rules/rubric-group-intents
 import { RulerProposal } from './ruler-core';
 
 export type RulerLanguage = 'cpp' | 'python' | 'java';
+/** Lượt kiểm độc lập chỉ có với cpp và python (Java chạy qua bộ chạy gọi hàm, chưa có đáp án kiểm). */
+export type CheckerLanguage = 'cpp' | 'python';
 /** `statement`: LLM tự viết đáp án và đề xuất ca. `answer`: đáp án là của giảng viên, LLM chỉ đề xuất ca. */
 export type RulerMode = 'statement' | 'answer';
 
@@ -99,6 +101,29 @@ const TASK_CASES_JAVA = [
   ' "cases": [{"name": "...", "group": "...", "input": "[...]", "quote": "...", "answerIsUnique": true}]}',
 ].join('\n');
 
+/**
+ * Khuôn của lượt KIỂM ĐỘC LẬP (đợt 2): một lượt model riêng viết một chương trình đáp án thứ hai, để đối chiếu output với đáp án
+ * chính trên các ca nhỏ. Cố ý KHÔNG nhận đáp án chính, đáp án giảng viên, ca hay nhóm theo rubric: model kiểm không được thấy
+ * bất cứ thứ gì có thể làm nó lặp lại sai lầm của đáp án chính. Chỉ có đề và ngôn ngữ.
+ */
+export const CHECKER_TEMPLATE = [
+  'Bạn là trợ lý viết CHƯƠNG TRÌNH KIỂM cho một bài lập trình. Đề đã cố định: KHÔNG sinh lại đề, KHÔNG sửa đề.',
+  '',
+  '<de_bai>',
+  '{{STATEMENT}}',
+  '</de_bai>',
+  '',
+  'Ngôn ngữ lập trình: {{LANGUAGE}}.',
+  '',
+  'Việc của bạn — viết chương trình kiểm ("checkAnswer"): mã nguồn {{LANGUAGE}} đầy đủ, đọc stdin và in ra stdout đúng đặc tả của đề.',
+  'Chương trình này chỉ để ĐỐI CHIẾU với một lời giải khác trên các input NHỎ, nên hãy viết theo cách ĐƠN GIẢN NHẤT, HIỂN NHIÊN ĐÚNG:',
+  'vét cạn, thử mọi khả năng, mô phỏng trực tiếp theo đúng chữ của đề. Hiệu năng KHÔNG quan trọng; đừng tối ưu, đừng dùng mẹo hay',
+  'công thức rút gọn nếu cách trực tiếp đã đúng. Chỉ dùng thư viện chuẩn.',
+  '',
+  'Trả về DUY NHẤT một đối tượng JSON, không văn bản nào khác:',
+  '{"checkAnswer": "..."}',
+].join('\n');
+
 const RUBRIC_BLOCK_OPEN = '<nhom_theo_rubric>';
 const RUBRIC_BLOCK_CLOSE = '</nhom_theo_rubric>';
 const RUBRIC_BLOCK_INTRO = [
@@ -156,6 +181,20 @@ export function buildRulerPrompt(input: RulerPromptInput): string {
   // MỘT lượt quét: chữ vừa chèn không bị quét lại, nên đề chứa `{{TEACHER_ANSWER}}` hay mã chứa `{{STATEMENT}}` không bị ghép lẫn nhau.
   // Hàm thay thế (không phải chuỗi): đề hay mã có thể chứa `$&` hay `$1`, và `String.replace` sẽ hiểu chúng.
   return template.replace(/\{\{(STATEMENT|LANGUAGE|TEACHER_ANSWER|RUBRIC_GROUPS)\}\}/g, (_match, key: string) => values[key]);
+}
+
+export interface CheckerPromptInput {
+  statement: string;
+  language: CheckerLanguage;
+}
+
+/**
+ * Prompt của lượt kiểm: chỉ đề và ngôn ngữ, một lượt quét (cùng lý do với `buildRulerPrompt`: đề chứa `{{LANGUAGE}}` không bị
+ * thay lần hai) và bằng hàm thay thế (đề chứa `$&` không bị hiểu thành mẫu thay).
+ */
+export function buildCheckerPrompt(input: CheckerPromptInput): string {
+  const values: Record<string, string> = { STATEMENT: input.statement, LANGUAGE: input.language };
+  return CHECKER_TEMPLATE.replace(/\{\{(STATEMENT|LANGUAGE)\}\}/g, (_match, key: string) => values[key]);
 }
 
 const caseSchema = z.object({
@@ -227,13 +266,25 @@ export const RULER_OUTPUT_SCHEMA: Record<string, unknown> = {
   additionalProperties: false,
 };
 
+/** Khuôn JSON của lượt kiểm: một trường. Cùng lý do với `RULER_OUTPUT_SCHEMA`; `parseCheckerResponse` vẫn là lưới kiểm. */
+export const CHECKER_OUTPUT_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: { checkAnswer: { type: 'string' } },
+  required: ['checkAnswer'],
+  additionalProperties: false,
+};
+
 /**
  * Băm của KHUÔN prompt (cả hai chế độ) và khuôn đầu ra, không của đề hay mã cụ thể: đổi chữ trong khuôn, hay đổi khuôn đầu ra,
  * là đổi phiên bản; đổi đề thì không. Ghi cùng mỗi lượt sinh để so chất lượng thước giữa các phiên bản (như `prompt_version` của
  * lượt chấm). Khuôn đầu ra nằm trong băm vì nó đổi cách model trả lời. `extra` là các chuỗi băm thêm: mặc định là khối nhóm theo
  * rubric (chữ của khối sinh ra từ hàm nên không nằm trong bốn khuôn); tham số để test chứng minh nó đã vào băm.
  */
-export function computeRulerPromptVersion(outputSchema: Record<string, unknown>, extra: string[] = [RUBRIC_BLOCK_TEXT]): string {
+export function computeRulerPromptVersion(
+  outputSchema: Record<string, unknown>,
+  extra: string[] = [RUBRIC_BLOCK_TEXT],
+  checker: { template: string; schema: Record<string, unknown> } = { template: CHECKER_TEMPLATE, schema: CHECKER_OUTPUT_SCHEMA },
+): string {
   const hash = createHash('sha256')
     .update(TEMPLATE_STATEMENT)
     .update('\0')
@@ -243,7 +294,12 @@ export function computeRulerPromptVersion(outputSchema: Record<string, unknown>,
     .update('\0')
     .update(TEMPLATE_ANSWER_JAVA)
     .update('\0')
-    .update(JSON.stringify(outputSchema));
+    .update(JSON.stringify(outputSchema))
+    // Khuôn và lược đồ của lượt kiểm độc lập: đổi chữ của khuôn kiểm là đổi chất lượng đối chiếu, nên là đổi phiên bản.
+    .update('\0')
+    .update(checker.template)
+    .update('\0')
+    .update(JSON.stringify(checker.schema));
   for (const text of extra) hash.update('\0').update(text);
   return hash.digest('hex').slice(0, 12);
 }
@@ -291,4 +347,28 @@ function javaMethodOf(harness: { method: string } | null | undefined): string {
   if (method === '') throw new Error(`${FAIL}: harness.method: bài Java cần tên phương thức đáp án`);
   if (!JAVA_IDENTIFIER.test(method)) throw new Error(`${FAIL}: harness.method: không phải tên định danh Java`);
   return method;
+}
+
+const checkerResponseSchema = z.object({ checkAnswer: z.string() });
+
+/**
+ * Đọc đầu ra của lượt kiểm thành mã. Cùng luật với `parseRulerResponse`: thà nổ còn hơn trả một thứ trông hợp lệ, JSON cắt giữa
+ * chừng là lỗi, lời báo chỉ nêu đường dẫn trường chứ KHÔNG chứa giá trị (nó là mã do model viết, không có lý do để vào log hay phản hồi).
+ */
+export function parseCheckerResponse(text: string): string {
+  const json = extractJsonObject(text);
+  let raw: unknown;
+  try {
+    if (json === null) throw new Error('không có object JSON trọn vẹn');
+    raw = JSON.parse(json);
+  } catch {
+    throw new Error(`${FAIL}: JSON hỏng`);
+  }
+  const parsed = checkerResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new Error(`${FAIL}: ${issue.path.join('.') || 'gốc'}: ${issue.message}`);
+  }
+  if (parsed.data.checkAnswer.trim() === '') throw new Error(`${FAIL}: checkAnswer: rỗng`);
+  return parsed.data.checkAnswer;
 }

@@ -1,5 +1,5 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { RulerOutcome, RulerProvider, RulerProviderFailure, RulerRequest } from './ruler-provider';
+import { RulerCheckOutcome, RulerCheckRequest, RulerOutcome, RulerProvider, RulerProviderFailure, RulerRequest } from './ruler-provider';
 
 /**
  * Chạy khi không có model thật (`NODE_ENV=test`, hoặc máy chưa khai `ANTHROPIC_API_KEY`).
@@ -13,7 +13,15 @@ export class StubRulerProvider implements RulerProvider {
   readonly name = 'stub-ruler';
 
   async propose(_request: RulerRequest): Promise<RulerOutcome> {
-    throw new RulerProviderFailure(
+    throw this.unconfigured();
+  }
+
+  async proposeChecker(_request: RulerCheckRequest): Promise<RulerCheckOutcome> {
+    throw this.unconfigured();
+  }
+
+  private unconfigured(): RulerProviderFailure {
+    return new RulerProviderFailure(
       new ServiceUnavailableException('Chưa cấu hình model sinh gói test trên máy chủ này (thiếu ANTHROPIC_API_KEY).'),
       null,
     );

@@ -1,12 +1,19 @@
 import { createHash } from 'node:crypto';
 import { Test } from '@nestjs/testing';
-import { BadGatewayException, INestApplication, UnprocessableEntityException, ValidationPipe } from '@nestjs/common';
+import { BadGatewayException, INestApplication, ServiceUnavailableException, UnprocessableEntityException, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { PostgresExceptionFilter } from '../src/common/postgres-exception.filter';
 import { RulerProposal } from '../src/exam-authoring/ruler/ruler-core';
-import { RULER_PROVIDER, RulerOutcome, RulerProviderFailure, RulerRequest } from '../src/exam-authoring/ruler/ruler-provider';
+import {
+  RULER_PROVIDER,
+  RulerCheckOutcome,
+  RulerCheckRequest,
+  RulerOutcome,
+  RulerProviderFailure,
+  RulerRequest,
+} from '../src/exam-authoring/ruler/ruler-provider';
 import { ExamSessionEntity } from '../src/exam-session/entities/exam-session.entity';
 import { GradingReferenceService } from '../src/grading/grading-reference.service';
 import { ensureDefaultProblem } from '../src/grading/problem/resolve-problem-config';
@@ -108,6 +115,15 @@ describe('G2b-R — sinh đáp án và gói test (e2e)', () => {
     async propose(req: RulerRequest) {
       this.calls.push(req);
       return this.next();
+    },
+    /** Lượt kiểm độc lập (đợt 2): mặc định hỏng như một model chưa cấu hình, để các test của đợt 1 không phụ thuộc nó. */
+    checkCalls: [] as RulerCheckRequest[],
+    checkNext: (async (): Promise<RulerCheckOutcome> => {
+      throw new RulerProviderFailure(new ServiceUnavailableException('lượt kiểm chưa được kịch bản'), null);
+    }) as () => Promise<RulerCheckOutcome>,
+    async proposeChecker(req: RulerCheckRequest) {
+      this.checkCalls.push(req);
+      return this.checkNext();
     },
   };
 
