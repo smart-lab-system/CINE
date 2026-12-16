@@ -21,6 +21,14 @@ import { useTestBundleDetail } from '@/hooks/useTestBundleDetail';
  * ghim, hay gói ghim chưa có ca nào bị bác, thì chỉ có câu chung. Chi tiết gói chỉ được tải khi đáp án đã bị bác: trang nào cũng mang ghi chú
  * này, nên không được tải thêm một request ở những phiên chưa bị bác.
  */
+const MAX_LISTED_KEYS = 10;
+
+/** Nêu tối đa 10 ca đầu; gói sinh từ đáp án có thể mang cả chục ca chưa đối chiếu, một dòng ghi chú không nên dài như bảng. */
+function listKeys(keys: string[]): string {
+  if (keys.length <= MAX_LISTED_KEYS) return keys.join(', ');
+  return `${keys.slice(0, MAX_LISTED_KEYS).join(', ')} và ${keys.length - MAX_LISTED_KEYS} ca khác`;
+}
+
 export function RulerOriginNote({ sessionId }: { sessionId: string }) {
   const detail = useExamSessionDetail(sessionId);
   const bundles = useTestBundles(sessionId);
@@ -34,9 +42,13 @@ export function RulerOriginNote({ sessionId }: { sessionId: string }) {
 
   const cases = refuted ? (pinnedDetail.data?.cases ?? []) : [];
   const refutedKeys = cases.filter((c) => c.resolvedChoice === 'check' || c.resolvedChoice === 'typed').map((c) => c.caseKey);
-  // Ca lớn không đối chiếu được (đầu vào quá dài để chạy đáp án kiểm), nên output của nó chỉ có đáp án chính làm chứng, mà đáp án đó đã bị bác.
+  // Ca mà output CHỈ do đáp án chính tính: không được đáp án kiểm đối chiếu (đầu vào quá dài, hay đáp án kiểm hết giờ/hỏng) hoặc không qua đối chiếu
+  // (gói sinh trước đợt 2, gói sinh từ đáp án). Đáp án đó đã bị bác nên output của các ca này không đáng tin, ở NHÓM NÀO cũng vậy.
+  // `agreed` (hai đáp án độc lập khớp) và `resolved` (giảng viên đã chọn) thì không. Ca đã bị bỏ khỏi gói không dùng để chấm nên không tính.
   // Chỉ đúng với gói mà output đến từ đáp án của hệ thống: gói giảng viên tự viết không dính.
-  const untrustedBigKeys = systemMade ? cases.filter((c) => c.group === 'lon' && c.crossCheck === 'not_checked').map((c) => c.caseKey) : [];
+  const untrustedKeys = systemMade
+    ? cases.filter((c) => !c.autoDroppedReason && c.crossCheck !== 'agreed' && c.crossCheck !== 'resolved').map((c) => c.caseKey)
+    : [];
 
   if (!systemMade && !refuted) return null;
 
@@ -55,9 +67,9 @@ export function RulerOriginNote({ sessionId }: { sessionId: string }) {
         </p>
       )}
       {refuted && refutedKeys.length > 0 && <p className="text-caption text-muted-foreground">Ca đã bị bác: {refutedKeys.join(', ')}.</p>}
-      {refuted && untrustedBigKeys.length > 0 && (
+      {refuted && untrustedKeys.length > 0 && (
         <p className="text-caption text-muted-foreground">
-          Ca lớn chưa đối chiếu ({untrustedBigKeys.join(', ')}) có output do chính đáp án đó tính, nên không đáng tin.
+          Ca chưa đối chiếu hai đáp án ({listKeys(untrustedKeys)}) có output do chính đáp án đó tính, nên không đáng tin.
         </p>
       )}
     </div>

@@ -127,36 +127,69 @@ describe('RulerOriginNote - đáp án mẫu đã bị bác (đợt 2)', () => {
     render(<RulerOriginNote sessionId="s1" />);
     expect(screen.getByText(REFUTED)).toBeInTheDocument();
     expect(screen.queryByText(/Ca đã bị bác/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Ca lớn/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ca chưa đối chiếu/)).not.toBeInTheDocument();
   });
 
-  it('ca lớn chưa đối chiếu của gói do hệ thống sinh được ghi là không đáng tin; ca lớn đã khớp thì không', () => {
+  it('mọi ca mà output chỉ do đáp án bị bác tính (chưa đối chiếu, bất kể nhóm) được ghi là không đáng tin; ca đã khớp hay đã xác nhận thì không', () => {
     h.readiness = readiness(true);
     h.pinnedDetail = {
       data: {
         cases: [
           pinnedCase('ca2', { crossCheck: 'resolved', resolvedChoice: 'check' }),
+          pinnedCase('ca3', { crossCheck: 'resolved', resolvedChoice: 'main' }),
           pinnedCase('ca7', { group: 'lon', crossCheck: 'not_checked', checkOutput: null }),
           pinnedCase('ca8', { group: 'lon', crossCheck: 'agreed' }),
-          pinnedCase('ca9', { group: 'bien', crossCheck: 'not_checked', checkOutput: null }),
+          // nhóm KHÔNG phải `lon`: đầu vào dài 5000 ký tự nên không đối chiếu được
+          pinnedCase('ca9', { group: 'tran', input: 'x'.repeat(5000), crossCheck: 'not_checked', checkOutput: null }),
+          // ca nhỏ mà đáp án kiểm hết giờ: cũng chỉ có đáp án chính làm chứng
+          pinnedCase('ca10', { group: 'bien', crossCheck: 'not_checked', checkOutput: null }),
+          // gói sinh trước đợt 2 / sinh từ đáp án: không qua đối chiếu (null)
+          pinnedCase('ca11', { group: 'bien', crossCheck: null, checkOutput: null }),
         ],
       },
     };
     render(<RulerOriginNote sessionId="s1" />);
-    const big = screen.getByText(/Ca lớn chưa đối chiếu/);
-    expect(big.textContent).toContain('ca7');
-    expect(big.textContent).toMatch(/không đáng tin/);
-    expect(big.textContent).not.toContain('ca8');
-    expect(big.textContent).not.toContain('ca9');
+    const note = screen.getByText(/Ca chưa đối chiếu/);
+    for (const key of ['ca7', 'ca9', 'ca10', 'ca11']) expect(note.textContent).toContain(key);
+    for (const key of ['ca2', 'ca3', 'ca8']) expect(note.textContent).not.toContain(key);
+    expect(note.textContent).toMatch(/không đáng tin/);
   });
 
-  it('gói ghim do giảng viên tự viết: output của nó không đến từ đáp án bị bác, nên không gắn nhãn "không đáng tin" lên ca lớn', () => {
+  it('ca đã bị bỏ khỏi gói không nằm trong danh sách không đáng tin (nó không dùng để chấm)', () => {
+    h.readiness = readiness(true);
+    h.pinnedDetail = {
+      data: {
+        cases: [
+          pinnedCase('ca7', { crossCheck: 'not_checked', checkOutput: null }),
+          pinnedCase('ca12', { crossCheck: 'not_checked', checkOutput: null, autoDroppedReason: 'Chạy chậm, không ổn định' }),
+        ],
+      },
+    };
+    render(<RulerOriginNote sessionId="s1" />);
+    const note = screen.getByText(/Ca chưa đối chiếu/);
+    expect(note.textContent).toContain('ca7');
+    expect(note.textContent).not.toContain('ca12');
+  });
+
+  it('danh sách dài được rút gọn: nêu 10 ca đầu và số ca còn lại', () => {
+    h.readiness = readiness(true);
+    h.pinnedDetail = {
+      data: { cases: Array.from({ length: 13 }, (_, i) => pinnedCase(`c${i + 1}`, { crossCheck: 'not_checked', checkOutput: null })) },
+    };
+    render(<RulerOriginNote sessionId="s1" />);
+    const note = screen.getByText(/Ca chưa đối chiếu/);
+    expect(note.textContent).toContain('c10');
+    expect(note.textContent).not.toContain('c11');
+    expect(note.textContent).toContain('và 3 ca khác');
+  });
+
+  it('gói ghim do giảng viên tự viết: output của nó không đến từ đáp án bị bác, nên không gắn nhãn "không đáng tin" lên ca chưa đối chiếu', () => {
     h.readiness = readiness(true);
     h.bundles = { data: [bundle({ origin: 'teacher' })] };
     h.pinnedDetail = { data: { cases: [pinnedCase('ca7', { group: 'lon', crossCheck: 'not_checked', checkOutput: null })] } };
     render(<RulerOriginNote sessionId="s1" />);
     expect(screen.getByText(REFUTED)).toBeInTheDocument();
-    expect(screen.queryByText(/Ca lớn/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ca chưa đối chiếu/)).not.toBeInTheDocument();
   });
 
   it('bị bác và gói ghim do hệ thống sinh: câu nguồn gốc thước vẫn còn, cạnh câu bị bác', () => {
