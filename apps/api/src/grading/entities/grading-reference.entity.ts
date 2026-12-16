@@ -48,6 +48,10 @@ export class GradingReferenceEntity extends BaseEntity {
   @Column({ name: 'ruler_confirmed_at', type: 'timestamptz', nullable: true })
   rulerConfirmedAt!: Date | null;
 
+  /** Đợt 2: băm của đáp án mẫu mà giảng viên đã BÁC (chọn đáp án kiểm hay tự nhập ở một ca chờ). Đổi đáp án thì xoá. */
+  @Column({ name: 'ruler_refuted_sha256', type: 'varchar', length: 64, nullable: true })
+  rulerRefutedSha256!: string | null;
+
   @Column({ name: 'exam_session_id', type: 'uuid' })
   examSessionId!: string;
 

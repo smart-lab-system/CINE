@@ -44,4 +44,8 @@ export class GradingTestBundleEntity extends BaseEntity {
 
   @Column({ name: 'approved_at', type: 'timestamptz', nullable: true })
   approvedAt!: Date | null;
+
+  /** Đợt 2: dòng chạy đã SINH gói này (chỉ gói do hệ thống sinh và các phiên bản chép từ nó). Không đổi sau INSERT. */
+  @Column({ name: 'source_run_id', type: 'uuid', nullable: true })
+  sourceRunId!: string | null;
 }

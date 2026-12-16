@@ -75,4 +75,12 @@ export class GradingTestRunEntity extends BaseEntity {
   /** NULL khi chưa khai giá model (`GRADING_TIER<n>_PRICE_*`) — KHÔNG phải 0. */
   @Column({ name: 'cost_usd', type: 'numeric', precision: 10, scale: 6, nullable: true })
   costUsd!: string | null;
+
+  /** Đợt 2: băm mã của lượt kiểm độc lập — chỉ có khi mã kiểm đã được lưu vào kho. */
+  @Column({ name: 'check_source_sha256', type: 'varchar', length: 64, nullable: true })
+  checkSourceSha256!: string | null;
+
+  /** Đợt 2: model, token và chi phí của lượt kiểm (NULL khi không có lượt kiểm). */
+  @Column({ name: 'check_usage', type: 'jsonb', nullable: true })
+  checkUsage!: Record<string, unknown> | null;
 }

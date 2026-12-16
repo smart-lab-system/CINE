@@ -180,6 +180,29 @@ const SCHEMA_CHECKS: readonly SchemaCheck[] = [
     sql: `SELECT 1 FROM information_schema.views WHERE table_schema = 'examcollect' AND table_name = 'review_label_v'`,
     ok: hasRows,
   },
+  // Đợt 2 của sinh test theo rubric (migration RulerCrossCheck): đối chiếu hai đáp án.
+  columnCheck('grading_test_case', 'cross_check', 'text'),
+  columnCheck('grading_test_case', 'check_output', 'text'),
+  columnCheck('grading_test_case', 'resolved_choice', 'text'),
+  checkConstraintCheck('grading_test_case', 'ck_grading_test_case_cross_check'),
+  checkConstraintCheck('grading_test_case', 'ck_grading_test_case_cross_check_pending'),
+  checkConstraintCheck('grading_test_case', 'ck_grading_test_case_cross_check_resolved'),
+  checkConstraintCheck('grading_test_case', 'ck_grading_test_case_resolved_choice'),
+  columnCheck('grading_test_run', 'check_source_sha256', 'character varying'),
+  columnCheck('grading_test_run', 'check_usage', 'jsonb'),
+  columnCheck('grading_reference', 'ruler_refuted_sha256', 'character varying'),
+  columnCheck('grading_test_bundle', 'source_run_id', 'uuid'),
+  foreignKeyCheck('grading_test_bundle', 'source_run_id', 'grading_test_run'),
+  functionCheck('guard_test_bundle_no_pending_approve'),
+  triggerCheck('grading_test_bundle', 'trg_grading_test_bundle_no_pending_approve'),
+  {
+    // Một migration áp dở có thể để hàm cũ: khi đó mọi lượt sinh có lượt kiểm sẽ không đóng được dòng chạy.
+    name: 'guard_test_run_finish_once whitelists check_source_sha256 and check_usage',
+    sql: `SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+           WHERE n.nspname = 'examcollect' AND p.proname = 'guard_test_run_finish_once'`,
+    ok: (rows) =>
+      rows.length === 1 && /check_source_sha256/.test(String(rows[0].prosrc)) && /check_usage/.test(String(rows[0].prosrc)),
+  },
 ];
 
 async function main() {
