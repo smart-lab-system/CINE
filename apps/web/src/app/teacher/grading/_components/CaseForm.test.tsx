@@ -5,7 +5,7 @@ import { startDraft } from '@/lib/test-case-draft';
 import { CaseForm } from './CaseForm';
 
 const rows = startDraft([
-  { caseKey: 'ca1', group: 'co_ban', input: '3\n1 2 3\n', expectedOutput: '6', constraintQuote: null, autoDroppedReason: null },
+  { caseKey: 'ca1', group: 'co_ban', input: '3\n1 2 3\n', expectedOutput: '6', constraintQuote: null, autoDroppedReason: null, crossCheck: null, checkOutput: null, resolvedChoice: null },
 ]);
 
 function setup(over: Partial<React.ComponentProps<typeof CaseForm>> = {}) {

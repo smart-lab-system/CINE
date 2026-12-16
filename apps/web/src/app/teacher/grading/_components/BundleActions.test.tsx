@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
 vi.mock('./AnswerSourceForm', () => ({ AnswerSourceForm: () => <div data-testid="answer-source-form" /> }));
 
 const bundle = (over: Partial<TestBundleSummary> = {}): TestBundleSummary => ({
-  id: 'b1', version: 1, approvedAt: null, origin: 'teacher', caseCount: 3, ...over,
+  id: 'b1', version: 1, approvedAt: null, origin: 'teacher', caseCount: 3, pendingCount: 0, ...over,
 });
 
 const runs = (over: Record<string, unknown> = {}) => ({

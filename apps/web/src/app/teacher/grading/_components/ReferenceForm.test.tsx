@@ -69,7 +69,7 @@ describe('ReferenceForm (spec §3.7 - replaces GradingReferenceDialog, same writ
     const stamp = (iso: string) => new Date(iso).toLocaleString('vi-VN');
     const sources = (over: Record<string, unknown> = {}) => ({
       question: { present: true, kind: 'teacher_upload' as const, fileName: 'de-thi-cuoi-ky.pdf', setAt: '2026-09-29T01:14:00.000Z' },
-      modelAnswer: { present: true, kind: 'authoring' as const, fileName: 'dap-an-va-test.docx', setAt: '2026-09-29T01:05:00.000Z', unverified: true },
+      modelAnswer: { present: true, kind: 'authoring' as const, fileName: 'dap-an-va-test.docx', setAt: '2026-09-29T01:05:00.000Z', unverified: true, refuted: false },
       ...over,
     });
     const withSources = (s = sources()) => ({ ...readiness, hasQuestion: true, hasModelAnswer: true, sources: s });
@@ -106,7 +106,7 @@ describe('ReferenceForm (spec §3.7 - replaces GradingReferenceDialog, same writ
     it('a note is not called an upload', () => {
       renderForm({
         readiness: withSources(sources({
-          modelAnswer: { present: true, kind: 'teacher_upload' as const, fileName: null, setAt: '2026-09-29T02:00:00.000Z', unverified: false },
+          modelAnswer: { present: true, kind: 'teacher_upload' as const, fileName: null, setAt: '2026-09-29T02:00:00.000Z', unverified: false, refuted: false },
         })),
       });
       expect(screen.getByText(`Nguồn: bạn ghi chú lúc ${stamp('2026-09-29T02:00:00.000Z')}.`)).toBeInTheDocument();
@@ -127,7 +127,7 @@ describe('ReferenceForm (spec §3.7 - replaces GradingReferenceDialog, same writ
       modelAnswerNote: 'chấp nhận Outbox',
       sources: {
         question: { present: true, kind: 'teacher_upload' as const, fileName: 'de-thi-cuoi-ky.pdf', setAt: '2026-09-29T01:14:00.000Z' },
-        modelAnswer: { present: true, kind: 'authoring' as const, fileName: 'dap-an.docx', setAt: '2026-09-29T01:05:00.000Z', unverified: true },
+        modelAnswer: { present: true, kind: 'authoring' as const, fileName: 'dap-an.docx', setAt: '2026-09-29T01:05:00.000Z', unverified: true, refuted: false },
       },
     };
 

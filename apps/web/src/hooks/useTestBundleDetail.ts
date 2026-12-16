@@ -1,7 +1,8 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getTestBundle, type TestBundleDetail } from '@/lib/api/test-bundle';
+import { readinessQueryKey } from '@/hooks/useGrading';
+import { getTestBundle, resolveCases, type ResolveCaseInput, type TestBundleDetail } from '@/lib/api/test-bundle';
 import { dropTestBundleCase } from '@/lib/api/test-bundle-review';
 
 /**
@@ -24,6 +25,22 @@ export function useDropTestBundleCase(examSessionId: string | undefined) {
       dropTestBundleCase(examSessionId!, bundleId, caseKey),
     onSuccess: () =>
       void queryClient.invalidateQueries({ queryKey: ['exam-sessions', examSessionId, 'test-bundles'] }),
+  });
+}
+
+/**
+ * Xác nhận các ca chờ: cùng tác dụng với `useDropTestBundleCase` (tạo MỘT phiên bản mới nên làm mới cả họ khoá gói), và thêm độ sẵn sàng chấm vì
+ * chọn đáp án của lượt kiểm có thể hạ độ tin cậy của đáp án mẫu (`trustChanged`).
+ */
+export function useResolveCases(examSessionId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ bundleId, resolutions }: { bundleId: string; resolutions: ResolveCaseInput[] }) =>
+      resolveCases(examSessionId!, bundleId, resolutions),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['exam-sessions', examSessionId, 'test-bundles'] });
+      void queryClient.invalidateQueries({ queryKey: readinessQueryKey(examSessionId) });
+    },
   });
 }
 
