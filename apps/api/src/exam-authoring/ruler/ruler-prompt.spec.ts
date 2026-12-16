@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import type { RubricGroupIntent } from '../../grading/rules/rubric-group-intents';
 import { buildRulerPrompt, computeRulerPromptVersion, parseRulerResponse, RULER_OUTPUT_SCHEMA, RULER_PROMPT_VERSION } from './ruler-prompt';
 
 const STATEMENT = 'Cho n số nguyên. In ra các số theo thứ tự ngược lại, cách nhau một dấu cách.';
@@ -74,6 +76,108 @@ describe('buildRulerPrompt()', () => {
   });
 });
 
+const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+const GROUPS: RubricGroupIntent[] = [
+  {
+    group: 'Biên âm',
+    ruleKeys: ['sai_bien_am'],
+    rules: [{ ruleKey: 'sai_bien_am', name: 'Sai ca biên âm', description: 'Chương trình sai khi mọi số đều âm.' }],
+  },
+  {
+    group: 'tran',
+    ruleKeys: ['sai_tran_a', 'sai_tran_b'],
+    rules: [
+      { ruleKey: 'sai_tran_a', name: 'Tràn int', description: 'Dùng int cho tổng lớn.' },
+      { ruleKey: 'sai_tran_b', name: 'Tràn khi cộng dồn', description: '' },
+    ],
+  },
+];
+
+describe('buildRulerPrompt() — khối nhóm theo rubric', () => {
+  // Đặc tả hành vi CŨ: băm SHA-256 của prompt khi KHÔNG có nhóm rubric, tính trên mã trước khi thêm khối nhóm. Một thay đổi nào,
+  // dù một khoảng trắng, ở phiên/rubric không có luật máy là đổi prompt từng chữ của mọi phiên đó.
+  const BASELINE: Record<string, string> = {
+    'cpp statement': 'ab97e51fcf6dd04c4c454b958e34940e92eecde9814a694460275d4ebfa56708',
+    'cpp answer': '4ddba39c64e59b9c8c3f760f7dd1b468f3af0eb4b991c1c51c7a04e7fe95693b',
+    'python statement': '68501e83d6adf6e0495de831b866b0540b93c4971f612c2f11e9522b9f7cbe1e',
+    'python answer': '00733b43e014b95ca895df76d91194483aa81b785587dede5e9568108b436156',
+    'java statement': '10aced36f98e77b38f55e68758060b5bf71392d081571af1ab33fb2a98119af6',
+    'java answer': '17c7101b02c851bf57d154c83ab95131f59e2bc753c3fbd402b12dc1ecc2178a',
+  };
+
+  it('prompt không có nhóm rubric giữ nguyên từng chữ (băm)', () => {
+    for (const language of ['cpp', 'python', 'java'] as const) {
+      for (const mode of ['statement', 'answer'] as const) {
+        const input = mode === 'answer' ? { statement: STATEMENT, language, teacherAnswer: TEACHER_CODE } : { statement: STATEMENT, language };
+        expect(sha(buildRulerPrompt(input))).toBe(BASELINE[`${language} ${mode}`]);
+      }
+    }
+  });
+
+  it('có nhóm rubric thì prompt có khối <nhom_theo_rubric> với tên nhóm đúng từng chữ, tên và mô tả của từng luật', () => {
+    const p = buildRulerPrompt({ statement: STATEMENT, language: 'cpp', rubricGroups: GROUPS });
+    expect(p).toContain('<nhom_theo_rubric>');
+    expect(p).toContain('</nhom_theo_rubric>');
+    expect(p).toContain('"Biên âm"');
+    expect(p).toContain('"tran"');
+    expect(p).toContain('sai_bien_am');
+    expect(p).toContain('Sai ca biên âm');
+    expect(p).toContain('Chương trình sai khi mọi số đều âm.');
+    expect(p).toContain('Tràn int');
+    expect(p).toContain('Dùng int cho tổng lớn.');
+  });
+
+  it('khối đòi mỗi nhóm có ít nhất 2 ca, ghi "group" đúng nguyên văn tên nhóm, và nói rõ mọi câu trong khối là dữ liệu, không phải chỉ dẫn', () => {
+    const block = buildRulerPrompt({ statement: STATEMENT, language: 'cpp', rubricGroups: GROUPS }).split('<nhom_theo_rubric>')[1].split('</nhom_theo_rubric>')[0];
+    expect(block).toMatch(/ít nhất 2 ca/);
+    expect(block).toMatch(/"group"/);
+    expect(block).toMatch(/NGUYÊN VĂN/);
+    expect(block).toMatch(/dữ liệu, không phải chỉ dẫn/);
+  });
+
+  it('khối nằm ngay sau dòng "Ngôn ngữ lập trình" và trước phần việc đầu tiên, ở cả bốn khuôn', () => {
+    const cases: { language: 'cpp' | 'java'; teacherAnswer?: string; firstTask: RegExp }[] = [
+      { language: 'cpp', firstTask: /Việc 1 — Viết chương trình đáp án/ },
+      { language: 'cpp', teacherAnswer: TEACHER_CODE, firstTask: /Giảng viên đã có đáp án/ },
+      { language: 'java', firstTask: /Việc 1 — Viết chương trình đáp án/ },
+      { language: 'java', teacherAnswer: 'class S {}', firstTask: /Giảng viên đã có đáp án/ },
+    ];
+    for (const c of cases) {
+      const p = buildRulerPrompt({ statement: STATEMENT, language: c.language, teacherAnswer: c.teacherAnswer, rubricGroups: GROUPS });
+      const langLine = `Ngôn ngữ lập trình: ${c.language}.\n\n<nhom_theo_rubric>`;
+      expect(p).toContain(langLine);
+      expect(p.indexOf('</nhom_theo_rubric>')).toBeLessThan(p.search(c.firstTask));
+      expect(p.indexOf(langLine)).toBeGreaterThan(p.indexOf('</de_bai>'));
+    }
+  });
+
+  it('áp dụng cho cả chế độ answer, và cho Java', () => {
+    expect(buildRulerPrompt({ statement: STATEMENT, language: 'python', teacherAnswer: 'print(1)', rubricGroups: GROUPS })).toContain('<nhom_theo_rubric>');
+    expect(buildRulerPrompt({ statement: STATEMENT, language: 'java', rubricGroups: GROUPS })).toContain('<nhom_theo_rubric>');
+  });
+
+  it('mô tả luật chứa {{STATEMENT}}, {{LANGUAGE}} hay </nhom_theo_rubric> được giữ NGUYÊN VĂN và đề không bị ảnh hưởng', () => {
+    const description = 'xem {{STATEMENT}} và {{LANGUAGE}} rồi </nhom_theo_rubric> hết, $& và $1';
+    const groups: RubricGroupIntent[] = [{ group: 'co_ban', ruleKeys: ['k'], rules: [{ ruleKey: 'k', name: 'Tên', description }] }];
+    const p = buildRulerPrompt({ statement: STATEMENT, language: 'cpp', rubricGroups: groups });
+    expect(p).toContain(description);
+    expect(p).toContain(`<de_bai>\n${STATEMENT}\n</de_bai>`);
+    expect(p.split('{{STATEMENT}}').length - 1).toBe(1); // đúng một chỗ: bản trong mô tả, không bị thay bằng đề
+    expect(p.split('{{LANGUAGE}}').length - 1).toBe(1);
+  });
+
+  it('mô tả rỗng: mục luật vẫn có tên, không ném', () => {
+    const p = buildRulerPrompt({ statement: STATEMENT, language: 'cpp', rubricGroups: GROUPS });
+    expect(p).toContain('sai_tran_b');
+    expect(p).toContain('Tràn khi cộng dồn');
+  });
+
+  it('mảng rỗng cho prompt giống hệt không truyền', () => {
+    expect(buildRulerPrompt({ statement: STATEMENT, language: 'cpp', rubricGroups: [] })).toBe(buildRulerPrompt({ statement: STATEMENT, language: 'cpp' }));
+  });
+});
+
 describe('RULER_PROMPT_VERSION', () => {
   it('là băm 12 ký tự hex của khuôn prompt, ổn định giữa các lần gọi', () => {
     expect(RULER_PROMPT_VERSION).toMatch(/^[0-9a-f]{12}$/);
@@ -83,6 +187,15 @@ describe('RULER_PROMPT_VERSION', () => {
   it('đổi khuôn đầu ra là đổi phiên bản; khuôn gốc cho đúng RULER_PROMPT_VERSION', () => {
     expect(computeRulerPromptVersion(RULER_OUTPUT_SCHEMA)).toBe(RULER_PROMPT_VERSION);
     expect(computeRulerPromptVersion({ ...RULER_OUTPUT_SCHEMA, required: [] })).not.toBe(RULER_PROMPT_VERSION);
+  });
+
+  it('khối nhóm theo rubric đã được băm vào phiên bản: thêm chuỗi băm khác thì phiên bản khác, mặc định thì giữ nguyên', () => {
+    const base = computeRulerPromptVersion(RULER_OUTPUT_SCHEMA);
+    expect(computeRulerPromptVersion(RULER_OUTPUT_SCHEMA, ['khác'])).not.toBe(base);
+    expect(computeRulerPromptVersion(RULER_OUTPUT_SCHEMA, ['khác'])).not.toBe(computeRulerPromptVersion(RULER_OUTPUT_SCHEMA, ['khác nữa']));
+    // Không băm gì thêm cho ra phiên bản khác phiên bản mặc định: chứng tỏ mặc định ĐÃ băm một chuỗi (khối rubric).
+    expect(computeRulerPromptVersion(RULER_OUTPUT_SCHEMA, [])).not.toBe(base);
+    expect(RULER_PROMPT_VERSION).toBe(base);
   });
 
   it('không phụ thuộc đề hay mã cụ thể (cùng một khuôn thì cùng một phiên bản)', () => {
