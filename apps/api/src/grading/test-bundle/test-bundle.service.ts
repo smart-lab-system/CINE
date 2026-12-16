@@ -6,6 +6,8 @@ import { javaHarness, JavaHarness } from '../../sandbox/contract';
 import { ensureDefaultProblem, setProblemTestBundle } from '../problem/resolve-problem-config';
 import { assertBundleRouteAllowed, assertSessionRouteAllowed } from '../problem/session-route-guard';
 import { lockTeacherScoring } from '../scoring/teacher-lock';
+import { computeRubricCoverage } from '../rules/rubric-coverage';
+import { loadRubricGroupIntents, rubricIdOfProblem } from '../rules/rubric-group-intents';
 
 /**
  * Một ca sẵn sàng ghi. Kiểu CẤU TRÚC, không import từ `exam-authoring`:
@@ -252,7 +254,11 @@ export class TestBundleService {
     }));
   }
 
-  async get(examSessionId: string, bundleId: string) {
+  /**
+   * Chi tiết một gói kèm ĐỘ PHỦ RUBRIC: với mỗi nhóm của luật máy trong rubric CỦA CÂU mà gói thuộc về, gói có bao nhiêu ca
+   * ở nhóm đó. `teacherId` là chủ phiên (route đã kiểm quyền); luật của rubric chỉ đọc được dưới đúng giảng viên đó.
+   */
+  async get(examSessionId: string, bundleId: string, teacherId: string) {
     const bundle = await this.findOwnedBundle(examSessionId, bundleId);
     const rows: {
       case_key: string;
@@ -267,11 +273,18 @@ export class TestBundleService {
            FROM examcollect.grading_test_case WHERE bundle_id = $1 ORDER BY case_key`,
         [bundleId],
       );
+    const rubricId = await rubricIdOfProblem(this.ds.manager, bundle.problem_id as string | null);
+    const intents = await loadRubricGroupIntents(this.ds.manager, teacherId, rubricId);
+    const rubricCoverage = computeRubricCoverage(
+      intents,
+      rows.map((r) => ({ group: r.group, autoDropped: r.auto_dropped_reason !== null })),
+    );
     return {
       id: bundle.id,
       version: bundle.version,
       approvedAt: bundle.approved_at,
       harness: bundle.harness ?? null,
+      rubricCoverage,
       cases: rows.map((r) => ({
         caseKey: r.case_key,
         group: r.group,
