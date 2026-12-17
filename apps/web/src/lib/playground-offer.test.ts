@@ -1,7 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLAYGROUND_COURSE_CODES, canOfferPlaygroundFromResult } from './playground-offer';
 
 describe('canOfferPlaygroundFromResult', () => {
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_PLAYGROUND_STUDENT_CODE_PREVIEW', 'true');
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('tắt hoàn toàn khi cờ không bật, dù mã môn đúng', () => {
+    vi.stubEnv('NEXT_PUBLIC_PLAYGROUND_STUDENT_CODE_PREVIEW', '');
+    for (const courseCode of PLAYGROUND_COURSE_CODES) {
+      expect(canOfferPlaygroundFromResult({ courseCode, deliverableType: 'document' })).toBe(false);
+    }
+  });
+
   it('ẩn console, code_project và bài không thuộc bốn môn', () => {
     expect(
       canOfferPlaygroundFromResult({
