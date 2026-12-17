@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { previewRequestHeaderValue } from '@/lib/preview-request-headers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -59,7 +60,8 @@ async function proxyToApi(
   req.headers.forEach((value, key) => {
     const lower = key.toLowerCase();
     if (lower === 'host' || lower === 'connection' || lower === 'content-length') return;
-    headers.set(key, value);
+    const forwarded = previewRequestHeaderValue(lower, value);
+    if (forwarded !== null) headers.set(key, forwarded);
   });
 
   const init: RequestInit = {

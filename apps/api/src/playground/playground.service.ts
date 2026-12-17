@@ -45,6 +45,7 @@ import { runConsoleInDocker } from './console-runner';
 import { startExpressPreview, stopExpressPreview } from './express-preview';
 import { startSpringBootPreview, stopSpringBootPreview } from './spring-boot-preview';
 import { startStaticPreview, stopStaticPreview } from './static-preview';
+import { assertStudentCodePreviewEnabled } from './student-code-preview';
 import { startVitePreview, stopVitePreview } from './vite-preview';
 import {
   conventionName,
@@ -270,6 +271,7 @@ export class PlaygroundService {
     accountId: string,
     gradingResultId: string,
   ): Promise<PlaygroundRunView> {
+    assertStudentCodePreviewEnabled();
     const [row] = await this.ds.query(
       `SELECT s.storage_key,
               s.student_mssv,

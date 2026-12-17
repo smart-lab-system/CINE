@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { DossierHeader } from './DossierHeader';
 
 const mockGetSubmissionDownload = vi.hoisted(() => vi.fn());
@@ -30,6 +30,10 @@ const baseProps = {
 };
 
 describe('DossierHeader', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetSubmissionDownload.mockResolvedValue({
@@ -51,9 +55,15 @@ describe('DossierHeader', () => {
     expect(screen.queryByRole('button', { name: /Chạy thử/i })).not.toBeInTheDocument();
   });
 
-  it('hiện Chạy thử khi mã môn thuộc bốn môn web', () => {
+  it('hiện Chạy thử khi mã môn thuộc bốn môn web và cờ bài nộp sinh viên đã bật', () => {
+    vi.stubEnv('NEXT_PUBLIC_PLAYGROUND_STUDENT_CODE_PREVIEW', 'true');
     render(<DossierHeader {...baseProps} courseCode="4220002399" />);
     expect(screen.getByRole('button', { name: /Chạy thử/i })).toBeInTheDocument();
+  });
+
+  it('ẩn Chạy thử khi cờ bài nộp sinh viên tắt, dù mã môn thuộc bốn môn web', () => {
+    render(<DossierHeader {...baseProps} courseCode="4220002399" />);
+    expect(screen.queryByRole('button', { name: /Chạy thử/i })).not.toBeInTheDocument();
   });
 
   it('shows MSSV, name, session and room', () => {

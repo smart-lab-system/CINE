@@ -108,7 +108,7 @@ export function DossierHeader({
               Bằng chứng bài này
             </Button>
           )}
-          {canOfferPlaygroundFromResult({ deliverableType, deliverableLanguage }) && (
+          {canOfferPlaygroundFromResult({ courseCode, deliverableType, deliverableLanguage }) && (
             <PlaygroundFromSubmissionButton resultId={resultId} sessionId={sessionId} />
           )}
           <Button ref={openBtnRef} type="button" variant="outline" onClick={() => setPreviewOpen(true)}>
