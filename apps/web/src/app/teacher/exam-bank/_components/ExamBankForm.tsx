@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,8 @@ import {
   type SearchableSelectOption,
 } from "@/components/ui/searchable-select";
 import { useRubrics } from "@/hooks/useGrading";
+import { renameRubric } from "@/lib/api/grading";
+import { planRubricRenames } from "../rubric-rename";
 import {
   buildCourseExamTitle,
   COURSE_EXAM_LANGUAGE_OPTIONS,
@@ -31,11 +34,15 @@ import {
 import { RubricDialog } from "@/app/teacher/rules/_components/RubricDialog";
 
 export interface ExamBankFormQuestion {
+  /** Tiêu đề câu đã lưu. Form giữ lại khi lưu, không có ô riêng. */
+  title?: string | null;
   statement: string;
   points: string;
   /** Rubric QS gắn câu (id bản active). */
   rubricId: string | null;
   rubricName?: string | null;
+  /** Tên rubric trên server lúc gắn hoặc lúc mở đề. */
+  rubricNameBaseline?: string | null;
 }
 
 export interface ExamBankFormValues {
@@ -43,13 +50,15 @@ export interface ExamBankFormValues {
   language: CourseExamLanguage;
   status: CourseExamStatus;
   totalPoints: string;
+  /** Tiêu đề đề. Rỗng thì form điền từ loại đề và tên môn. */
+  title: string;
   /** Mô tả dùng chung cho toàn đề (tuỳ chọn). */
   description: string;
   questions: ExamBankFormQuestion[];
 }
 
 export function emptyQuestion(): ExamBankFormQuestion {
-  return { statement: "", points: "1", rubricId: null };
+  return { statement: "", points: "1", rubricId: null, rubricName: null, rubricNameBaseline: null };
 }
 
 function sumQuestionPoints(questions: ExamBankFormQuestion[]): number {
@@ -107,6 +116,16 @@ export function ExamBankForm({
   const [questions, setQuestions] = useState<ExamBankFormQuestion[]>(
     initial.questions,
   );
+  const [title, setTitle] = useState(
+    () => initial.title.trim() || buildCourseExamTitle(initial.examType, courseName),
+  );
+  const titleTouched = useRef(
+    Boolean(initial.title.trim()) &&
+      initial.title.trim() !== buildCourseExamTitle(initial.examType, courseName),
+  );
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [savingNames, setSavingNames] = useState(false);
+  const queryClient = useQueryClient();
   /** Điểm câu lúc focus - dùng để hoàn tác khi Cancel confirm vượt tổng. */
   const pointsFocusRef = useRef<Record<number, string>>({});
   const [createQsForIndex, setCreateQsForIndex] = useState<number | null>(null);
@@ -123,6 +142,11 @@ export function ExamBankForm({
     () => buildCourseExamTitle(examType, courseName),
     [examType, courseName],
   );
+
+  useEffect(() => {
+    if (titleTouched.current) return;
+    setTitle(titlePreview);
+  }, [titlePreview]);
 
   const allocated = useMemo(
     () => roundPoints(sumQuestionPoints(questions)),
@@ -188,9 +212,64 @@ export function ExamBankForm({
     }
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  function setRubricName(index: number, name: string) {
+    const id = questions[index]?.rubricId;
+    setQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i === index || (id && q.rubricId === id)) return { ...q, rubricName: name };
+        return q;
+      }),
+    );
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    onSubmit({ examType, language, status, totalPoints, description, questions });
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
+      setLocalError("Nhập tiêu đề đề.");
+      return;
+    }
+    if (trimmedTitle.length > 200) {
+      setLocalError("Tiêu đề đề tối đa 200 ký tự.");
+      return;
+    }
+    const plan = planRubricRenames(questions);
+    if (typeof plan === "string") {
+      setLocalError(plan);
+      return;
+    }
+    setSavingNames(true);
+    try {
+      for (const item of plan) {
+        await renameRubric(item.id, item.name);
+      }
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : "Không đổi được tên rubric.");
+      return;
+    } finally {
+      setSavingNames(false);
+    }
+    if (plan.length > 0) {
+      setQuestions((prev) =>
+        prev.map((q) =>
+          q.rubricId && plan.some((item) => item.id === q.rubricId)
+            ? { ...q, rubricNameBaseline: q.rubricName?.trim() ?? q.rubricNameBaseline }
+            : q,
+        ),
+      );
+      void queryClient.invalidateQueries({ queryKey: ["rubrics"] });
+      void queryClient.invalidateQueries({ queryKey: ["rubric-errors"] });
+    }
+    setLocalError(null);
+    onSubmit({
+      examType,
+      language,
+      status,
+      totalPoints,
+      description,
+      title: trimmedTitle,
+      questions,
+    });
   }
 
   const needsCourse = Boolean(courseOptions && onCourseChange);
@@ -199,9 +278,9 @@ export function ExamBankForm({
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-      {error ? (
+      {localError || error ? (
         <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{localError || error}</AlertDescription>
         </Alert>
       ) : null}
 
@@ -281,8 +360,20 @@ export function ExamBankForm({
             </div>
           </div>
           <div className="grid gap-2">
-            <Label>Tiêu đề (tự tạo)</Label>
-            <Input value={titlePreview} readOnly className="bg-muted" />
+            <Label htmlFor="exam-title">Tiêu đề</Label>
+            <Input
+              id="exam-title"
+              required
+              maxLength={200}
+              value={title}
+              onChange={(e) => {
+                titleTouched.current = true;
+                setTitle(e.target.value);
+              }}
+            />
+            <p className="text-xs text-muted-foreground">
+              Đổi loại đề hoặc môn thì ô này đổi theo, cho đến khi bạn sửa tiêu đề.
+            </p>
           </div>
           <div className="grid gap-2">
             <Label htmlFor="exam-description">Mô tả</Label>
@@ -426,13 +517,16 @@ export function ExamBankForm({
                         updateQuestionMeta(index, {
                           rubricId: null,
                           rubricName: null,
+                          rubricNameBaseline: null,
                         });
                         return;
                       }
                       const r = qsRubrics.find((x) => x.id === v);
+                      const shared = questions.find((item) => item.rubricId === v);
                       updateQuestionMeta(index, {
                         rubricId: v,
-                        rubricName: r?.name ?? null,
+                        rubricName: shared?.rubricName ?? r?.name ?? null,
+                        rubricNameBaseline: shared?.rubricNameBaseline ?? r?.name ?? null,
                       });
                     }}
                   >
@@ -466,6 +560,21 @@ export function ExamBankForm({
                 <p className="text-xs text-muted-foreground">
                   Chỉ rubric loại QS (theo câu). Tạo mới sẽ gắn ngay vào câu này.
                 </p>
+                {q.rubricId ? (
+                  <div className="grid gap-2">
+                    <Label htmlFor={`exam-q-rubric-name-${index}`}>Tên rubric</Label>
+                    <Input
+                      id={`exam-q-rubric-name-${index}`}
+                      required
+                      maxLength={200}
+                      value={q.rubricName ?? ""}
+                      onChange={(e) => setRubricName(index, e.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Đổi tên áp dụng cho mọi phiên bản của rubric này, kể cả câu khác đang gắn cùng rubric.
+                    </p>
+                  </div>
+                ) : null}
               </div>
             </CardContent>
           </Card>
@@ -487,13 +596,14 @@ export function ExamBankForm({
           updateQuestionMeta(createQsForIndex, {
             rubricId: saved.id,
             rubricName: saved.name,
+            rubricNameBaseline: saved.name,
           });
           setCreateQsForIndex(null);
         }}
       />
 
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={busy || blockSave}>
+        <Button type="submit" disabled={busy || blockSave || savingNames}>
           {submitLabel}
         </Button>
         {allowDelete && onDelete ? (
@@ -513,8 +623,8 @@ export function ExamBankForm({
 
 export function parseQuestions(
   questions: ExamBankFormQuestion[],
-): { statement: string; points: number; rubricId?: string | null }[] | string {
-  const out: { statement: string; points: number; rubricId?: string | null }[] =
+): { statement: string; points: number; rubricId?: string | null; title?: string }[] | string {
+  const out: { statement: string; points: number; rubricId?: string | null; title?: string }[] =
     [];
   for (let i = 0; i < questions.length; i++) {
     const q = questions[i];
@@ -528,6 +638,7 @@ export function parseQuestions(
       statement,
       points,
       rubricId: q.rubricId ?? null,
+      ...(q.title?.trim() ? { title: q.title.trim() } : {}),
     });
   }
   if (out.length === 0) return "Cần ít nhất một câu.";

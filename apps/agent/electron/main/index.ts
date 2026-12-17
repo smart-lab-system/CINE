@@ -19,13 +19,14 @@ import {
   shell,
   type IpcMainEvent,
 } from 'electron';
-import { SessionController, type AgentState } from '../../src/session-controller';
+import { SessionController, type AgentState, type ExamBoundEvent } from '../../src/session-controller';
 import {
   IPC_CHANNELS,
   type JoinRequest,
   type SendAccessRequestRequest,
   type StartStudentNodeRequest,
   type TeacherLoginRequest,
+  type UiMode,
 } from '../shared/ipc';
 import { LabMgmtRuntime } from './lab-mgmt-runtime';
 
@@ -60,24 +61,39 @@ let latestState: AgentState | null = null;
 // Sticky once true - an exam in progress must survive the window being
 // closed; only the tray's "Thoát" ends the process from that point on.
 let hasEverJoined = false;
+let uiMode: UiMode = 'landing';
 
-function applyUiMode(mode: 'landing' | 'exam' | 'mgmt'): void {
+/** Cỡ màn sau khi vào phòng thi. Máy sinh viên dùng đúng cỡ này ngay từ lúc mở app. */
+function applyDetailSize(): void {
   if (!mainWindow) return;
+  mainWindow.setResizable(false);
+  mainWindow.setMinimumSize(DETAIL_WINDOW_SIZE.width, DETAIL_WINDOW_SIZE.height);
+  mainWindow.setSize(DETAIL_WINDOW_SIZE.width, DETAIL_WINDOW_SIZE.height);
+}
+
+function applyUiMode(mode: UiMode): void {
+  if (!mainWindow) return;
+  uiMode = mode;
   if (mode === 'mgmt') {
     mainWindow.setResizable(true);
     mainWindow.setMinimumSize(MGMT_MIN_SIZE.width, MGMT_MIN_SIZE.height);
     mainWindow.setSize(MGMT_WINDOW_SIZE.width, MGMT_WINDOW_SIZE.height);
     return;
   }
+  if (mode === 'student' || (mode === 'exam' && hasEverJoined)) {
+    applyDetailSize();
+    return;
+  }
   mainWindow.setResizable(false);
   mainWindow.setMinimumSize(JOIN_WINDOW_SIZE.width, JOIN_WINDOW_SIZE.height);
-  const size = mode === 'exam' && hasEverJoined ? DETAIL_WINDOW_SIZE : JOIN_WINDOW_SIZE;
-  mainWindow.setSize(size.width, size.height);
+  mainWindow.setSize(JOIN_WINDOW_SIZE.width, JOIN_WINDOW_SIZE.height);
 }
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    ...JOIN_WINDOW_SIZE,
+    ...DETAIL_WINDOW_SIZE,
+    minWidth: DETAIL_WINDOW_SIZE.width,
+    minHeight: DETAIL_WINDOW_SIZE.height,
     resizable: false,
     // No menu bar, no confirm/select-file button anywhere in this app -
     // CLAUDE.md's "minimal" constraint starts at the chrome itself.
@@ -133,7 +149,9 @@ function showDetailOrJoinWindow(): void {
   if (!mainWindow) {
     return;
   }
-  const size = hasEverJoined ? DETAIL_WINDOW_SIZE : JOIN_WINDOW_SIZE;
+  const size =
+    uiMode === 'student' || hasEverJoined ? DETAIL_WINDOW_SIZE : JOIN_WINDOW_SIZE;
+  mainWindow.setMinimumSize(size.width, size.height);
   mainWindow.setSize(size.width, size.height);
   mainWindow.show();
   mainWindow.focus();
@@ -195,7 +213,17 @@ function registerIpcHandlers(c: SessionController, mgmt: LabMgmtRuntime): void {
   // `agent:state` channel can't - see IPC_CHANNELS.getState's doc comment.
   ipcMain.handle(IPC_CHANNELS.getState, () => c.getState());
   ipcMain.on(IPC_CHANNELS.join, (_event: IpcMainEvent, payload: JoinRequest) => {
-    c.join(payload);
+    void (async () => {
+      // Máy SV đã mở node: đối chiếu lại MSSV trước khi vào thi (kể cả lúc thử lại).
+      if (mgmt.getNodeState()) {
+        const bound = await mgmt.startStudentNode(payload.studentId);
+        if (!bound.ok) {
+          c.failLocalJoin(bound.error ?? 'Không xác thực được MSSV.');
+          return;
+        }
+      }
+      c.join(payload);
+    })();
   });
   ipcMain.on(IPC_CHANNELS.sendAccessRequest, (_event: IpcMainEvent, payload: SendAccessRequestRequest) => {
     c.sendAccessRequest(payload);
@@ -230,6 +258,9 @@ function registerIpcHandlers(c: SessionController, mgmt: LabMgmtRuntime): void {
   ipcMain.handle(IPC_CHANNELS.mgmtSubmitIdentifyAndJoin, (_e, payload: { mssv: string }) =>
     mgmt.submitIdentifyAndJoin(payload.mssv),
   );
+  ipcMain.handle(IPC_CHANNELS.mgmtJoinExam, (_e, payload: { mssv: string; sessionCode: string }) =>
+    mgmt.joinExam(payload.mssv, payload.sessionCode),
+  );
   ipcMain.handle(IPC_CHANNELS.mgmtSetExamAutoMonitor, (_e, enabled: boolean) =>
     mgmt.setExamAutoMonitor(enabled),
   );
@@ -254,7 +285,7 @@ function registerIpcHandlers(c: SessionController, mgmt: LabMgmtRuntime): void {
   });
   ipcMain.handle(IPC_CHANNELS.mgmtGetRoomProposalPreview, () => mgmt.getRoomProposalPreview());
   ipcMain.handle(IPC_CHANNELS.mgmtProposeRoom, (_e, payload) => mgmt.proposeRoom(payload));
-  ipcMain.handle(IPC_CHANNELS.setUiMode, (_e, mode: 'landing' | 'exam' | 'mgmt') => {
+  ipcMain.handle(IPC_CHANNELS.setUiMode, (_e, mode: UiMode) => {
     applyUiMode(mode);
   });
 }
@@ -266,6 +297,9 @@ app.whenReady().then(() => {
   labMgmt = new LabMgmtRuntime(BACKEND_URL, app.getPath('userData'), () => mainWindow);
   labMgmt.setDownloadsDir(app.getPath('downloads'));
   labMgmt.setExamJoinHandler((payload) => controller?.join(payload));
+  controller.on('exam-bound', (payload: ExamBoundEvent) => {
+    labMgmt?.notifyLocalExamBound(payload);
+  });
   registerIpcHandlers(controller, labMgmt);
   void labMgmt.bootstrapLanFromCache();
 

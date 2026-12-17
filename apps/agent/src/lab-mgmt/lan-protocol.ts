@@ -43,7 +43,14 @@ export type LabWireMessage =
   | { type: 'command'; request: LabCommandRequest }
   | { type: 'command_response'; response: LabCommandResponse }
   | { type: 'hub_reject'; existingHostname: string; message: string }
-  | { type: 'hub_hello'; sessionId: string; hostname: string };
+  | { type: 'hub_hello'; sessionId: string; hostname: string }
+  | {
+      type: 'exam_bound';
+      machineId: string;
+      examSessionId: string;
+      sessionCode: string;
+      mssv: string;
+    };
 
 export interface LabMachineInfo {
   machineId: string;

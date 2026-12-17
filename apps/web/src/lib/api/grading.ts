@@ -14,6 +14,9 @@ export interface Rubric {
   isArchived?: boolean;
   /** `qa` (mặc định) hoặc `qs` - checklist nhiều hướng theo câu (DSA). */
   kind?: 'qa' | 'qs';
+  /** `false` = rubric của giảng viên khác (chỉ có khi API biết người gọi). */
+  owned?: boolean;
+  teacherName?: string | null;
   totalPoints: number;
   updatedAt?: string;
   /**
@@ -260,8 +263,20 @@ function fail(error: unknown, response: Response): Error {
   return new Error(message ?? `Yêu cầu thất bại (HTTP ${response.status})`);
 }
 
-export async function listRubrics(): Promise<Rubric[]> {
-  const { data, error, response } = await apiClient.GET('/rubrics');
+export async function listRubrics(courseId?: string): Promise<Rubric[]> {
+  const { data, error, response } = await apiClient.GET(
+    '/rubrics',
+    courseId ? { params: { query: { courseId } } } : {},
+  );
+  if (error || !response.ok) throw fail(error, response);
+  return data as unknown as Rubric[];
+}
+
+/** Rubric theo câu hỏi: của mình, và QS đang dùng của giảng viên khác cùng môn. */
+export async function listQuestionRubrics(): Promise<Rubric[]> {
+  const { data, error, response } = await apiClient.GET('/rubrics', {
+    params: { query: { scope: 'question' } },
+  });
   if (error || !response.ok) throw fail(error, response);
   return data as unknown as Rubric[];
 }
@@ -296,6 +311,39 @@ export type SaveRubricInput =
  * Always a NEW version - there is no update endpoint, because editing
  * criteria that existing results cite is what Security rule 7 forbids.
  */
+/**
+ * Đổi tên rubric. Path chưa có trong schema.d.ts cho tới khi regenerate OpenAPI.
+ * Không tạo phiên bản mới.
+ */
+export async function renameRubric(id: string, name: string): Promise<Rubric> {
+  const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(
+    /\/$/,
+    "",
+  );
+  const { getAccessToken } = await import("@/lib/auth-token");
+  const token = await getAccessToken();
+  const res = await fetch(`${API_BASE}/rubrics/${id}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) {
+    let message = `Yêu cầu thất bại (HTTP ${res.status})`;
+    try {
+      const body = (await res.json()) as { message?: string | string[] };
+      if (typeof body.message === "string") message = body.message;
+      else if (Array.isArray(body.message)) message = body.message.join(", ");
+    } catch {
+      /* ignore */
+    }
+    throw new Error(message);
+  }
+  return (await res.json()) as Rubric;
+}
+
 export async function saveRubric(input: SaveRubricInput): Promise<Rubric> {
   const body =
     input.kind === 'qs'

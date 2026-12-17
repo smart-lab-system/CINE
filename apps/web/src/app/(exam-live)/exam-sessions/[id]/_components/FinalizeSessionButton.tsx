@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, Lock } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -50,12 +50,7 @@ export function FinalizeSessionButton({
         disabled={disabled || submitting}
         onClick={() => setOpen(true)}
       >
-        {submitting ? (
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        ) : (
-          <Lock className="h-4 w-4" aria-hidden="true" />
-        )}
-        Chốt bài ngay
+        {submitting ? 'Đang chốt…' : 'Chốt bài ngay'}
       </Button>
 
       <Dialog

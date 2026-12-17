@@ -412,6 +412,26 @@ export class TeacherHub extends EventEmitter {
           continue;
         }
 
+        if (msg.type === 'exam_bound') {
+          const examSessionId =
+            typeof msg.examSessionId === 'string' ? msg.examSessionId.trim() : '';
+          const mssv = typeof msg.mssv === 'string' ? msg.mssv.trim() : '';
+          const sessionCode =
+            typeof msg.sessionCode === 'string' ? msg.sessionCode.trim() : '';
+          if (examSessionId && mssv) {
+            this.emit('examBound', {
+              machineId:
+                typeof msg.machineId === 'string' && msg.machineId
+                  ? msg.machineId
+                  : (registeredId ?? ''),
+              examSessionId,
+              sessionCode,
+              mssv,
+            });
+          }
+          continue;
+        }
+
         if (msg.type === 'command_response') {
           const pending = this.pending.get(msg.response.requestId);
           if (pending) {

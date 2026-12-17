@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -9,6 +10,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -29,7 +31,7 @@ import { UpsertGradingReferenceDto } from './dto/upsert-grading-reference.dto';
 import { ConfirmAnswerSourceDto, RequestAnswerSourceUploadDto } from './dto/answer-source.dto';
 import { RubricService } from './rubric.service';
 import { TeacherReviewService } from './teacher-review.service';
-import { SaveRubricDto } from './dto/rubric.dto';
+import { RenameRubricDto, SaveRubricDto } from './dto/rubric.dto';
 import { SetSessionRubricDto } from './dto/set-session-rubric.dto';
 import { DeclareLanguageDto } from './dto/declare-language.dto';
 import { DeliverableLanguageService } from './deliverable-language.service';
@@ -83,18 +85,38 @@ export class GradingController {
   ) {}
 
   /**
-   * Rubric của CHÍNH người gọi, không còn của một môn học.
+   * Không có `courseId`: rubric của chính người gọi.
+   * `scope=question`: thư viện rubric theo câu hỏi (của mình, cộng QS đang
+   * dùng của giảng viên khác ở môn mình dạy).
+   * Có `courseId`: rubric gắn được vào phiên của môn đó (của mình, cộng QS
+   * đang dùng của giảng viên khác cùng môn).
    *
    * Đường dẫn cũ là `courses/:courseId/rubrics`, và nó là cái bẫy tệ nhất
    * của đợt thu hẹp master data: hai route rubric nằm trong controller
    * CHẤM ĐIỂM chứ không nằm trong `course.controller.ts`, nên xoá cả
-   * controller môn học vẫn để chúng lại — và chúng vẫn biên dịch được cho
+   * controller môn học vẫn để chúng lại - và chúng vẫn biên dịch được cho
    * tới lúc chạy thật.
    */
   @Get('rubrics')
   @Roles('teacher')
-  listRubrics(@Req() req: Request) {
-    return this.rubrics.listForTeacher(req.user!.sub);
+  listRubrics(
+    @Req() req: Request,
+    @Query('courseId') courseId?: string,
+    @Query('scope') scope?: string,
+  ) {
+    if (scope === 'question') {
+      return this.rubrics.listQuestionRubrics(req.user!.sub);
+    }
+    if (scope !== undefined && scope !== '') {
+      throw new BadRequestException('scope không hợp lệ.');
+    }
+    if (courseId === undefined || courseId === '') {
+      return this.rubrics.listForTeacher(req.user!.sub);
+    }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(courseId)) {
+      throw new BadRequestException('courseId không hợp lệ.');
+    }
+    return this.rubrics.listAttachableForCourse(req.user!.sub, courseId);
   }
 
   @Get('rubrics/:id')
@@ -135,14 +157,27 @@ export class GradingController {
   }
 
   /**
-   * Saves a new VERSION — there is no update route, and that is the design.
-   * Editing criteria a result already points at is what Security rule 7
-   * forbids, so "edit" and "new version" are the same act.
+   * Saves a new VERSION. There is no route that edits criteria in place:
+   * editing criteria a result already points at is what Security rule 7
+   * forbids, so "edit" and "new version" are the same act. Đổi tên đi qua PATCH.
    */
   @Post('rubrics')
   @Roles('teacher')
   saveRubric(@Body() dto: SaveRubricDto, @Req() req: Request) {
     return this.rubrics.saveNewVersion(req.user!.sub, dto);
+  }
+
+  /**
+   * Đổi tên rubric đang gắn câu. Không tạo phiên bản mới và không sửa tiêu chí.
+   */
+  @Patch('rubrics/:id')
+  @Roles('teacher')
+  renameRubric(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RenameRubricDto,
+    @Req() req: Request,
+  ) {
+    return this.rubrics.rename(req.user!.sub, id, dto.name);
   }
 
   /**

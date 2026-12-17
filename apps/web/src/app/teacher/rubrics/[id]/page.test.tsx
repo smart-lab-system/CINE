@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
-const h = vi.hoisted(() => ({ kind: 'qs', error: false }));
+const h = vi.hoisted(() => ({
+  kind: 'qs' as string,
+  error: false,
+  owned: undefined as boolean | undefined,
+  teacherName: undefined as string | undefined,
+}));
 
 vi.mock('next/navigation', () => ({
   useParams: () => ({ id: 'r1' }),
@@ -22,6 +27,8 @@ vi.mock('@/hooks/useGrading', () => ({
       version: 1,
       isActive: true,
       kind: h.kind,
+      owned: h.owned,
+      teacherName: h.teacherName,
       totalPoints: 7,
       createdAt: '2026-09-15T08:00:00.000Z',
       criteria: [],
@@ -98,6 +105,8 @@ describe('/teacher/rubrics/[id]', () => {
   beforeEach(() => {
     h.kind = 'qs';
     h.error = false;
+    h.owned = undefined;
+    h.teacherName = undefined;
   });
 
   it('hiện thông tin rubric, đề thi và cấu trúc cách giải', () => {
@@ -116,6 +125,15 @@ describe('/teacher/rubrics/[id]', () => {
     expect(screen.getByText('Vòng lồng')).toBeInTheDocument();
     expect(screen.queryByText(/\bQS\b/)).not.toBeInTheDocument();
     expect(screen.queryByText(/checklist/i)).not.toBeInTheDocument();
+  });
+
+  it('rubric của giảng viên khác không có nút sửa', () => {
+    h.owned = false;
+    h.teacherName = 'Cô Lan';
+    render(<QsRubricDetailPage />);
+    expect(screen.getByText('Cô Lan')).toBeInTheDocument();
+    expect(screen.getByText(/Bạn xem cấu trúc, không sửa/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sửa cách giải & bước' })).not.toBeInTheDocument();
   });
 
   it('rubric không phải loại theo câu hỏi vẫn có h1 là tên rubric', () => {

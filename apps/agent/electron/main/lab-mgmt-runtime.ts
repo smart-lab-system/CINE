@@ -21,13 +21,16 @@ import {
   aggregateRoom,
   cancelIdentify,
   compareAllowlist,
+  machineIdsWithMssv,
   promptIdentify,
   readExtensionActivity,
   refreshMachines,
   scanExtensions,
+  scansWithMssv,
   type MachineComparison,
   type RoomAggregate,
 } from '../../src/lab-mgmt/hub-actions';
+import { decideExamBind, type ExamBindReport } from '../../src/lab-mgmt/exam-bind';
 import type { EffectiveExtension } from '../../src/lab-mgmt/allowlist-compare';
 import type { IdentifyRequiredEvent } from '../../src/lab-mgmt/student-node';
 import {
@@ -51,6 +54,8 @@ export class LabMgmtRuntime {
   private examSessionCode: string | null = null;
   private roomId: string | null = null;
   private examLabel: string | null = null;
+  /** Cảnh báo khi một máy báo mã phiên khác phiên Hub đang giữ. */
+  private examNotice: string | null = null;
   private pendingTeacher: HubTeacherIdentity | null = null;
   /** Phòng của máy GV đã khớp lúc login (null = bootstrap chưa gắn máy GV). */
   private verifiedTeacherRoomId: string | null = null;
@@ -201,6 +206,9 @@ export class LabMgmtRuntime {
     this.hub = new TeacherHub(this.machineId, this.pendingTeacher ?? this.stubTeacherIdentity());
     this.hub.on('state', (state) => {
       this.getWindow()?.webContents.send(IPC_CHANNELS.mgmtHubState, state);
+    });
+    this.hub.on('examBound', (report: ExamBindReport) => {
+      void this.adoptStudentExam(report);
     });
     try {
       await this.hub.start();
@@ -467,7 +475,90 @@ export class LabMgmtRuntime {
       roomId: this.roomId,
       examLabel: this.examLabel,
       pendingIdentify: this.pendingIdentify,
+      notice: this.examNotice,
     };
+  }
+
+  private pushContext(): void {
+    this.getWindow()?.webContents.send(IPC_CHANNELS.mgmtContext, this.getMgmtContext());
+  }
+
+  /**
+   * Máy sinh viên vừa vào thi: gắn phiên đó vào Hub và bật theo dõi extension.
+   * Một Hub một phiên. Mã khác thì giữ phiên đã nhận và báo trên Hub.
+   */
+  private async adoptStudentExam(report: ExamBindReport): Promise<void> {
+    const decision = decideExamBind(this.examSessionId, report);
+    if (decision.action === 'ignore') return;
+    if (decision.action === 'reject') {
+      this.examNotice = decision.warning;
+      this.pushContext();
+      return;
+    }
+
+    this.examSessionId = report.examSessionId.trim();
+    this.examSessionCode = report.sessionCode.trim().toUpperCase() || null;
+    this.examNotice = null;
+
+    const today = await this.listTodayExamSessions();
+    if (today.ok) {
+      const code = this.examSessionCode;
+      const match = (today.items ?? []).find(
+        (it) => it.id === this.examSessionId || (code !== null && it.code.toUpperCase() === code),
+      );
+      if (match) {
+        this.courseId = match.courseId;
+        this.roomId = match.roomId;
+        this.examLabel = `${match.name} · ${match.courseName}`;
+        this.examSessionCode = match.code;
+      }
+    }
+
+    this.pushContext();
+    if (!this.examAutoMonitor.getState().enabled) {
+      const started = this.setExamAutoMonitor(true);
+      if (!started.ok) {
+        this.examNotice = started.error ?? 'Không bật được theo dõi extension.';
+        this.pushContext();
+      }
+    }
+  }
+
+  /** Node local báo phiên sau `agent:join:ack` để Hub (máy GV) nhận qua LAN. */
+  notifyLocalExamBound(payload: {
+    examSessionId: string;
+    sessionCode: string;
+    studentId: string;
+  }): void {
+    const mssv = payload.studentId.trim() || this.node?.getState().mssv || '';
+    this.node?.reportExamBound({
+      examSessionId: payload.examSessionId,
+      sessionCode: payload.sessionCode,
+      mssv,
+    });
+  }
+
+  /**
+   * SV tự nhập MSSV + mã phiên: đối chiếu danh mục, gắn node, rồi vào thi.
+   * Không chờ lệnh PROMPT_IDENTIFY từ Hub.
+   */
+  async joinExam(
+    mssv: string,
+    sessionCode: string,
+  ): Promise<{ ok: boolean; error?: string; mssv?: string; fullName?: string }> {
+    const code = sessionCode.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6);
+    if (code.length !== 6) {
+      return { ok: false, error: 'Mã phiên gồm đúng 6 ký tự chữ/số.' };
+    }
+    const started = await this.startStudentNode(mssv);
+    if (!started.ok || !started.mssv) {
+      return started;
+    }
+    if (!this.examJoinHandler) {
+      return { ok: false, error: 'Chưa gắn bộ điều khiển phiên thi.' };
+    }
+    this.examJoinHandler({ studentId: started.mssv, sessionCode: code });
+    return { ok: true, mssv: started.mssv, fullName: started.fullName };
   }
 
   async promptStudentIdentify(machineIds?: string[]): Promise<{ ok: boolean; error?: string }> {
@@ -581,7 +672,7 @@ export class LabMgmtRuntime {
       computerId: loadMachineRoleCache(this.userDataPath)?.computerId ?? null,
       reason: 'student_login',
     });
-    this.node?.bindStudent(student.mssv, student.fullName);
+    await this.node?.bindStudent(student.mssv, student.fullName);
     return { ok: true, mssv: student.mssv, fullName: student.fullName };
   }
 
@@ -593,6 +684,7 @@ export class LabMgmtRuntime {
     this.examSessionId = null;
     this.examSessionCode = null;
     this.examLabel = null;
+    this.examNotice = null;
     this.roomId = null;
     this.pendingIdentify = null;
     this.lastComparisons = [];
@@ -622,6 +714,7 @@ export class LabMgmtRuntime {
     this.examSessionCode = null;
     this.roomId = null;
     this.examLabel = null;
+    this.examNotice = null;
     this.pendingIdentify = null;
     this.lastComparisons = [];
     this.lastEffective = [];
@@ -644,10 +737,10 @@ export class LabMgmtRuntime {
         state: this.examAutoMonitor.getState(),
       };
     }
-    if (!this.examSessionId || !this.courseId) {
+    if (!this.examSessionId) {
       return {
         ok: false,
-        error: 'Chỉ bật được khi đã gắn kỳ thi hôm nay (có môn).',
+        error: 'Chưa có phiên thi từ máy sinh viên.',
         state: this.examAutoMonitor.getState(),
       };
     }
@@ -664,19 +757,23 @@ export class LabMgmtRuntime {
         const body = (await res.json()) as { status?: string };
         return body.status ?? 'unknown';
       },
-      hasNodes: () => (this.hub?.getState().nodes.length ?? 0) > 0,
+      hasNodes: () => machineIdsWithMssv(this.hub?.getState().nodes ?? []).length > 0,
       runPipeline: async () => {
+        const eligible = machineIdsWithMssv(this.hub?.getState().nodes ?? []);
+        if (eligible.length === 0) {
+          return { summary: 'Không có máy có MSSV - bỏ qua quét.' };
+        }
         this.refreshMachines();
-        await this.scanExtensions();
+        await this.scanExtensions(eligible);
         const compared = await this.compareAllowlist();
         const sync = await this.syncBackend();
         if (!sync.ok) {
           throw new Error(sync.error ?? 'Đồng bộ thất bại.');
         }
-        const machines = compared.comparisons.length;
-        const violations = compared.comparisons.filter((c) => c.violationCount > 0).length;
+        const reported = compared.comparisons.filter((c) => c.studentMssv.trim().length > 0);
+        const violations = reported.filter((c) => c.violationCount > 0).length;
         return {
-          summary: `Quét+đối chiếu ${machines} máy (${violations} có vi phạm), đã sync`,
+          summary: `Quét+đối chiếu ${reported.length} máy có MSSV (${violations} có vi phạm), đã sync`,
         };
       },
       downloadVsix: async () => {
@@ -827,9 +924,7 @@ export class LabMgmtRuntime {
         studentMssv: n.studentMssv ?? null,
         lastSeenAt: n.lastSeen,
       })),
-      scans: this.lastComparisons
-        .filter((c) => c.rows.length > 0)
-        .map((c) => ({
+      scans: scansWithMssv(this.lastComparisons).map((c) => ({
           studentMssv: c.studentMssv,
           machineId: c.machineId,
           machineName: c.hostname,

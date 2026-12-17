@@ -28,11 +28,14 @@ function valuesFromExam(exam: CourseExamDetail): ExamBankFormValues {
     status: exam.status,
     totalPoints: String(exam.totalPoints),
     description: exam.description ?? '',
+    title: exam.title,
     questions: exam.questions.map((q) => ({
+      title: q.title,
       statement: q.statement,
       points: String(q.points),
       rubricId: q.rubricId ?? null,
       rubricName: q.rubricName ?? null,
+      rubricNameBaseline: q.rubricName ?? null,
     })),
   };
 }
@@ -95,7 +98,9 @@ export default function EditExamBankPage() {
                     status: exam.status,
                     totalPoints: String(draft.totalPoints),
                     description: draft.description ?? '',
+                    title: exam.title,
                     questions: draft.questions.map((q) => ({
+                      title: q.title,
                       statement: q.statement,
                       points: String(q.points),
                       rubricId: null,
@@ -181,6 +186,7 @@ export default function EditExamBankPage() {
               language: values.language,
               totalPoints: total,
               description: values.description.trim(),
+              title: values.title.trim(),
               status: values.status,
               questions: parsed,
             },

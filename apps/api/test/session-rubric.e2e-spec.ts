@@ -328,7 +328,7 @@ describe('Session-pinned rubric (e2e)', () => {
       expect(patched.body.rubricVersion).toBeNull();
     });
 
-    it('từ chối rubric của giảng viên khác với 400', async () => {
+    it('từ chối rubric QA của giảng viên khác với 400', async () => {
       const created = await createSession(tokenA, { classId: classAId });
       const foreign = await saveRubric(tokenB, 'Khác chủ');
 

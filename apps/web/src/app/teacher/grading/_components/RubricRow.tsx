@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { useRubrics, useSetSessionRubric } from '@/hooks/useGrading';
+import { useAttachableRubrics, useRubric, useRubrics, useSetSessionRubric } from '@/hooks/useGrading';
 import { formatVnPoints } from '@/lib/format';
 import { isQsRubric, qsRubricCaption } from '@/lib/qs-rubric-display';
 import { rulesHref } from '@/lib/rules-links';
@@ -26,6 +26,7 @@ export function RubricRow({
   onChoiceChange,
   heading = true,
   hidePicker = false,
+  courseId = null,
 }: {
   sessionId: string;
   rubricId: string | null;
@@ -38,20 +39,30 @@ export function RubricRow({
   heading?: boolean;
   /** Ẩn select gắn rubric (dùng modal thiết lập riêng). */
   hidePicker?: boolean;
+  /** Có môn thì danh sách gồm cả QS đang dùng của giảng viên khác cùng môn. */
+  courseId?: string | null;
 }) {
-  const rubrics = useRubrics();
+  const ownRubrics = useRubrics();
+  const sharedRubrics = useAttachableRubrics(courseId);
+  const rubrics = courseId ? sharedRubrics : ownRubrics;
   const pin = useSetSessionRubric(sessionId);
   const [choice, setChoice] = useState('');
 
   const selected = persist === 'draft' ? (choiceProp || rubricId || '') : choice;
   const showPicker = !readOnly && !hidePicker;
   const displayedId = persist === 'draft' ? selected || null : rubricId;
-  const pinned = displayedId ? rubrics.data?.find((r) => r.id === displayedId) : undefined;
+  const listed = displayedId ? rubrics.data?.find((r) => r.id === displayedId) : undefined;
+  const fetched = useRubric(displayedId && !rubrics.isLoading && !listed ? displayedId : undefined);
+  const pinned = listed ?? fetched.data;
   const options = (rubrics.data ?? []).filter((r) => r.isActive && !r.isArchived);
+  const foreign = pinned?.owned === false;
 
   const body = () => {
     if (rubrics.isLoading) return <p className="text-small text-muted-foreground">Đang tải…</p>;
-    if ((rubrics.data ?? []).length === 0) {
+    if (rubrics.isError) {
+      return <p className="text-small text-destructive">Không tải được danh sách rubric.</p>;
+    }
+    if ((rubrics.data ?? []).length === 0 && !pinned) {
       return (
         <p className="text-small text-muted-foreground">
           Bạn chưa có rubric nào.{' '}
@@ -76,12 +87,18 @@ export function RubricRow({
                   ? qsRubricCaption(pinned)
                   : `${formatVnPoints(pinned.totalPoints)} điểm, ${pinned.criteria.length} tiêu chí`}
               </span>
+              {foreign ? (
+                <span className="text-caption text-muted-foreground">
+                  Rubric của {pinned.teacherName ?? 'giảng viên khác'}. Chỉ chủ rubric sửa được.
+                </span>
+              ) : null}
               {isQsRubric(pinned) ? (
                 <span className="text-caption text-muted-foreground">
                   AI chọn đúng một cách giải lúc chấm - không chọn trước trên màn này.
                 </span>
               ) : null}
             </div>
+            {foreign ? null : (
             <Link href={rulesHref(pinned.name)} className="text-small font-semibold text-accent-strong hover:underline">
               {isQsRubric(pinned)
                 ? readOnly
@@ -91,6 +108,7 @@ export function RubricRow({
                   ? 'Xem bảng lỗi'
                   : 'Sửa Rubric'}
             </Link>
+            )}
           </div>
         ) : (
           <p className="text-small text-warning-strong">
@@ -111,7 +129,8 @@ export function RubricRow({
             <option value="">{pinned ? 'Đổi sang rubric khác…' : 'Chọn rubric…'}</option>
             {options.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name} - {isQsRubric(r) ? 'QS' : 'QA'} · bản {r.version},{' '}
+                {r.name}
+                {r.owned === false ? ` (${r.teacherName ?? 'GV khác'})` : ''} - {isQsRubric(r) ? 'QS' : 'QA'} · bản {r.version},{' '}
                 {formatVnPoints(r.totalPoints)} điểm
               </option>
             ))}

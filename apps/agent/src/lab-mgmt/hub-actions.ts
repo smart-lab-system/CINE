@@ -121,6 +121,18 @@ export interface RoomAggregate {
   blockedExtensionIds: string[];
 }
 
+/** Máy đã có MSSV - chỉ những máy này được quét và gửi kết quả extension. */
+export function machineIdsWithMssv(
+  nodes: Array<{ machineId: string; studentMssv?: string | null }>,
+): string[] {
+  return nodes.filter((n) => (n.studentMssv ?? '').trim().length > 0).map((n) => n.machineId);
+}
+
+/** Bỏ bản đối chiếu không có MSSV hoặc chưa có dòng extension. */
+export function scansWithMssv(comparisons: MachineComparison[]): MachineComparison[] {
+  return comparisons.filter((c) => c.studentMssv.trim().length > 0 && c.rows.length > 0);
+}
+
 export function aggregateRoom(comparisons: MachineComparison[]): RoomAggregate {
   const blocked = new Set<string>();
   let withInv = 0;

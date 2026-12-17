@@ -12,6 +12,7 @@ import {
   getSubmissionText,
   listGradingResults,
   listGradingSessionSummaries,
+  listQuestionRubrics,
   listRubrics,
   previewReapplyPrices,
   reapplyPrices,
@@ -39,6 +40,23 @@ export function useRubrics() {
   return useQuery({
     queryKey: ['rubrics'],
     queryFn: () => listRubrics(),
+  });
+}
+
+/** Thư viện rubric theo câu hỏi, gồm QS đang dùng của giảng viên khác cùng môn. */
+export function useQuestionRubrics() {
+  return useQuery({
+    queryKey: ['rubrics', 'question'],
+    queryFn: () => listQuestionRubrics(),
+  });
+}
+
+/** Rubric gắn được vào phiên của một môn: của mình, và QS đang dùng của GV khác cùng môn. */
+export function useAttachableRubrics(courseId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['rubrics', 'attachable', courseId],
+    queryFn: () => listRubrics(courseId!),
+    enabled: Boolean(courseId),
   });
 }
 

@@ -36,6 +36,8 @@ export const IPC_CHANNELS = {
   mgmtPromptIdentify: 'mgmt:prompt-identify',
   mgmtCancelIdentify: 'mgmt:cancel-identify',
   mgmtSubmitIdentifyAndJoin: 'mgmt:submit-identify-and-join',
+  mgmtJoinExam: 'mgmt:join-exam',
+  mgmtContext: 'mgmt:context',
   mgmtIdentifyRequired: 'mgmt:identify-required',
   mgmtIdentifyCancelled: 'mgmt:identify-cancelled',
   mgmtSetExamAutoMonitor: 'mgmt:set-exam-auto-monitor',
@@ -119,6 +121,8 @@ export interface MgmtContextPayload {
   roomId: string | null;
   examLabel: string | null;
   pendingIdentify: MgmtIdentifyRequiredPayload | null;
+  /** Cảnh báo phiên (máy khác báo mã không khớp). */
+  notice: string | null;
 }
 
 export interface MgmtSubmitIdentifyAndJoinRequest {
@@ -130,6 +134,11 @@ export interface MgmtSubmitIdentifyAndJoinResult {
   error?: string;
   mssv?: string;
   fullName?: string;
+}
+
+export interface MgmtJoinExamRequest {
+  mssv: string;
+  sessionCode: string;
 }
 
 export interface StartStudentNodeRequest {
@@ -237,6 +246,8 @@ export interface AgentApi {
   mgmtSubmitIdentifyAndJoin(
     payload: MgmtSubmitIdentifyAndJoinRequest,
   ): Promise<MgmtSubmitIdentifyAndJoinResult>;
+  mgmtJoinExam(payload: MgmtJoinExamRequest): Promise<MgmtSubmitIdentifyAndJoinResult>;
+  onMgmtContext(callback: (payload: MgmtContextPayload) => void): () => void;
   onIdentifyRequired(callback: (payload: MgmtIdentifyRequiredPayload) => void): () => void;
   onIdentifyCancelled(callback: () => void): () => void;
   mgmtSetExamAutoMonitor(
@@ -257,7 +268,7 @@ export interface AgentApi {
   setUiMode(mode: UiMode): Promise<void>;
 }
 
-export type UiMode = 'landing' | 'exam' | 'mgmt';
+export type UiMode = 'landing' | 'exam' | 'mgmt' | 'student';
 
 export type {
   TeacherHubState,

@@ -156,6 +156,13 @@ export interface NotifyEvent {
   body: string;
 }
 
+/** Phiên vừa xác nhận qua `agent:join:ack`. Hub LAN dùng để bật theo dõi extension. */
+export interface ExamBoundEvent {
+  examSessionId: string;
+  sessionCode: string;
+  studentId: string;
+}
+
 // A capped log, not an unbounded one - this process is meant to run for a
 // whole exam sitting.
 const MAX_LOG_ENTRIES = 200;
@@ -209,13 +216,16 @@ export interface SessionControllerOptions {
 }
 
 /**
- * Emits exactly three events - documented here rather than as overloaded
+ * Emits these events - documented here rather than as overloaded
  * `on()` signatures (which would need unsafe class/interface declaration
  * merging) since `EventEmitter` itself is already untyped:
  *   - `'state'`         - `(state: {@link AgentState}) => void`, on every
  *     state change.
  *   - `'notify'`        - `(notification: {@link NotifyEvent}) => void`,
  *     for the moments `electron/main` should fire a native `Notification`.
+ *   - `'exam-bound'`    - `(event: {@link ExamBoundEvent}) => void`, after
+ *     a join ack names the exam. The lab hub uses it to attach extension
+ *     monitoring. Re-fired on reconnect ack; the hub ignores the same id.
  *   - `'open-workspace'` - `(workspaceDir: string) => void`, fired once,
  *     right after the FIRST successful join creates the workspace folder -
  *     `electron/main` opens it in the OS file manager so the student never
@@ -292,6 +302,14 @@ export class SessionController extends EventEmitter {
    * "Thử lại"/"Quay lại", and the manual retry in group 1b - all four are
    * the same action: try to join with whatever is in the two fields now).
    */
+  /**
+   * Từ chối join trước khi gửi `agent:join` (MSSV không có trong danh mục).
+   * Cùng màn lỗi với join thất bại, để sinh viên sửa và thử lại.
+   */
+  failLocalJoin(message: string): void {
+    this.setJoinError('INVALID_INPUT', message);
+  }
+
   join(payload: { studentId: string; sessionCode: string }): void {
     if (!isSafeForPathSegment(payload.studentId)) {
       this.setJoinError('INVALID_INPUT', 'Mã số sinh viên chứa ký tự không hợp lệ.');
@@ -528,6 +546,14 @@ export class SessionController extends EventEmitter {
 
     this.examSessionId = typeof ack.examSessionId === 'string' ? ack.examSessionId : null;
     this.requiredDeliverables = Array.isArray(ack.requiredDeliverables) ? ack.requiredDeliverables : [];
+    const sessionCode = this.state.sessionCode;
+    if (this.examSessionId && studentId && sessionCode) {
+      this.emit('exam-bound', {
+        examSessionId: this.examSessionId,
+        sessionCode,
+        studentId,
+      } satisfies ExamBoundEvent);
+    }
 
     this.patch({
       joinPhase: 'joined',

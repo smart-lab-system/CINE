@@ -11,6 +11,8 @@ let setState: { isPending: boolean; isError: boolean; error: Error | null };
 
 vi.mock('@/hooks/useGrading', () => ({
   useRubrics: () => rubrics,
+  useAttachableRubrics: () => ({ data: undefined, isLoading: false, isError: false }),
+  useRubric: () => ({ data: undefined, isLoading: false, isError: false }),
   useSetSessionRubric: () => ({ mutate, ...setState }),
 }));
 
@@ -76,6 +78,17 @@ describe('RubricRow', () => {
   it('shows the PINNED version, not the newest one of the same rubric', () => {
     render(<RubricRow sessionId="s1" rubricId="ru-0" />);
     expect(screen.getByText('CTDL - phiên bản 1')).toBeInTheDocument();
+  });
+
+  it('rubric QS của giảng viên khác không có lối sửa', () => {
+    rubrics = {
+      data: [{ ...ctdl, kind: 'qs', owned: false, teacherName: 'Cô Lan', approaches: [] }],
+      isLoading: false,
+    };
+    render(<RubricRow sessionId="s1" rubricId="ru-1" />);
+    expect(screen.getByText('Rubric của Cô Lan. Chỉ chủ rubric sửa được.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Sửa Rubric' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Sửa cách giải & bước' })).not.toBeInTheDocument();
   });
 
   it('links to edit the pinned rubric', () => {

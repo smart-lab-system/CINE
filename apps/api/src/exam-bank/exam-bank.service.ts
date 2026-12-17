@@ -13,7 +13,7 @@ import { ClassEntity } from '../course/entities/class.entity';
 import { RubricEntity } from '../grading/entities/rubric.entity';
 import { CreateCourseExamDto, ExamBankQuestionDto, UpdateCourseExamDto } from './dto/exam-bank.dto';
 import {
-  buildCourseExamTitle,
+  resolveCourseExamTitle,
   COURSE_EXAM_LANGUAGES,
   type CourseExamLanguage,
   type CourseExamType,
@@ -178,7 +178,7 @@ export class ExamBankService {
         m.create(CourseExamEntity, {
           courseId: dto.courseId,
           examType: dto.examType,
-          title: buildCourseExamTitle(dto.examType, course.name, dto.titleDetail),
+          title: resolveCourseExamTitle(dto.examType, course.name, dto.title, dto.titleDetail),
           description: normalizeDescription(dto.description),
           status: 'draft',
           language: dto.language,
@@ -218,7 +218,13 @@ export class ExamBankService {
 
       if (dto.examType !== undefined) {
         row.examType = dto.examType;
-        row.title = buildCourseExamTitle(dto.examType, course.name);
+      }
+      if (dto.title !== undefined) {
+        const trimmed = dto.title.trim();
+        if (!trimmed) throw new BadRequestException('Tiêu đề đề không được để trống.');
+        row.title = trimmed.length <= 200 ? trimmed : trimmed.slice(0, 200);
+      } else if (dto.examType !== undefined) {
+        row.title = resolveCourseExamTitle(dto.examType, course.name);
       }
       if (dto.language !== undefined) row.language = dto.language;
       if (dto.totalPoints !== undefined) row.totalPointsHundredths = toHundredths(dto.totalPoints);

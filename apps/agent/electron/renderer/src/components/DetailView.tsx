@@ -5,7 +5,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AgentState } from '../../../../src/session-controller';
-import { formatClockTime, formatDuration } from '../format';
+import { examCountdownMs, formatClockTime, formatDuration, humanizeLogMessage } from '../format';
 
 const CONNECTION_LABEL: Record<AgentState['connection'], string> = {
   idle: 'Chưa kết nối',
@@ -23,24 +23,31 @@ const CONNECTION_TONE_CLASS: Record<AgentState['connection'], string> = {
   connect_error: 'bg-danger-subtle text-danger-strong',
 };
 
-function useRemainingTime(endTime: string | null): number | null {
+function useRemainingTime(endTime: string | null, startsAt: string | null): number | null {
   const [remaining, setRemaining] = useState<number | null>(null);
   useEffect(() => {
     if (!endTime) {
       setRemaining(null);
       return;
     }
-    const target = new Date(endTime).getTime();
-    const tick = (): void => setRemaining(target - Date.now());
+    const tick = (): void => setRemaining(examCountdownMs(Date.now(), endTime, startsAt));
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [endTime]);
+  }, [endTime, startsAt]);
   return remaining;
 }
 
 export function DetailView({ state }: { state: AgentState }) {
-  const remainingMs = useRemainingTime(state.endTime);
+  const startsAt = state.materials.releaseAt;
+  const remainingMs = useRemainingTime(state.endTime, startsAt);
+  const backupLine = backupSummary(state);
+  const waitingToStart =
+    !state.examEnded &&
+    remainingMs === null &&
+    !!startsAt &&
+    !Number.isNaN(new Date(startsAt).getTime()) &&
+    Date.now() < new Date(startsAt).getTime();
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto overflow-x-hidden p-5">
@@ -55,6 +62,8 @@ export function DetailView({ state }: { state: AgentState }) {
             they still have time left after they've already submitted. */}
         {state.examEnded ? (
           <span className="text-caption font-semibold text-muted-foreground">Đã kết thúc</span>
+        ) : waitingToStart ? (
+          <span className="text-caption font-semibold text-muted-foreground">Chưa bắt đầu</span>
         ) : (
           remainingMs !== null && (
             <span className="text-caption text-muted-foreground">
@@ -104,7 +113,7 @@ export function DetailView({ state }: { state: AgentState }) {
       <Section title="Trạng thái">
         <div className="flex flex-col gap-2 text-caption text-muted-foreground">
           <StatusRow icon="🗂">{materialsSummary(state)}</StatusRow>
-          <StatusRow icon="💾">{backupSummary(state)}</StatusRow>
+          {backupLine && <StatusRow icon="💾">{backupLine}</StatusRow>}
           {/* examEnded, not just finalizing/summary: the rare path where
               handleFinalize's upload throws before ever setting a summary
               must still show something here - silently showing nothing
@@ -124,7 +133,7 @@ export function DetailView({ state }: { state: AgentState }) {
             .map((entry, index) => (
               <div key={`${entry.at}-${index}`} className="flex gap-2 text-caption leading-snug">
                 <span className="shrink-0 font-mono tabular-nums text-muted-foreground">{formatClockTime(entry.at)}</span>
-                <span className="text-foreground">{entry.message}</span>
+                <span className="text-foreground">{humanizeLogMessage(entry.message)}</span>
               </div>
             ))}
         </div>
@@ -171,7 +180,7 @@ function materialsSummary(state: AgentState): string {
   }
 }
 
-function backupSummary(state: AgentState): string {
+function backupSummary(state: AgentState): string | null {
   const b = state.backup;
   switch (b.status) {
     case 'restoring':
@@ -183,7 +192,7 @@ function backupSummary(state: AgentState): string {
     default:
       return b.lastSnapshotAt
         ? `Sao lưu: lần gần nhất ${formatClockTime(b.lastSnapshotAt)}.`
-        : 'Sao lưu: sẽ tự động vài phút một lần.';
+        : null;
   }
 }
 

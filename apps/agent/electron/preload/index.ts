@@ -89,6 +89,17 @@ const api: AgentApi = {
   mgmtSubmitIdentifyAndJoin(payload: import('../shared/ipc').MgmtSubmitIdentifyAndJoinRequest) {
     return ipcRenderer.invoke(IPC_CHANNELS.mgmtSubmitIdentifyAndJoin, payload);
   },
+  mgmtJoinExam(payload: import('../shared/ipc').MgmtJoinExamRequest) {
+    return ipcRenderer.invoke(IPC_CHANNELS.mgmtJoinExam, payload);
+  },
+  onMgmtContext(callback: (payload: import('../shared/ipc').MgmtContextPayload) => void): () => void {
+    const listener = (
+      _e: Electron.IpcRendererEvent,
+      payload: import('../shared/ipc').MgmtContextPayload,
+    ): void => callback(payload);
+    ipcRenderer.on(IPC_CHANNELS.mgmtContext, listener);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.mgmtContext, listener);
+  },
   onIdentifyRequired(callback: (payload: import('../shared/ipc').MgmtIdentifyRequiredPayload) => void): () => void {
     const listener = (
       _e: Electron.IpcRendererEvent,

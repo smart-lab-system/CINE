@@ -19,7 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useRubric, useRubrics } from '@/hooks/useGrading';
+import { useAttachableRubrics, useRubric, useRubrics } from '@/hooks/useGrading';
 import { formatVnPoints } from '@/lib/format';
 import type { Rubric } from '@/lib/api/grading';
 import {
@@ -37,6 +37,11 @@ const KIND_OPTIONS = [
 
 function kindLabel(kind: string | undefined): string {
   return kind === 'qs' ? 'QS' : 'QA';
+}
+
+function ownerLabel(rubric: Rubric): string {
+  if (rubric.owned === false) return rubric.teacherName ?? 'Giảng viên khác';
+  return 'Bạn';
 }
 
 export function SetupRubricPicker({
@@ -59,7 +64,9 @@ export function SetupRubricPicker({
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
-  const rubrics = useRubrics();
+  const ownRubrics = useRubrics();
+  const sharedRubrics = useAttachableRubrics(courseId);
+  const rubrics = courseId ? sharedRubrics : ownRubrics;
   const detail = useRubric(pickedId ?? undefined);
   const ranges = useSemesterRanges(filters.yearId);
 
@@ -117,7 +124,7 @@ export function SetupRubricPicker({
           <DialogHeader>
             <DialogTitle>Chọn rubric</DialogTitle>
             <DialogDescription>
-              Tìm theo tên, lọc loại / năm học / học kỳ. Bấm một dòng để xem và xác nhận.
+              QA chỉ hiện rubric của bạn. QS đang dùng, cùng môn, của giảng viên khác cũng gắn được. Bạn không sửa rubric của người khác.
             </DialogDescription>
           </DialogHeader>
 
@@ -139,6 +146,7 @@ export function SetupRubricPicker({
               <TableHeader>
                 <TableRow>
                   <TableHead>Tên</TableHead>
+                  <TableHead>Giảng viên</TableHead>
                   <TableHead>Loại</TableHead>
                   <TableHead>Bản</TableHead>
                   <TableHead className="text-right">Điểm</TableHead>
@@ -158,6 +166,7 @@ export function SetupRubricPicker({
                         <span className="ml-2 text-caption text-muted-foreground">(đang gắn)</span>
                       ) : null}
                     </TableCell>
+                    <TableCell>{ownerLabel(r)}</TableCell>
                     <TableCell>{kindLabel(r.kind)}</TableCell>
                     <TableCell>{r.version}</TableCell>
                     <TableCell className="text-right">{formatVnPoints(r.totalPoints)}</TableCell>
@@ -198,6 +207,10 @@ export function SetupRubricPicker({
               <div>
                 <dt className="text-muted-foreground">Tên</dt>
                 <dd className="font-medium">{detail.data.name}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Giảng viên</dt>
+                <dd>{ownerLabel(detail.data)}</dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">Loại</dt>

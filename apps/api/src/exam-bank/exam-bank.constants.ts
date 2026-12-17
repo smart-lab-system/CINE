@@ -40,3 +40,17 @@ export function buildCourseExamTitle(
   const full = trimmed ? `${base} - ${trimmed}` : base;
   return full.length <= 200 ? full : full.slice(0, 200);
 }
+
+/**
+ * Tiêu đề lưu vào đề. Có chữ thì dùng đúng chữ đó. Không có thì ghép từ loại đề và tên môn.
+ */
+export function resolveCourseExamTitle(
+  examType: CourseExamType,
+  courseName: string,
+  explicit?: string | null,
+  detail?: string,
+): string {
+  const trimmed = explicit?.trim() ?? '';
+  if (trimmed) return trimmed.length <= 200 ? trimmed : trimmed.slice(0, 200);
+  return buildCourseExamTitle(examType, courseName, detail);
+}

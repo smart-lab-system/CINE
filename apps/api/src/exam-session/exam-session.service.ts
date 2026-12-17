@@ -56,6 +56,7 @@ import {
   syncSingleProblemLanguageFromDeliverables,
 } from '../grading/problem/resolve-problem-config';
 import { assertSessionRouteAllowed } from '../grading/problem/session-route-guard';
+import { rubricAttachError } from './session-rubric-access';
 
 /**
  * Trần độ dài khoảng ngày của chế độ lịch.
@@ -160,12 +161,9 @@ export class ExamSessionService {
     // than resolved at grading time. Editing the rubric after this point
     // must not change how this session is graded.
     //
-    // RUBRIC GIỜ CÓ CHỦ, và chủ là một giảng viên. Trước đợt thu hẹp master
-    // data, kiểm tra ở đây là "rubric có cùng môn với lớp không", vì rubric
-    // thuộc về môn và hai giảng viên cùng môn cố ý dùng chung. Sau đợt này
-    // môn không còn là một hàng trong bảng, nên phép so sánh duy nhất còn
-    // ý nghĩa là chủ sở hữu — và nó chặt hơn hẳn: không ai ghim được rubric
-    // của đồng nghiệp vào phiên của mình.
+    // Chủ rubric vẫn là giảng viên. Phiên của mình gắn được rubric của mình.
+    // Rubric QS đang dùng, cùng môn, của giảng viên khác cũng gắn được.
+    // Sửa rubric không đi qua đường này.
     //
     // Before assertNone: this is bad input (400), a clashing booking is a
     // conflict with existing state (409), and the input error is the one
@@ -174,16 +172,7 @@ export class ExamSessionService {
     let rubric: RubricEntity | null = null;
     if (dto.rubricId) {
       rubric = await this.rubrics.findOne({ where: { id: dto.rubricId } });
-      if (!rubric || rubric.teacherId !== teacherId) {
-        throw new BadRequestException(
-          'Rubric này không thuộc về bạn — hãy chọn một rubric bạn đã soạn.',
-        );
-      }
-      if (rubric.isArchived) {
-        throw new BadRequestException(
-          'Rubric đã bị vô hiệu hoá — chọn rubric khác.',
-        );
-      }
+      this.rejectUnlessAttachable(rubric, teacherId, klass.courseId ?? null);
     }
 
     // Dual-write catalog → snapshot text TRƯỚC assertNone: overlap vẫn
@@ -404,16 +393,8 @@ export class ExamSessionService {
     let rubric: RubricEntity | null = null;
     if (rubricId) {
       rubric = await this.rubrics.findOne({ where: { id: rubricId } });
-      if (!rubric || rubric.teacherId !== session.teacherId) {
-        throw new BadRequestException(
-          'Rubric này không thuộc về chủ phiên thi.',
-        );
-      }
-      if (rubric.isArchived) {
-        throw new BadRequestException(
-          'Rubric đã bị vô hiệu hoá — chọn rubric khác.',
-        );
-      }
+      const courseId = await this.courseIdOfClass(session.classId);
+      this.rejectUnlessAttachable(rubric, session.teacherId, courseId);
     }
 
     // Ghi kép: cột bí danh của phiên VÀ câu 1 (P1a), trong một transaction dưới khoá giảng viên.
@@ -431,6 +412,35 @@ export class ExamSessionService {
       rubric?.version ?? null,
       entriesByDeliverable,
     );
+  }
+
+  private rejectUnlessAttachable(
+    rubric: RubricEntity | null,
+    sessionTeacherId: string,
+    sessionCourseId: string | null,
+  ): void {
+    const message = rubricAttachError(
+      rubric
+        ? {
+            teacherId: rubric.teacherId,
+            kind: rubric.kind ?? null,
+            isActive: rubric.isActive,
+            isArchived: rubric.isArchived === true,
+            courseId: rubric.courseId ?? null,
+          }
+        : null,
+      sessionTeacherId,
+      sessionCourseId,
+    );
+    if (message) throw new BadRequestException(message);
+  }
+
+  private async courseIdOfClass(classId: string): Promise<string | null> {
+    const rows: { course_id: string | null }[] = await this.dataSource.query(
+      `SELECT course_id FROM examcollect.class WHERE id = $1`,
+      [classId],
+    );
+    return rows[0]?.course_id ?? null;
   }
 
   async setAiAgent(

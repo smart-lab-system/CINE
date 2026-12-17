@@ -4,9 +4,11 @@ import { AppButton, BrandMark, Field, Spinner, StatusLine } from '../ui';
 export function TeacherLogin({
   onBack,
   onSuccess,
+  bannerError,
 }: {
   onBack: () => void;
   onSuccess: (email: string) => void;
+  bannerError?: string | null;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -67,6 +69,7 @@ export function TeacherLogin({
         required
       />
       {error && <StatusLine tone="danger">{error}</StatusLine>}
+      {!error && bannerError && <StatusLine tone="danger">{bannerError}</StatusLine>}
       <AppButton type="submit">Đăng nhập</AppButton>
       <AppButton type="button" variant="ghost" onClick={onBack}>
         Quay lại

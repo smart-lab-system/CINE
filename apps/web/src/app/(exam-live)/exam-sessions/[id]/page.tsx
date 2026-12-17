@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, ClipboardCheck, Copy, DoorOpen } from 'lucide-react';
+import { ArrowLeft, Copy, DoorOpen } from 'lucide-react';
 import { toast } from 'sonner';
 import { socket } from '@/lib/socket';
 import { createSubscriptionRecovery } from '@/lib/socket-recovery';
@@ -528,20 +528,18 @@ export default function ExamSessionLobbyPage() {
             </Link>
           </Button>
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-start gap-3">
-              <span className="icon-chip mt-0.5 h-10 w-10 bg-gradient-to-br from-primary to-accent text-white shadow-sm">
-                <ClipboardCheck className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div className="flex flex-col gap-1">
-                <h1 className="text-h1 text-foreground">Vận hành phiên thi</h1>
-                {sessionDetail.data && (
-                  <p className="text-body text-muted-foreground">{sessionDetail.data.name}</p>
-                )}
-              </div>
+            <div className="flex flex-col gap-1">
+              <h1 className="text-h1 text-foreground">Vận hành phiên thi</h1>
+              {sessionDetail.data && (
+                <p className="text-body text-muted-foreground">{sessionDetail.data.name}</p>
+              )}
             </div>
             <div className="flex shrink-0 items-center gap-3 self-start">
               {displayStatus && (
-                <Badge variant={displayStatus.variant} className={EXAM_SESSION_STATUS_BADGE_CLASS}>
+                <Badge
+                  variant={displayStatus.variant}
+                  className={`${EXAM_SESSION_STATUS_BADGE_CLASS} h-10`}
+                >
                   {displayStatus.label}
                 </Badge>
               )}
