@@ -41,6 +41,7 @@ export function TeacherHubView({
   const [examSessionCode, setExamSessionCode] = useState<string | null>(null);
   const [courseId, setCourseId] = useState<string | null>(null);
   const [examSessionId, setExamSessionId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,16 +57,26 @@ export function TeacherHubView({
     const unsubAuto = window.agent.onExamAutoMonitorState(setAutoMon);
     void window.agent.mgmtGetHubState().then(setHub);
     void window.agent.mgmtGetExamAutoMonitorState().then(setAutoMon);
-    void window.agent.mgmtGetContext().then((ctx) => {
+    const applyContext = (ctx: {
+      examLabel: string | null;
+      examSessionCode: string | null;
+      courseId: string | null;
+      examSessionId: string | null;
+      notice: string | null;
+    }): void => {
       setExamLabel(ctx.examLabel);
       setExamSessionCode(ctx.examSessionCode);
       setCourseId(ctx.courseId);
       setExamSessionId(ctx.examSessionId);
+      setNotice(ctx.notice);
       if (ctx.courseId) void window.agent.mgmtSetCourseId(ctx.courseId);
-    });
+    };
+    void window.agent.mgmtGetContext().then(applyContext);
+    const unsubCtx = window.agent.onMgmtContext(applyContext);
     return () => {
       unsub();
       unsubAuto();
+      unsubCtx();
     };
   }, []);
 
@@ -117,77 +128,28 @@ export function TeacherHubView({
         </p>
       ) : (
         <p className="text-caption text-muted-foreground">
-          Hub lab thuần - chưa gắn kỳ thi hôm nay (allowlist chỉ tầng global nếu không có course).
+          Hub đang mở. Theo dõi extension tự chạy khi sinh viên vào phiên bằng MSSV và mã phiên.
         </p>
       )}
 
-      {examSessionId && courseId ? (
-        <label className="flex items-start gap-2 rounded-md border border-border bg-surface px-3 py-2 text-small">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={!!autoMon?.enabled}
-            disabled={!!busy}
-            onChange={(e) => {
-              const enabled = e.target.checked;
-              void run('autoMon', async () => {
-                const result = await window.agent.mgmtSetExamAutoMonitor(enabled);
-                setAutoMon(result.state);
-                if (!result.ok) {
-                  setError(result.error ?? 'Không đổi được chế độ theo dõi.');
-                  return;
-                }
-                setMessage(
-                  enabled
-                    ? 'Đã bật theo dõi extension trong phiên (baseline / 10 phút / finalize).'
-                    : 'Đã tắt theo dõi tự động.',
-                );
-              });
-            }}
-          />
-          <span>
-            <span className="font-semibold">Theo dõi extension trong phiên</span>
-            <span className="mt-0.5 block text-caption text-muted-foreground">
-              Opt-in: quét → đối chiếu → sync. VSIX blocked chỉ ở lượt cuối khi phiên
-              collecting/completed.
-            </span>
-            {autoMon && autoMon.phase !== 'idle' ? (
-              <span className="mt-1 block text-caption text-muted-foreground">
-                {autoMonitorPhaseLabel(autoMon.phase)}
-                {autoMon.lastSessionStatus ? ` · status ${autoMon.lastSessionStatus}` : ''}
-                {autoMon.lastRunAt
-                  ? ` · lần chạy ${autoMon.lastRunKind ?? ''} ${autoMon.lastRunAt}`
-                  : ''}
-                {autoMon.lastResultSummary ? ` · ${autoMon.lastResultSummary}` : ''}
-                {autoMon.lastError ? ` · lỗi: ${autoMon.lastError}` : ''}
-              </span>
-            ) : null}
-          </span>
-        </label>
-      ) : null}
+      <div className="rounded-md border border-border bg-surface px-3 py-2 text-small">
+        <span className="font-semibold">Theo dõi extension</span>
+        <span className="mt-0.5 block text-caption text-muted-foreground">
+          Tự quét, đối chiếu và gửi máy đã có MSSV. Máy chưa có MSSV được bỏ qua.
+          VSIX blocked chỉ ở lượt cuối khi phiên collecting/completed.
+        </span>
+        <span className="mt-1 block text-caption text-muted-foreground">
+          {examSessionId
+            ? autoMon
+              ? `${autoMonitorPhaseLabel(autoMon.phase)}${autoMon.lastSessionStatus ? ` · status ${autoMon.lastSessionStatus}` : ''}${autoMon.lastResultSummary ? ` · ${autoMon.lastResultSummary}` : ''}${autoMon.lastError ? ` · lỗi: ${autoMon.lastError}` : ''}`
+              : 'Đang chờ trạng thái theo dõi…'
+            : 'Chờ sinh viên nhập MSSV và mã phiên.'}
+        </span>
+      </div>
+
+      {notice && <StatusLine tone="danger">{notice}</StatusLine>}
 
       <div className="flex flex-col gap-1.5">
-        <AppButton
-          type="button"
-          disabled={!!busy || !examSessionCode}
-          onClick={() =>
-            void run('prompt', async () => {
-              const ids = selected.size > 0 ? [...selected] : undefined;
-              const result = await window.agent.mgmtPromptIdentify(ids);
-              if (!result.ok) {
-                setError(result.error ?? 'Không gửi được lệnh.');
-                return;
-              }
-              setMessage(
-                ids?.length
-                  ? `Đã gửi yêu cầu nhập MSSV tới ${ids.length} máy.`
-                  : 'Đã gửi yêu cầu nhập MSSV tới mọi máy đang nối.',
-              );
-            })
-          }
-        >
-          Yêu cầu SV nhập MSSV và vào phiên
-        </AppButton>
         <AppButton
           type="button"
           disabled={!!busy}

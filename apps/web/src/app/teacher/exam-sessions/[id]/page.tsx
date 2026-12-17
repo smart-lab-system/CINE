@@ -488,6 +488,7 @@ function SetupBody({
               materialFilenames={materialFilenames}
               folder={setup.draft?.folder ?? server.folder}
               rubricId={setup.draft?.rubricChoice || session.rubricId}
+              courseId={courseId}
               mutable={mutable}
               checklist={checklist}
               openPending={openPending}

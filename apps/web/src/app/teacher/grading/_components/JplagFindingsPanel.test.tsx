@@ -92,7 +92,8 @@ describe('JplagFindingsPanel graceful failures', () => {
     expect(await screen.findByText('Xong (một phần)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Xem so sánh' })).toBeInTheDocument();
     expect(screen.getByText(/SWC không transform được/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Chạy lại' })).toBeInTheDocument();
+    // Tạm ẩn nút Chạy lại (SHOW_JPLAG_RETRY_BUTTON = false)
+    expect(screen.queryByRole('button', { name: 'Chạy lại' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Xem so sánh' }));
 

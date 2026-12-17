@@ -6,7 +6,7 @@ import type { ReplaceRequiredDeliverablesFormValues } from '@/app/teacher/exam-s
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useSessionRoster } from '@/hooks/useExamSession';
-import { useGradingReadiness, useRubrics } from '@/hooks/useGrading';
+import { useAttachableRubrics, useGradingReadiness, useRubric, useRubrics } from '@/hooks/useGrading';
 import type { ExamSessionResponse } from '@/lib/api/exam-session';
 import {
   EXAM_SESSION_STATUS_BADGE_CLASS,
@@ -34,6 +34,7 @@ export function SessionReviewStep({
   materialFilenames,
   folder,
   rubricId,
+  courseId,
   mutable,
   checklist,
   openPending,
@@ -47,6 +48,7 @@ export function SessionReviewStep({
   materialFilenames: string[];
   folder: ReplaceRequiredDeliverablesFormValues;
   rubricId: string | null;
+  courseId: string | null;
   mutable: boolean;
   checklist: SetupChecklistResult | null;
   openPending: boolean;
@@ -54,7 +56,12 @@ export function SessionReviewStep({
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const roster = useSessionRoster(sessionId);
-  const rubrics = useRubrics();
+  const ownRubrics = useRubrics();
+  const sharedRubrics = useAttachableRubrics(courseId);
+  const rubrics = courseId ? sharedRubrics : ownRubrics;
+  const listed = rubricId ? rubrics.data?.find((item) => item.id === rubricId) : undefined;
+  const fetched = useRubric(rubricId && !rubrics.isLoading && !listed ? rubricId : undefined);
+  const rubric = listed ?? fetched.data;
   const readiness = useGradingReadiness(sessionId);
   const statusNow = useStatusClock([session]);
   const display = getDisplaySessionStatus(
@@ -63,7 +70,11 @@ export function SessionReviewStep({
     session.endTime,
     statusNow,
   );
-  const rubricName = rubrics.data?.find((item) => item.id === rubricId)?.name ?? null;
+  const rubricName = rubric?.name
+    ? rubric.owned === false
+      ? `${rubric.name} (${rubric.teacherName ?? 'giảng viên khác'})`
+      : rubric.name
+    : null;
   const students = roster.data?.students ?? [];
   const requiredFiles = (folder.requiredFilenames ?? []).map((file) => ({
     pattern: file.value ?? '',

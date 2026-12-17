@@ -19,8 +19,13 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/hooks/useGrading', () => ({
   useRubrics: () => h.rubrics,
+  useAttachableRubrics: () => ({ data: undefined, isLoading: false, isError: false }),
+  useRubric: () => ({ data: undefined, isLoading: false, isError: false }),
   useGradingReadiness: () => h.readiness,
   useStartGrading: () => ({ mutate: h.start, ...h.startState }),
+}));
+vi.mock('@/hooks/useTeaching', () => ({
+  useTeachingClasses: () => ({ data: [] }),
 }));
 vi.mock('@/hooks/useExamSession', () => ({
   useExamSessionDetail: () => h.detail,

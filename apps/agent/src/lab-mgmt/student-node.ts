@@ -45,6 +45,12 @@ export class StudentNode extends EventEmitter {
   private lastError: string | null = null;
   private connecting = false;
   private stopped = false;
+  /** Gửi lại khi TCP lên, kể cả sau reconnect. */
+  private pendingExam: {
+    examSessionId: string;
+    sessionCode: string;
+    mssv: string;
+  } | null = null;
 
   constructor(
     private readonly machineId: string,
@@ -54,8 +60,8 @@ export class StudentNode extends EventEmitter {
     super();
   }
 
-  /** Gắn MSSV sau login - gửi lại register nếu đang nối Hub. */
-  bindStudent(mssv: string, fullName: string): void {
+  /** Gắn MSSV sau khi đối chiếu danh mục - gửi lại register nếu đang nối Hub. */
+  bindStudent(mssv: string, fullName: string): Promise<void> {
     this.mssv = mssv;
     this.fullName = fullName;
     this.statusMessage = this.tcp && !this.tcp.destroyed
@@ -63,28 +69,25 @@ export class StudentNode extends EventEmitter {
       : this.statusMessage;
     this.emitState();
     if (this.tcp && !this.tcp.destroyed && this.hubSessionId) {
-      void collectMachineHardware().then((hw) => {
+      return collectMachineHardware().then((hw) => {
         if (!this.tcp || this.tcp.destroyed) return;
-        const machine: LabMachineInfo = {
-          machineId: this.machineId,
-          hostname: hw.hostname,
-          localIp: hw.localIp,
-          role: 'student_node',
-          studentMssv: this.mssv,
-          studentFullName: this.fullName,
-          labMgmtSessionId: this.hubSessionId!,
-          appVersion: APP_VERSION,
-          os: hw.os,
-          lastSeen: new Date().toISOString(),
-          cpu: hw.cpu,
-          ramGb: hw.ramGb,
-          storage: hw.storage,
-          gpu: hw.gpu,
-          macAddress: hw.macAddress,
-        };
-        this.tcp.write(encodeWireMessage({ type: 'register', machine }));
+        this.writeRegister(this.tcp, hw, this.hubSessionId!);
       });
     }
+    return Promise.resolve();
+  }
+
+  /**
+   * Báo Hub phiên vừa vào thi được. Gửi khi đã có TCP; nếu chưa thì giữ
+   * và gửi ngay sau register.
+   */
+  reportExamBound(report: { examSessionId: string; sessionCode: string; mssv: string }): void {
+    const examSessionId = report.examSessionId.trim();
+    const mssv = report.mssv.trim();
+    const sessionCode = report.sessionCode.trim().toUpperCase();
+    if (!examSessionId || !mssv) return;
+    this.pendingExam = { examSessionId, sessionCode, mssv };
+    this.flushExamBound();
   }
 
   getState(): StudentNodeState {
@@ -157,24 +160,7 @@ export class StudentNode extends EventEmitter {
 
       void collectMachineHardware().then((hw) => {
         if (sock.destroyed) return;
-        const machine: LabMachineInfo = {
-          machineId: this.machineId,
-          hostname: hw.hostname,
-          localIp: hw.localIp,
-          role: 'student_node',
-          studentMssv: this.mssv,
-          studentFullName: this.fullName,
-          labMgmtSessionId: advertise.sessionId,
-          appVersion: APP_VERSION,
-          os: hw.os,
-          lastSeen: new Date().toISOString(),
-          cpu: hw.cpu,
-          ramGb: hw.ramGb,
-          storage: hw.storage,
-          gpu: hw.gpu,
-          macAddress: hw.macAddress,
-        };
-        sock.write(encodeWireMessage({ type: 'register', machine }));
+        this.writeRegister(sock, hw, advertise.sessionId);
       });
     });
 
@@ -215,6 +201,45 @@ export class StudentNode extends EventEmitter {
         this.emitState();
       }
     });
+  }
+
+  private writeRegister(
+    sock: TcpSocket,
+    hw: Awaited<ReturnType<typeof collectMachineHardware>>,
+    labMgmtSessionId: string,
+  ): void {
+    const machine: LabMachineInfo = {
+      machineId: this.machineId,
+      hostname: hw.hostname,
+      localIp: hw.localIp,
+      role: 'student_node',
+      studentMssv: this.mssv,
+      studentFullName: this.fullName,
+      labMgmtSessionId,
+      appVersion: APP_VERSION,
+      os: hw.os,
+      lastSeen: new Date().toISOString(),
+      cpu: hw.cpu,
+      ramGb: hw.ramGb,
+      storage: hw.storage,
+      gpu: hw.gpu,
+      macAddress: hw.macAddress,
+    };
+    sock.write(encodeWireMessage({ type: 'register', machine }));
+    this.flushExamBound();
+  }
+
+  private flushExamBound(): void {
+    if (!this.pendingExam || !this.tcp || this.tcp.destroyed) return;
+    this.tcp.write(
+      encodeWireMessage({
+        type: 'exam_bound',
+        machineId: this.machineId,
+        examSessionId: this.pendingExam.examSessionId,
+        sessionCode: this.pendingExam.sessionCode,
+        mssv: this.pendingExam.mssv,
+      }),
+    );
   }
 
   private async handleCommand(sock: TcpSocket, request: LabCommandRequest): Promise<void> {

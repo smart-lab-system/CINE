@@ -7,7 +7,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/hooks/useGrading', () => ({
-  useRubrics: () => ({
+  useQuestionRubrics: () => ({
     isLoading: false,
     isError: false,
     data: [
@@ -26,6 +26,21 @@ vi.mock('@/hooks/useGrading', () => ({
           { key: 'a', name: 'A', maxPoints: 5, steps: [] },
           { key: 'b', name: 'B', maxPoints: 7, steps: [] },
         ],
+      },
+      {
+        id: 'r2',
+        teacherId: 't2',
+        courseId: 'c1',
+        name: 'foreign_steps',
+        version: 1,
+        isActive: true,
+        kind: 'qs',
+        owned: false,
+        teacherName: 'Cô Lan',
+        totalPoints: 5,
+        createdAt: '2026-03-02T10:00:00.000Z',
+        criteria: [],
+        approaches: [{ key: 'a', name: 'A', maxPoints: 5, steps: [] }],
       },
     ],
   }),
@@ -88,11 +103,14 @@ describe('/teacher/rubrics - Rubric theo câu hỏi', () => {
     render(<QsRubricsPage />);
     expect(screen.getByRole('heading', { name: 'Rubric theo câu hỏi' })).toBeInTheDocument();
     expect(screen.getByText('01_largest_product')).toBeInTheDocument();
-    expect(screen.getByText('Cấu trúc dữ liệu')).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByText('GV Demo')).toBeInTheDocument();
-    expect(screen.getByText('HK1 (2026-2027)')).toBeInTheDocument();
+    const ownRow = screen.getByRole('row', { name: /01_largest_product/ });
+    expect(within(ownRow).getByText('Cấu trúc dữ liệu')).toBeInTheDocument();
+    expect(within(ownRow).getByText('2')).toBeInTheDocument();
+    expect(within(ownRow).getByText('GV Demo')).toBeInTheDocument();
+    expect(within(ownRow).getByText('HK1 (2026-2027)')).toBeInTheDocument();
     expect(screen.queryByText('Học kỳ 1 năm học 2026 - 2027')).not.toBeInTheDocument();
+    expect(screen.getByText('Cô Lan')).toBeInTheDocument();
+    expect(screen.getByText('Chỉ xem')).toBeInTheDocument();
     expect(screen.queryByText(/\bQS\b/)).not.toBeInTheDocument();
     expect(screen.queryByText(/checklist/i)).not.toBeInTheDocument();
   });

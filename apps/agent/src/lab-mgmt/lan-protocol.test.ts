@@ -28,4 +28,22 @@ describe('lan-protocol', () => {
   it('returns null for garbage', () => {
     expect(parseWireMessage('not-json')).toBeNull();
   });
+
+  it('round-trips an exam_bound message', () => {
+    const raw = encodeWireMessage({
+      type: 'exam_bound',
+      machineId: 'm1',
+      examSessionId: 'exam-1',
+      sessionCode: 'AB12CD',
+      mssv: 'SV001',
+    });
+    const parsed = parseWireMessage(raw.trim());
+    expect(parsed).toEqual({
+      type: 'exam_bound',
+      machineId: 'm1',
+      examSessionId: 'exam-1',
+      sessionCode: 'AB12CD',
+      mssv: 'SV001',
+    });
+  });
 });

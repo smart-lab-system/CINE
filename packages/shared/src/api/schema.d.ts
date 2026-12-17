@@ -753,7 +753,10 @@ export interface paths {
     };
     "/rubrics": {
         parameters: {
-            query?: never;
+            query?: {
+                courseId?: string;
+                scope?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4773,7 +4776,10 @@ export interface operations {
     };
     GradingController_listRubrics: {
         parameters: {
-            query?: never;
+            query?: {
+                courseId?: string;
+                scope?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

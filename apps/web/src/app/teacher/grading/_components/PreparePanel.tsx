@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useConfirmBlueprint, useExamSessionDetail } from '@/hooks/useExamSession';
-import { useGradingReadiness, useRubrics, useStartGrading } from '@/hooks/useGrading';
+import { useAttachableRubrics, useGradingReadiness, useRubric, useRubrics, useStartGrading } from '@/hooks/useGrading';
+import { useTeachingClasses } from '@/hooks/useTeaching';
 import { useRubricOverview } from '@/hooks/useRubricErrors';
 import { useTestBundles } from '@/hooks/useTestBundle';
 import { preflightOf } from '@/lib/preflight';
@@ -40,7 +41,14 @@ export function PreparePanel({
   /** `review`: sau khi đã bắt đầu chấm - chỉ đọc, không nút bắt đầu. */
   mode?: 'edit' | 'review';
 }) {
-  const rubrics = useRubrics();
+  const classes = useTeachingClasses();
+  const courseId = classes.data?.find((item) => item.id === session.classId)?.courseId ?? null;
+  const ownRubrics = useRubrics();
+  const sharedRubrics = useAttachableRubrics(courseId);
+  const rubricList = courseId ? sharedRubrics : ownRubrics;
+  const listed = session.rubricId ? rubricList.data?.find((item) => item.id === session.rubricId) : undefined;
+  const fetched = useRubric(session.rubricId && !rubricList.isLoading && !listed ? session.rubricId : undefined);
+  const rubric = listed ?? fetched.data;
   const readiness = useGradingReadiness(sessionId);
   const detail = useExamSessionDetail(sessionId);
   const overviews = useRubricOverview();
@@ -49,7 +57,6 @@ export function PreparePanel({
   const confirmBlueprint = useConfirmBlueprint(sessionId);
   const [dirty, setDirty] = useState(false);
 
-  const rubric = session.rubricId ? rubrics.data?.find((r) => r.id === session.rubricId) : undefined;
   const board = rubric ? overviews.data?.find((o) => o.rubricName === rubric.name) : undefined;
 
   const deliverables = detail.data?.requiredDeliverables ?? [];
@@ -112,7 +119,7 @@ export function PreparePanel({
               <span className="text-small font-semibold text-foreground">Thang chấm (Rubric)</span>
             </div>
             <div className="p-4">
-              <RubricRow sessionId={sessionId} rubricId={session.rubricId} readOnly={review} />
+              <RubricRow sessionId={sessionId} rubricId={session.rubricId} readOnly={review} courseId={courseId} />
             </div>
           </div>
 

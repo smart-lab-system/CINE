@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { TeacherLogin } from './TeacherLogin';
-import { TeacherExamPick } from './TeacherExamPick';
 import { StudentLogin } from './StudentLogin';
 import { TeacherHubView } from './TeacherHubView';
 import { StudentNodeView } from './StudentNodeView';
@@ -8,9 +7,9 @@ import { AppButton, BrandMark, Spinner, StatusLine } from '../ui';
 
 type MgmtStep =
   | { kind: 'resolving' }
+  | { kind: 'starting_hub' }
   | { kind: 'unknown'; error: string }
-  | { kind: 'teacher_login' }
-  | { kind: 'teacher_pick_exam'; email: string }
+  | { kind: 'teacher_login'; error?: string }
   | { kind: 'student_login' }
   | { kind: 'teacher_hub'; email: string }
   | { kind: 'student_node'; mssv: string; fullName: string };
@@ -51,11 +50,13 @@ export function MgmtApp({ onBackToLanding }: { onBackToLanding: () => void }) {
     };
   }, []);
 
-  if (step.kind === 'resolving') {
+  if (step.kind === 'resolving' || step.kind === 'starting_hub') {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 p-5">
         <Spinner />
-        <p className="text-small font-semibold">Đang nhận diện máy…</p>
+        <p className="text-small font-semibold">
+          {step.kind === 'starting_hub' ? 'Đang mở Hub…' : 'Đang nhận diện máy…'}
+        </p>
       </div>
     );
   }
@@ -76,17 +77,28 @@ export function MgmtApp({ onBackToLanding }: { onBackToLanding: () => void }) {
   if (step.kind === 'teacher_login') {
     return (
       <TeacherLogin
+        bannerError={step.error}
         onBack={onBackToLanding}
-        onSuccess={(email) => setStep({ kind: 'teacher_pick_exam', email })}
-      />
-    );
-  }
-  if (step.kind === 'teacher_pick_exam') {
-    return (
-      <TeacherExamPick
-        teacherEmail={step.email}
-        onBack={onBackToLanding}
-        onStarted={() => setStep({ kind: 'teacher_hub', email: step.email })}
+        onSuccess={(email) => {
+          void (async () => {
+            setStep({ kind: 'starting_hub' });
+            const res = await window.agent.mgmtStartTeacherHub({
+              examSessionId: null,
+              courseId: null,
+              roomId: null,
+              examLabel: null,
+              examSessionCode: null,
+            });
+            if (!res.ok) {
+              setStep({
+                kind: 'teacher_login',
+                error: res.error ?? 'Không mở được Hub.',
+              });
+              return;
+            }
+            setStep({ kind: 'teacher_hub', email });
+          })();
+        }}
       />
     );
   }

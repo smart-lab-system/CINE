@@ -71,6 +71,13 @@ export class RubricApproachDto {
   steps!: RubricApproachStepDto[];
 }
 
+/** Chỉ đổi tên. Không đụng tiêu chí hay số phiên bản. */
+export class RenameRubricDto {
+  @IsString()
+  @Length(1, 200)
+  name!: string;
+}
+
 export class SaveRubricDto {
   /**
    * Tên do giảng viên đặt, ví dụ "Giữa kỳ CTDL".

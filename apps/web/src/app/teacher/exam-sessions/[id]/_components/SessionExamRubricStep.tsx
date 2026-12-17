@@ -93,6 +93,7 @@ export function SessionExamRubricStep({
           persist={rubricPersist}
           heading={false}
           hidePicker
+          courseId={courseId}
           choice={setup.draft?.rubricChoice ?? ''}
           onChoiceChange={(choice) => setup.patchDraft({ rubricChoice: choice || undefined })}
         />

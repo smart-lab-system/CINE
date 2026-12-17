@@ -31,7 +31,9 @@ function draftToFormValues(draft: ParsedCourseExamDocx): ExamBankFormValues {
     status: 'draft',
     totalPoints: String(draft.totalPoints),
     description: draft.description ?? '',
+    title: '',
     questions: draft.questions.map((q) => ({
+      title: q.title,
       statement: q.statement,
       points: String(q.points),
       rubricId: null,
@@ -113,6 +115,7 @@ export function UploadExamPreviewDialog({
         language: values.language,
         totalPoints: total,
         description: values.description.trim() || undefined,
+        title: values.title.trim(),
         questions: parsed,
       });
       createdId = exam.id;

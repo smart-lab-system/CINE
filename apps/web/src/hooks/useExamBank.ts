@@ -84,8 +84,9 @@ export function useExamBankMutations() {
       language?: CourseExamLanguage;
       totalPoints?: number;
       description?: string;
+      title?: string;
       status?: CourseExamStatus;
-      questions?: { title?: string; statement: string; points: number }[];
+      questions?: { title?: string; statement: string; points: number; rubricId?: string | null }[];
     }) => updateCourseExam(id, body),
     onSuccess: invalidate,
   });

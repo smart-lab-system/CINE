@@ -170,7 +170,7 @@ export class ExamAutoMonitor {
 
     if (!this.baselineDone) {
       if (!this.deps.hasNodes()) {
-        this.patch({ phase: 'waiting_active', lastResultSummary: 'Chờ máy SV nối Hub…' });
+        this.patch({ phase: 'waiting_active', lastResultSummary: 'Chờ máy SV đã có MSSV…' });
         return;
       }
       await this.runKind('baseline');

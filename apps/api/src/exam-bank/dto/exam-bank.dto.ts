@@ -61,8 +61,16 @@ export class CreateCourseExamDto {
   description?: string;
 
   /**
+   * Tiêu đề đề. Có thì dùng đúng chuỗi này. Không gửi thì server ghép từ loại đề và tên môn.
+   */
+  @IsOptional()
+  @IsString()
+  @Length(1, 200)
+  title?: string;
+
+  /**
    * Phần phụ tiêu đề (sau tên môn), vd. folder DSA.
-   * Server ghép: `Đề thi {loại} — {môn} — {titleDetail}`.
+   * Chỉ dùng khi không gửi `title`. Server ghép: `Đề thi {loại} - {môn} - {titleDetail}`.
    */
   @IsOptional()
   @IsString()
@@ -96,6 +104,12 @@ export class UpdateCourseExamDto {
   @IsString()
   @Length(0, 20000)
   description?: string;
+
+  /** Tiêu đề đề. Có thì ghi đè tiêu đề đang lưu. */
+  @IsOptional()
+  @IsString()
+  @Length(1, 200)
+  title?: string;
 
   @IsOptional()
   @IsIn(['draft', 'ready'])

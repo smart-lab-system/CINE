@@ -65,8 +65,12 @@ export default function App() {
       void window.agent.setUiMode('exam');
       return;
     }
-    if (route.kind === 'teacher' || route.kind === 'student') {
+    if (route.kind === 'teacher') {
       void window.agent.setUiMode('mgmt');
+      return;
+    }
+    if (route.kind === 'student') {
+      void window.agent.setUiMode('student');
       return;
     }
     void window.agent.setUiMode('landing');
@@ -88,7 +92,7 @@ export default function App() {
     return confirmationShown ? <DetailView state={state} /> : <ConfirmedBadge state={state} />;
   }
 
-  // Đang join / lỗi join / access-request (sau lệnh Hub ép MSSV).
+  // Đang join / lỗi join / access-request.
   if (state && state.joinPhase !== 'form') {
     return <JoinScreen state={state} />;
   }

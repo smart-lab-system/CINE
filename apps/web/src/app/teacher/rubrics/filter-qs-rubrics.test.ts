@@ -235,8 +235,19 @@ describe('buildQsRubricRows', () => {
         isMultiApproach: true,
         createdByName: 'Nguyễn A',
         createdTermLabel: 'HK1 (2026-2027)',
+        readOnly: false,
       },
     ]);
+  });
+
+  it('rubric của giảng viên khác ghi tên chủ và chỉ xem', () => {
+    const built = buildQsRubricRows(
+      [rubric({ id: '9', name: 'Ngoai', teacherName: 'Cô Lan', owned: false })],
+      new Map(),
+      'GV Demo',
+      [],
+    );
+    expect(built[0]).toMatchObject({ createdByName: 'Cô Lan', readOnly: true });
   });
 
   it('qsRubricsSummary tổng hợp số liệu KPI', () => {

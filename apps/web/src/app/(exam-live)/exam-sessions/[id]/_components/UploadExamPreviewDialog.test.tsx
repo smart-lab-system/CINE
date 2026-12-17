@@ -1,6 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ComponentProps } from 'react';
 
 const createMutateAsync = vi.fn();
 const uploadMutateAsync = vi.fn();
@@ -56,6 +58,17 @@ const DRAFT = {
   warnings: ['Cảnh báo mẫu'],
 };
 
+function renderDialog(props: ComponentProps<typeof UploadExamPreviewDialog>) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <UploadExamPreviewDialog {...props} />
+    </QueryClientProvider>,
+  );
+}
+
 describe('UploadExamPreviewDialog', () => {
   beforeEach(() => {
     createMutateAsync.mockReset();
@@ -66,17 +79,15 @@ describe('UploadExamPreviewDialog', () => {
   });
 
   it('hiện form preview và cảnh báo parse', () => {
-    render(
-      <UploadExamPreviewDialog
-        open
-        sessionId="s1"
-        courseId="course-1"
-        draft={DRAFT}
-        warnings={DRAFT.warnings}
-        onClose={onClose}
-        onAttached={onAttached}
-      />,
-    );
+    renderDialog({
+      open: true,
+      sessionId: 's1',
+      courseId: 'course-1',
+      draft: DRAFT,
+      warnings: DRAFT.warnings,
+      onClose,
+      onAttached,
+    });
     expect(screen.getByText('Xem trước đề mới')).toBeInTheDocument();
     expect(screen.getByText('Cảnh báo mẫu')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Viết chương trình Hello')).toBeInTheDocument();
@@ -96,17 +107,15 @@ describe('UploadExamPreviewDialog', () => {
     });
     uploadMutateAsync.mockResolvedValue({});
 
-    render(
-      <UploadExamPreviewDialog
-        open
-        sessionId="s1"
-        courseId="course-1"
-        draft={DRAFT}
-        warnings={[]}
-        onClose={onClose}
-        onAttached={onAttached}
-      />,
-    );
+    renderDialog({
+      open: true,
+      sessionId: 's1',
+      courseId: 'course-1',
+      draft: DRAFT,
+      warnings: [],
+      onClose,
+      onAttached,
+    });
 
     fireEvent.click(
       screen.getByRole('button', { name: /Tạo đề và gắn vào phiên/i }),
@@ -122,7 +131,9 @@ describe('UploadExamPreviewDialog', () => {
         }),
       );
     });
-    expect(fetchCourseExamDocx).toHaveBeenCalledWith('exam-9');
+    expect(fetchCourseExamDocx).toHaveBeenCalledWith('exam-9', {
+      preferredFilename: 'Đề thi giữa kỳ - Lập trình',
+    });
     expect(uploadMutateAsync).toHaveBeenCalled();
     expect(onAttached).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();

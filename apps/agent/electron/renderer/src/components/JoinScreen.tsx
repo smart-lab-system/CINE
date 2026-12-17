@@ -102,7 +102,6 @@ export function JoinScreen({
 
   return (
     <form onSubmit={submit} className="flex h-full flex-col gap-4 p-5">
-      <BrandMark />
       <h1 className="-mb-1 text-h2 font-bold">Vào phòng thi</h1>
 
       {state.joinPhase === 'form' && (

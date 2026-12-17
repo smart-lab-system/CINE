@@ -26,6 +26,11 @@ export function RubricCards({ rows }: RubricCardsProps) {
               <div className="flex items-start justify-between gap-2">
                 <p className="min-w-0 break-words font-semibold leading-snug text-foreground">
                   {row.name}
+                  {row.readOnly ? (
+                    <Badge variant="outline" className="ml-2 align-middle">
+                      Chỉ xem
+                    </Badge>
+                  ) : null}
                 </p>
                 <Badge variant={isMulti ? 'primary' : 'outline'} className="shrink-0 tabular-nums">
                   {row.approachCount} cách giải

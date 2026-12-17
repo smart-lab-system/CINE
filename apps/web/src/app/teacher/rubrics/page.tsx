@@ -31,7 +31,7 @@ import {
 import { RubricDialog } from '@/app/teacher/rules/_components/RubricDialog';
 import { useCurrentAccount } from '@/hooks/useCurrentAccount';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { useRubrics } from '@/hooks/useGrading';
+import { useQuestionRubrics } from '@/hooks/useGrading';
 import { useAcademicYears, useSemesters } from '@/hooks/useMasterData';
 import { NARROW_LIST_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { useTeachingClasses } from '@/hooks/useTeaching';
@@ -48,7 +48,7 @@ import {
 export default function QsRubricsPage() {
   const router = useRouter();
   const isNarrow = useMediaQuery(NARROW_LIST_QUERY);
-  const rubrics = useRubrics();
+  const rubrics = useQuestionRubrics();
   const teaching = useTeachingClasses();
   const account = useCurrentAccount();
   const years = useAcademicYears({ page: 1, pageSize: 100 });
@@ -162,10 +162,13 @@ export default function QsRubricsPage() {
     setSemesterId(null);
   }
 
-  const existingNames = useMemo(
-    () =>
-      [...new Set((rubrics.data ?? []).map((r) => r.name).filter(Boolean))],
+  const ownRubrics = useMemo(
+    () => (rubrics.data ?? []).filter((r) => r.owned !== false),
     [rubrics.data],
+  );
+  const existingNames = useMemo(
+    () => [...new Set(ownRubrics.map((r) => r.name).filter(Boolean))],
+    [ownRubrics],
   );
 
   const typePill = (id: QsTypeFilter, label: string) => (
@@ -188,7 +191,7 @@ export default function QsRubricsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Rubric theo câu hỏi"
-        description="Rubric theo câu hỏi với nhiều hoặc một cách giải. Lọc theo môn, năm học và học kỳ (theo lớp bạn đang dạy)."
+        description="Rubric theo câu hỏi của bạn và của giảng viên khác cùng môn. Rubric của người khác chỉ xem. Lọc theo môn, năm học và học kỳ."
         actions={
           <Button type="button" variant="primary" onClick={() => setCreateOpen(true)}>
             <Plus className="size-4" aria-hidden="true" />
@@ -412,6 +415,11 @@ export default function QsRubricsPage() {
                           >
                             {row.name}
                           </Link>
+                          {row.readOnly ? (
+                            <Badge variant="outline" className="ml-2">
+                              Chỉ xem
+                            </Badge>
+                          ) : null}
                         </TableCell>
                         <TableCell>{row.courseLabel}</TableCell>
                         <TableCell>
@@ -425,7 +433,9 @@ export default function QsRubricsPage() {
                         <TableCell className="text-center tabular-nums text-muted-foreground">
                           {row.stepCount ?? 0}
                         </TableCell>
-                        <TableCell>{row.createdByName}</TableCell>
+                        <TableCell>
+                          {row.createdByName}
+                        </TableCell>
                         <TableCell className="whitespace-nowrap text-muted-foreground">
                           {row.createdTermLabel}
                         </TableCell>
@@ -453,7 +463,7 @@ export default function QsRubricsPage() {
         existingNames={existingNames}
         errorCounts={{}}
         overviews={[]}
-        rubrics={rubrics.data ?? []}
+        rubrics={ownRubrics}
         defaultKind="qs-multi"
         allowedCreateKinds={['qs-multi', 'qs-single']}
         onSaved={(saved) => {

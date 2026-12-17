@@ -150,6 +150,7 @@ export function createCourseExam(body: {
   language: CourseExamLanguage;
   totalPoints: number;
   description?: string;
+  title?: string;
   questions: {
     title?: string;
     statement: string;
@@ -170,6 +171,7 @@ export function updateCourseExam(
     language?: CourseExamLanguage;
     totalPoints?: number;
     description?: string;
+    title?: string;
     status?: CourseExamStatus;
     questions?: {
       title?: string;

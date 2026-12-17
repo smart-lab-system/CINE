@@ -100,7 +100,10 @@ export default function QsRubricDetailPage() {
   const approachCount = approaches.length;
   const stepCount = approaches.reduce((n, a) => n + a.steps.length, 0);
   const maxCap = approaches.reduce((m, a) => Math.max(m, a.maxPoints), 0);
-  const createdBy = account?.name?.trim() || account?.email || '-';
+  const readOnly = rubric.owned === false;
+  const createdBy =
+    rubric.teacherName?.trim() ||
+    (readOnly ? 'Giảng viên khác' : account?.name?.trim() || account?.email || '-');
 
   return (
     <div className="flex flex-col gap-8">
@@ -113,12 +116,18 @@ export default function QsRubricDetailPage() {
         </Button>
         <PageHeader
           title={rubric.name}
-          description="Chi tiết rubric theo câu hỏi — thông tin chung, công thức quy đổi và cấu trúc cách giải."
+          description={
+            readOnly
+              ? 'Rubric của giảng viên khác. Bạn xem cấu trúc, không sửa cách giải hay bước.'
+              : 'Chi tiết rubric theo câu hỏi - thông tin chung, công thức quy đổi và cấu trúc cách giải.'
+          }
           actions={
+            readOnly ? null : (
             <Button type="button" variant="primary" onClick={() => setEditOpen(true)}>
               <Pencil className="h-4 w-4" aria-hidden="true" />
               Sửa cách giải & bước
             </Button>
+            )
           }
         />
       </div>
@@ -195,7 +204,7 @@ export default function QsRubricDetailPage() {
         <QsStructurePanels approaches={approaches} />
       </section>
 
-      {editOpen ? (
+      {editOpen && !readOnly ? (
         <RubricDialog
           open={editOpen}
           onOpenChange={setEditOpen}

@@ -81,7 +81,8 @@ vi.mock('@/hooks/useExamBank', () => ({
 }));
 
 vi.mock('@/hooks/useGrading', () => ({
-  useRubrics: () => ({ data: [], isLoading: false }),
+  useRubrics: () => ({ data: [], isLoading: false, isError: false }),
+  useAttachableRubrics: () => ({ data: [], isLoading: false, isError: false }),
   useRubric: () => ({ data: undefined, isLoading: false, isError: false }),
   useSetSessionRubric: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useGradingReadiness: () => ({

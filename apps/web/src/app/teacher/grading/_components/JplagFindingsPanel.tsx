@@ -22,6 +22,9 @@ import {
 } from '@/lib/jplag-run-display';
 import { cn } from '@/lib/utils';
 
+/** Tạm ẩn nút "Chạy lại" trên danh sách Extension nghi ngờ vi phạm. */
+const SHOW_JPLAG_RETRY_BUTTON = false;
+
 function pct(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return '-';
   return `${(n * 100).toFixed(1)}%`;
@@ -230,7 +233,9 @@ export function JplagFindingsPanel({ sessionId }: { sessionId: string }) {
                 retryPending={retry.isPending}
                 onOpenCompare={() => openCompare(run)}
                 onRetry={
-                  run.kind === 'vs_model' ? () => retry.mutate(run.id) : undefined
+                  SHOW_JPLAG_RETRY_BUTTON && run.kind === 'vs_model'
+                    ? () => retry.mutate(run.id)
+                    : undefined
                 }
               />
               {isOpen && selected ? (

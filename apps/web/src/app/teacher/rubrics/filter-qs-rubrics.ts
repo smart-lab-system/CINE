@@ -15,6 +15,8 @@ export interface QsRubricListRow {
   createdByName: string;
   /** Học kỳ rút gọn (vd. HK1 (2026-2027)) suy từ createdAt. */
   createdTermLabel: string;
+  /** Rubric của giảng viên khác: xem cấu trúc, không sửa. */
+  readOnly?: boolean;
 }
 
 export interface SemesterForInfer {
@@ -121,8 +123,9 @@ export function buildQsRubricRows(
         stepCount,
         totalPoints: r.totalPoints,
         isMultiApproach: approachCount > 1,
-        createdByName,
+        createdByName: r.teacherName?.trim() || createdByName,
         createdTermLabel: formatCreatedTermLabel(r.createdAt, r.updatedAt, semesters),
+        readOnly: r.owned === false,
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'vi'));

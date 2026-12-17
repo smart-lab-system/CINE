@@ -1,51 +1,46 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import type { MgmtIdentifyRequiredPayload, StudentNodeState } from '../../../../shared/ipc';
-import { AppButton, BrandMark, Field, Spinner, StatusLine } from '../ui';
+import { useState, type FormEvent } from 'react';
+import { AppButton, Field, Spinner, StatusLine } from '../ui';
 
+const MSSV_MAX = 20;
+const CODE_LENGTH = 6;
 const NON_ALPHANUMERIC = /[^A-Za-z0-9]/g;
 
+function sanitizeMssv(raw: string): string {
+  return raw.replace(NON_ALPHANUMERIC, '').slice(0, MSSV_MAX);
+}
+
+function sanitizeCode(raw: string): string {
+  return raw.replace(NON_ALPHANUMERIC, '').toUpperCase().slice(0, CODE_LENGTH);
+}
+
 /**
- * Máy SV catalog: chờ Teacher Hub trên LAN; khi GV gửi PROMPT_IDENTIFY
- * thì ép nhập MSSV rồi auto-join phiên (không gõ mã).
+ * Máy SV: nhập MSSV và mã phiên ngay khi mở app.
+ * Node vẫn tự tìm Hub trên LAN để nhận lệnh quét extension.
  */
 export function WaitForHubView() {
-  const [node, setNode] = useState<StudentNodeState | null>(null);
-  const [identify, setIdentify] = useState<MgmtIdentifyRequiredPayload | null>(null);
   const [mssv, setMssv] = useState('');
+  const [sessionCode, setSessionCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const unsubNode = window.agent.onNodeState(setNode);
-    const unsubReq = window.agent.onIdentifyRequired((payload) => {
-      setIdentify(payload);
-      setError(null);
-    });
-    const unsubCancel = window.agent.onIdentifyCancelled(() => {
-      setIdentify(null);
-      setError(null);
-    });
-    void window.agent.mgmtGetNodeState().then(setNode);
-    void window.agent.mgmtGetContext().then((ctx) => {
-      if (ctx.pendingIdentify) setIdentify(ctx.pendingIdentify);
-    });
-    return () => {
-      unsubNode();
-      unsubReq();
-      unsubCancel();
-    };
-  }, []);
-
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
-    const cleaned = mssv.replace(NON_ALPHANUMERIC, '').slice(0, 20);
-    if (cleaned.length < 4) {
-      setError('Nhập MSSV hợp lệ (4–20 ký tự chữ/số).');
+    const cleanedMssv = sanitizeMssv(mssv);
+    const cleanedCode = sanitizeCode(sessionCode);
+    if (cleanedMssv.length < 4) {
+      setError('Nhập MSSV hợp lệ (4-20 ký tự chữ/số).');
+      return;
+    }
+    if (cleanedCode.length !== CODE_LENGTH) {
+      setError('Mã phiên gồm đúng 6 ký tự chữ/số.');
       return;
     }
     setBusy(true);
     setError(null);
-    const result = await window.agent.mgmtSubmitIdentifyAndJoin({ mssv: cleaned });
+    const result = await window.agent.mgmtJoinExam({
+      mssv: cleanedMssv,
+      sessionCode: cleanedCode,
+    });
     if (!result.ok) {
       setBusy(false);
       setError(result.error ?? 'Không vào được phiên thi.');
@@ -63,59 +58,40 @@ export function WaitForHubView() {
     );
   }
 
-  if (identify) {
-    return (
-      <form onSubmit={(e) => void submit(e)} className="flex h-full flex-col gap-4 p-5">
-        <BrandMark />
-        <h1 className="-mb-1 text-h2 font-bold">Nhập MSSV để vào thi</h1>
-        <p className="text-small text-muted-foreground">
-          Giảng viên đã mở phiên
-          {identify.examLabel ? (
-            <>
-              {' '}
-              <span className="font-semibold text-foreground">{identify.examLabel}</span>
-            </>
-          ) : null}
-          . Nhập MSSV - không cần mã phiên.
-        </p>
+  return (
+    <form
+      onSubmit={(e) => void submit(e)}
+      className="flex h-full items-center justify-center px-8 py-10"
+    >
+      <div className="flex w-full max-w-sm flex-col gap-5">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-h2 font-bold">Vào phòng thi</h1>
+          <p className="text-small text-muted-foreground">
+            Nhập MSSV và mã phiên giảng viên đã phát.
+          </p>
+        </div>
         <Field
           label="MSSV"
           value={mssv}
-          onChange={(e) => setMssv(e.target.value.replace(NON_ALPHANUMERIC, '').slice(0, 20))}
+          onChange={(e) => setMssv(sanitizeMssv(e.target.value))}
+          autoComplete="off"
+          autoFocus
+          required
+        />
+        <Field
+          label="Mã phiên thi"
+          value={sessionCode}
+          onChange={(e) => setSessionCode(sanitizeCode(e.target.value))}
+          placeholder="VD: Q7X4KD"
+          hint="Đúng 6 ký tự, tự viết hoa."
           autoComplete="off"
           required
         />
         {error && <StatusLine tone="danger">{error}</StatusLine>}
-        <AppButton type="submit">Vào phiên thi</AppButton>
-      </form>
-    );
-  }
-
-  return (
-    <div className="flex h-full flex-col gap-3 p-5">
-      <BrandMark />
-      <h1 className="text-h2 font-bold">Chờ máy giảng viên</h1>
-      <p className="text-small text-muted-foreground">
-        Máy này đã gắn phòng lab. Chờ giảng viên mở Teacher Hub và gửi lệnh vào phiên thi.
-      </p>
-      {!node?.connected && !node?.lastError && (
-        <div className="flex flex-col items-center gap-2 py-4">
-          <Spinner />
-          <p className="text-caption text-muted-foreground">Đang tìm Hub trên LAN…</p>
-        </div>
-      )}
-      {node?.statusMessage && <StatusLine tone="info">{node.statusMessage}</StatusLine>}
-      {node?.lastError && <StatusLine tone="danger">{node.lastError}</StatusLine>}
-      {node?.connected && (
-        <StatusLine tone="success">
-          Đã gắn Hub {node.hubHostname}. Chờ lệnh nhập MSSV từ giảng viên.
-        </StatusLine>
-      )}
-      {node && (
-        <p className="mt-auto text-caption text-muted-foreground">
-          {node.hostname} · {node.localIp} · {node.machineId.slice(0, 8)}…
-        </p>
-      )}
-    </div>
+        <AppButton type="submit" disabled={mssv.length < 4 || sessionCode.length < CODE_LENGTH}>
+          Vào phiên thi
+        </AppButton>
+      </div>
+    </form>
   );
 }
