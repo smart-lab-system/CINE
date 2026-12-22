@@ -9,7 +9,6 @@ export const ROOM_BADGE_VARIANT: Record<
   present: 'success',
   disconnected: 'destructive',
   absent: 'destructive',
-  makeup: 'info',
   unknown: 'default',
 };
 

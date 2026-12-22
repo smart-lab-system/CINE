@@ -1,4 +1,4 @@
-import type { Attendance, AttendanceStudent, SessionRosterSource } from './api/attendance';
+import type { Attendance, AttendanceStudent, SessionRosterSource, SharedMachineGroup } from './api/attendance';
 import type { SubmissionRowStudent } from './submission-rows';
 
 /**
@@ -10,7 +10,6 @@ export type RoomStatus =
   | 'present'
   | 'disconnected'
   | 'absent'
-  | 'makeup'
   | 'unknown';
 
 export type LobbyRosterFilter =
@@ -19,6 +18,8 @@ export type LobbyRosterFilter =
   | 'present'
   | 'absent'
   | 'makeup'
+  | 'outside_room'
+  | 'shared_machine'
   | 'not_submitted';
 
 export type RoomStatusOpts = {
@@ -37,6 +38,9 @@ export interface LobbyRosterRow {
   makeupFromClass?: string;
   /** Nguồn ảnh chốt - `manual` mới hiện nút gỡ. */
   rosterSource: SessionRosterSource | null;
+  outsideRoomApproval?: { hostname: string; roomName: string };
+  rosterApproval?: { hostname: string; roomName: string };
+  sharedMachine?: SharedMachineGroup;
   byDeliverable: SubmissionRowStudent['byDeliverable'];
 }
 
@@ -79,8 +83,6 @@ export function resolveRoomStatus(
   const entry = indexAttendance(attendance).get(mssv);
   if (!entry) return 'unknown';
 
-  if (entry.group === 'makeup') return 'makeup';
-
   const { connected, firstSeenAt } = entry.student;
   if (connected) return 'present';
   if (firstSeenAt != null) return 'disconnected';
@@ -100,6 +102,12 @@ export function buildLobbyRosterRows(
 ): LobbyRosterRow[] {
   const byMssv = indexAttendance(attendance);
   const sources = attendance?.sessionRosterSources ?? {};
+  const sharedByMssv = new Map<string, SharedMachineGroup>();
+  for (const group of attendance?.sharedMachineGroups ?? []) {
+    for (const student of group.students) {
+      sharedByMssv.set(student.mssv.toLowerCase(), group);
+    }
+  }
 
   return submissionRows.map((row) => {
     const entry = byMssv.get(row.studentMssv);
@@ -115,6 +123,9 @@ export function buildLobbyRosterRows(
         undefined,
       rosterSource:
         entry?.student.rosterSource ?? sources[key] ?? null,
+      outsideRoomApproval: attendance?.outsideRoomApprovals?.[key],
+      rosterApproval: attendance?.rosterApprovals?.[key],
+      sharedMachine: sharedByMssv.get(key),
       byDeliverable: row.byDeliverable,
     };
   });
@@ -160,7 +171,11 @@ export function filterLobbyRows(
     case 'absent':
       return rows.filter((row) => row.roomStatus === 'absent');
     case 'makeup':
-      return rows.filter((row) => row.roomStatus === 'makeup');
+      return rows.filter((row) => Boolean(row.makeupFromClass));
+    case 'outside_room':
+      return rows.filter((row) => Boolean(row.outsideRoomApproval));
+    case 'shared_machine':
+      return rows.filter((row) => Boolean(row.sharedMachine));
     case 'not_submitted':
       return rows.filter((row) => isNotFullySubmitted(row, deliverables));
   }
@@ -179,11 +194,39 @@ export function matchesLobbySearch(
   );
 }
 
+/** Ghi chú cột vận hành khi sinh viên được duyệt bổ sung vào danh sách thi. */
+/** Ghi chú khi từ 2 MSSV trở lên từng vào cùng một máy. */
+export function sharedMachineNote(
+  row: Pick<LobbyRosterRow, 'studentMssv' | 'sharedMachine'>,
+): string | null {
+  const group = row.sharedMachine;
+  if (!group) return null;
+  const machine = [group.seatLabel, group.hostname].filter(Boolean).join(' · ');
+  const peers = group.students
+    .filter((student) => student.mssv.toLowerCase() !== row.studentMssv.toLowerCase())
+    .map((student) => `${student.mssv} ${student.name}`)
+    .join(', ');
+  const prefix = machine ? `Nghi ngờ cùng máy ${machine}` : 'Nghi ngờ cùng máy';
+  return peers ? `${prefix} với ${peers}` : prefix;
+}
+
+export function rosterApprovalNote(
+  row: Pick<LobbyRosterRow, 'rosterApproval' | 'rosterSource'>,
+): string | null {
+  const approval = row.rosterApproval;
+  if (approval?.hostname && approval.roomName) {
+    return `Đã duyệt thi bổ sung: ${approval.hostname} · ${approval.roomName}`;
+  }
+  if (approval || row.rosterSource === 'manual') {
+    return 'Đã duyệt thi bổ sung';
+  }
+  return null;
+}
+
 export const ROOM_STATUS_LABEL: Record<RoomStatus, string> = {
   not_joined: 'Chưa kết nối',
   present: 'Có mặt',
   disconnected: 'Mất kết nối',
   absent: 'Vắng mặt',
-  makeup: 'Thi bổ sung',
   unknown: 'Chưa xác định',
 };

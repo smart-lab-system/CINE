@@ -1,5 +1,6 @@
-import { ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { InjectDataSource } from '@nestjs/typeorm';
 import {
   ConnectedSocket,
   MessageBody,
@@ -11,25 +12,39 @@ import {
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { Server, Socket } from 'socket.io';
+import { DataSource } from 'typeorm';
 import { AccessTokenPayload } from '../auth/types';
 import { teacherRoom } from '../common/exam-live-rooms';
 import { extractAccessToken, isPlainObject } from '../common/exam-live-socket';
 import { AuditLogService } from '../admin/audit-log.service';
-import { ClassService } from '../course/class.service';
-import { EnrollmentService } from '../course/enrollment.service';
+import { ComputerEntity } from '../master-data/entities/computer.entity';
+import { StudentEntity } from '../master-data/entities/student.entity';
 import { SessionRosterService } from './session-roster.service';
 import { ExamSessionService } from './exam-session.service';
-import { AccessRequestStore, PendingAccessRequest } from './access-request.store';
+import {
+  AccessRequestCandidate,
+  AccessRequestStore,
+  PendingAccessRequest,
+  lobbyAccessRequest,
+  matchesOutsideRoomApproval,
+} from './access-request.store';
 import { RequestAccessDto, ResolveAccessRequestDto } from './dto/access-request.dto';
+import { ExamSessionEntity } from './entities/exam-session.entity';
+import { SessionRosterEntity } from './entities/session-roster.entity';
+import { isAgentJoinOpen } from './exam-session.types';
 
 type AccessErrorCode =
   | 'SESSION_NOT_FOUND'
   | 'INVALID_INPUT'
+  | 'SESSION_NOT_ACTIVE'
+  | 'STUDENT_NOT_ACTIVE'
+  | 'JOIN_REQUIRED'
+  | 'MACHINE_CHANGED'
   | 'ALREADY_ENROLLED'
   | 'REQUEST_NOT_FOUND'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
-  | 'CLASS_REQUIRED';
+  | 'SESSION_MISSING_CLASS';
 
 interface AccessAckError {
   ok: false;
@@ -40,27 +55,7 @@ interface AccessAckError {
 type RequestAccessAck = { ok: true; requestId: string } | AccessAckError;
 type ResolveAccessAck = { ok: true } | AccessAckError;
 
-/** Server -> teacher room. Carries student data, so this room only. */
-interface LobbyAccessRequest {
-  requestId: string;
-  studentId: string;
-  fullName: string;
-  reason: string;
-  requestedAt: string;
-}
-
-/**
- * The human override for `agent:join`'s enrollment check.
- *
- * Enforcing Security rule 1 without this would trade a security gap for an
- * availability one: a student the registrar missed would be locked out on
- * exam day with nothing anyone could do. The machine enforces, a human can
- * open, and every opening is written to `audit_log`.
- *
- * A separate gateway on the same namespace because ExamSessionGateway is at
- * CLAUDE.md's 500-line limit — the same split SubmissionGateway already
- * uses. `client.data` and the teacher rooms are shared across all three.
- */
+/** Duyệt bổ sung danh sách dự thi hoặc cho phép dùng một máy ở phòng khác. */
 @WebSocketGateway({
   namespace: '/exam-live',
   cors: {
@@ -76,12 +71,11 @@ export class AccessRequestGateway implements OnGatewayDisconnect {
 
   constructor(
     private readonly examSessions: ExamSessionService,
-    private readonly classes: ClassService,
-    private readonly enrollments: EnrollmentService,
     private readonly sessionRoster: SessionRosterService,
     private readonly auditLog: AuditLogService,
     private readonly pending: AccessRequestStore,
     private readonly jwt: JwtService,
+    @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
   /**
@@ -97,37 +91,52 @@ export class AccessRequestGateway implements OnGatewayDisconnect {
       return fail('INVALID_INPUT', 'Dữ liệu yêu cầu không hợp lệ.');
     }
     const dto = plainToInstance(RequestAccessDto, body);
-    if ((await validate(dto)).length > 0) {
-      return fail('INVALID_INPUT', 'Vui lòng nhập đủ MSSV, họ tên và lý do.');
+    if ((await validate(dto)).length > 0 || !dto.reason.trim()) {
+      return fail('INVALID_INPUT', 'Vui lòng nhập MSSV, mã phiên và lý do hợp lệ.');
     }
 
+    const candidate = client.data.accessRequestCandidate as AccessRequestCandidate | undefined;
+    if (!candidate || candidate.studentId.toLowerCase() !== dto.studentId.toLowerCase() || client.data.examSessionId) {
+      return fail('JOIN_REQUIRED', 'Hãy thử vào phiên thi trước khi gửi yêu cầu.');
+    }
     const session = await this.examSessions.findByCode(dto.sessionCode.trim().toUpperCase());
-    if (!session) {
+    if (!session || session.id !== candidate.examSessionId) {
       return fail('SESSION_NOT_FOUND', 'Không tìm thấy phiên thi với mã này.');
     }
+    if (!isAgentJoinOpen(session.status, session.startTime, session.endTime, new Date())) {
+      return fail('SESSION_NOT_ACTIVE', 'Phiên thi hiện không nhận yêu cầu vào thi.');
+    }
+    if (session.roomId !== candidate.examRoomId) {
+      return fail('MACHINE_CHANGED', 'Phòng thi đã thay đổi. Hãy thử vào phiên lại.');
+    }
 
-    // Nothing to approve if the roster already has them — they should just
-    // join. Saying so is more useful than queueing a request the invigilator
-    // would approve into a no-op.
-    //
-    // Hỏi ẢNH CHỐT, đúng thứ `agent:join` hỏi. Hỏi enrollment của LỚP
-    // PHIÊN thì bỏ sót đúng người hay gửi lại nhất: một em đã được duyệt
-    // trước đó có enrollment ở lớp GỐC của em, không phải ở lớp của phiên,
-    // nên guard không bắt và giám thị thấy lại một yêu cầu đã xử lý.
-    const onRoster = await this.sessionRoster.findEntry(session.id, dto.studentId);
-    if (onRoster) {
-      return fail('ALREADY_ENROLLED', 'Bạn đã có trong danh sách — hãy thử tham gia lại.');
+    const [student, onRoster] = await Promise.all([
+      this.dataSource.getRepository(StudentEntity).findOneBy({ mssv: candidate.studentId, status: 'active' }),
+      this.sessionRoster.findEntry(session.id, candidate.studentId),
+    ]);
+    if (!student) {
+      return fail('STUDENT_NOT_ACTIVE', 'Không tìm thấy sinh viên đang hoạt động với MSSV này.');
+    }
+    const outsideRoom = candidate.outsideRoom;
+    if (onRoster && (!outsideRoom || matchesOutsideRoomApproval(
+      onRoster.outsideRoomApproval, outsideRoom.computerId, outsideRoom.roomId, outsideRoom.examRoomId,
+    ))) {
+      return fail('ALREADY_ENROLLED', 'Bạn đã đủ điều kiện - hãy thử tham gia lại.');
+    }
+    if (!client.connected || client.data.accessRequestCandidate !== candidate) {
+      return fail('JOIN_REQUIRED', 'Lượt vào thi đã thay đổi. Hãy thử vào phiên lại.');
     }
 
     const request = this.pending.create({
-      examSessionId: session.id,
-      studentId: dto.studentId,
-      fullName: dto.fullName,
-      reason: dto.reason,
+      ...candidate,
+      studentId: student.mssv,
+      fullName: student.fullName,
+      reason: dto.reason.trim(),
+      needsRoster: !onRoster,
       socketId: client.id,
     });
 
-    this.broadcast(session.id, request);
+    this.server.to(teacherRoom(session.id)).emit('lobby:access_request', lobbyAccessRequest(request));
     this.logger.log(
       `access request ${request.requestId}: ${dto.studentId} for session ${session.id}`,
     );
@@ -165,9 +174,8 @@ export class AccessRequestGateway implements OnGatewayDisconnect {
       return fail('UNAUTHORIZED', 'Phiên đăng nhập không hợp lệ.');
     }
 
-    let session;
     try {
-      session = await this.examSessions.findByIdForOwner(request.examSessionId, actor.sub);
+      await this.examSessions.findEntityForOwner(request.examSessionId, actor.sub);
     } catch (error) {
       if (error instanceof ForbiddenException) {
         this.logger.warn(
@@ -181,85 +189,116 @@ export class AccessRequestGateway implements OnGatewayDisconnect {
       throw error;
     }
 
-    if (!dto.approve) {
+    if (!this.pending.beginResolve(request.requestId)) {
+      return fail('REQUEST_NOT_FOUND', 'Yêu cầu không còn chờ hoặc đang được xử lý.');
+    }
+    try {
+      if (dto.approve) {
+        const result = await this.approve(request, actor.sub);
+        if (!result.ok) return result;
+      }
       this.pending.remove(request.requestId);
-      this.server.to(request.socketId).emit('agent:access-denied', {
+      this.server.to(request.socketId).emit(dto.approve ? 'agent:access-granted' : 'agent:access-denied', {
         examSessionId: request.examSessionId,
-        message: 'Giảng viên đã từ chối yêu cầu. Hãy liên hệ giám thị.',
+        message: dto.approve
+          ? 'Giảng viên đã duyệt. Đang vào phòng thi...'
+          : 'Giảng viên đã từ chối yêu cầu. Hãy liên hệ giám thị.',
       });
-      this.logger.log(`access request ${request.requestId} denied by ${actor.sub}`);
+      this.server.to(teacherRoom(request.examSessionId)).emit('lobby:access_request_resolved', {
+        requestId: request.requestId,
+        approved: dto.approve,
+      });
       return { ok: true };
+    } finally {
+      this.pending.endResolve(request.requestId);
     }
+  }
 
-    if (!dto.homeClassId) {
-      // Approving writes an enrollment, and an enrollment names the class a
-      // submission gets routed to. Refusing here is what keeps that from
-      // being inferred.
-      return fail('CLASS_REQUIRED', 'Hãy chọn lớp cho sinh viên này trước khi duyệt.');
-    }
+  private async approve(
+    request: PendingAccessRequest,
+    actorId: string,
+  ): Promise<ResolveAccessAck> {
+    return this.dataSource.transaction(async (manager) => {
+      // Serialize approval with closing the session and with other approvals.
+      const session = await manager.getRepository(ExamSessionEntity).findOne({
+        where: { id: request.examSessionId, teacherId: actorId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!session) return fail('FORBIDDEN', 'Phiên thi không còn thuộc quyền quản lý của bạn.');
+      if (!isAgentJoinOpen(session.status, session.startTime, session.endTime, new Date())) {
+        return fail('SESSION_NOT_ACTIVE', 'Phiên thi đã đóng cửa vào. Không thể duyệt yêu cầu.');
+      }
+      if (!this.pending.get(request.requestId)) {
+        return fail('REQUEST_NOT_FOUND', 'Sinh viên đã ngắt kết nối.');
+      }
+      if (session.roomId !== request.examRoomId) {
+        return fail('MACHINE_CHANGED', 'Phòng thi đã thay đổi. Sinh viên cần gửi yêu cầu lại.');
+      }
+      const outsideRoom = request.outsideRoom;
+      if (outsideRoom) {
+        const computer = await manager.getRepository(ComputerEntity).findOne({
+          where: { id: outsideRoom.computerId, roomId: outsideRoom.roomId, status: 'active' },
+          lock: { mode: 'pessimistic_read' },
+        });
+        if (!computer) {
+          return fail('MACHINE_CHANGED', 'Thông tin máy đã thay đổi. Sinh viên cần gửi yêu cầu lại.');
+        }
+      }
+      const student = await manager.getRepository(StudentEntity).findOneBy({
+        mssv: request.studentId, status: 'active',
+      });
+      if (!student) return fail('STUDENT_NOT_ACTIVE', 'Sinh viên không còn hoạt động trong danh mục.');
 
-    // Vế "cùng môn" hiện LUÔN đúng — `course_name` là hằng số ở mọi dòng
-    // (common/course-name.ts), nên phép tra này trên thực tế chỉ còn kiểm
-    // id có tồn tại không. Giữ nguyên: nó vẫn chặn được một id lớp bịa ra,
-    // và nếu ràng buộc một môn có ngày được nới thì nó tự có nghĩa trở lại.
-    //
-    // Câu báo lỗi vì thế nói về một lý do không thể xảy ra nữa. Đọc nó
-    // trong lúc sự cố mà tưởng "sai môn" là đi nhầm hướng: nguyên nhân
-    // thật sẽ là id lớp không tồn tại.
-    const homeClass = await this.classes.findByIdAndCourseName(
-      dto.homeClassId,
-      session.courseName,
-    );
-    if (!homeClass) {
-      return fail('CLASS_REQUIRED', 'Không tìm thấy lớp được chọn.');
-    }
-    // Lớp chưa phân công GV không thể là lớp gốc định tuyến bài nộp.
-    if (!homeClass.teacherId) {
-      return fail('CLASS_REQUIRED', 'Lớp được chọn chưa được phân công giảng viên.');
-    }
-
-    await this.enrollments.addManually({
-      studentMssv: request.studentId,
-      studentName: request.fullName,
-      homeClassId: homeClass.id,
-      homeTeacherId: homeClass.teacherId,
+      const roster = manager.getRepository(SessionRosterEntity);
+      const where = { examSessionId: session.id, studentMssv: student.mssv };
+      let row = await roster.findOne({ where, lock: { mode: 'pessimistic_write' } });
+      const addedToRoster = !row;
+      if (!row) {
+        if (!session.classId) {
+          return fail('SESSION_MISSING_CLASS', 'Phiên thi chưa gắn lớp nên không bổ sung được sinh viên.');
+        }
+        let home: { homeClassId: string; homeTeacherId: string };
+        try {
+          home = await this.sessionRoster.resolveHomeAssignment(manager, session, student.mssv);
+        } catch (error) {
+          if (error instanceof BadRequestException) {
+            return fail('SESSION_MISSING_CLASS', 'Phiên thi chưa gắn lớp nên không bổ sung được sinh viên.');
+          }
+          throw error;
+        }
+        row = await this.sessionRoster.ensureManual(manager, session.id, {
+          mssv: student.mssv, name: student.fullName,
+          homeClassId: home.homeClassId, homeTeacherId: home.homeTeacherId,
+        });
+      }
+      const rosterApproval = addedToRoster
+        ? (request.machine ?? (outsideRoom && {
+            hostname: outsideRoom.hostname,
+            roomName: outsideRoom.roomName,
+          }) ?? null)
+        : undefined;
+      if (outsideRoom || rosterApproval !== undefined) {
+        await roster.update(where, {
+          ...(outsideRoom ? { outsideRoomApproval: outsideRoom } : {}),
+          ...(rosterApproval !== undefined ? { rosterApproval } : {}),
+        });
+      }
+      await this.auditLog.recordUserAction({
+        actorId,
+        action: 'exam_session.access_granted',
+        targetType: 'exam_session',
+        targetId: session.id,
+        newValue: {
+          studentMssv: row.studentMssv,
+          studentName: student.fullName,
+          reason: request.reason,
+          homeClassId: row.homeClassId,
+          addedToRoster,
+          outsideRoom,
+        },
+      }, manager);
+      return { ok: true };
     });
-
-    // Vào ảnh chốt luôn, không chỉ vào enrollment (CLAUDE.md §7.1.1).
-    // Thiếu dòng này thì em được duyệt vào thi được và nộp bài được,
-    // nhưng bảng điểm — vốn đọc ảnh chốt để biết ai thuộc về nó — sẽ bỏ
-    // sót đúng em vừa được cho vào.
-    await this.sessionRoster.ensureManual(session.id, {
-      mssv: request.studentId,
-      name: request.fullName,
-      homeClassId: homeClass.id,
-      homeTeacherId: homeClass.teacherId,
-    });
-
-    // Written before the student is told, so a trace can never be missing for
-    // access that was actually granted.
-    await this.auditLog.recordUserAction({
-      actorId: actor.sub,
-      action: 'exam_session.access_granted',
-      targetType: 'exam_session',
-      targetId: session.id,
-      newValue: {
-        studentMssv: request.studentId,
-        studentName: request.fullName,
-        reason: request.reason,
-        homeClassId: homeClass.id,
-      },
-    });
-
-    this.pending.remove(request.requestId);
-    this.server.to(request.socketId).emit('agent:access-granted', {
-      examSessionId: session.id,
-      message: 'Giảng viên đã duyệt. Đang vào phòng thi...',
-    });
-    this.logger.log(
-      `access request ${request.requestId} approved by ${actor.sub} for ${request.studentId}`,
-    );
-    return { ok: true };
   }
 
   /**
@@ -267,19 +306,12 @@ export class AccessRequestGateway implements OnGatewayDisconnect {
    * the invigilator would otherwise have to clear by hand.
    */
   handleDisconnect(client: Socket): void {
-    this.pending.removeForSocket(client.id);
-  }
-
-  /** Also used by ExamSessionGateway to replay pending requests on subscribe. */
-  broadcast(examSessionId: string, request: PendingAccessRequest): void {
-    const payload: LobbyAccessRequest = {
-      requestId: request.requestId,
-      studentId: request.studentId,
-      fullName: request.fullName,
-      reason: request.reason,
-      requestedAt: request.requestedAt,
-    };
-    this.server.to(teacherRoom(examSessionId)).emit('lobby:access_request', payload);
+    for (const request of this.pending.removeForSocket(client.id)) {
+      this.server.to(teacherRoom(request.examSessionId)).emit('lobby:access_request_resolved', {
+        requestId: request.requestId,
+        approved: false,
+      });
+    }
   }
 
   private async authenticate(client: Socket): Promise<AccessTokenPayload | null> {

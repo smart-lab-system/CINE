@@ -37,7 +37,7 @@ export class RecollectService {
    * nó gồm cả em nộp thiếu một file, không chỉ em trắng tay. Đó mới là
    * ca thu lại có ích nhất.
    *
-   * MSSV trả về lấy từ ROSTER (`e.student_mssv`) chứ không từ bảng sự
+   * MSSV trả về lấy từ danh sách dự thi của phiên chứ không từ bảng sự
    * kiện, để nó và cái tên đi kèm luôn cùng một dòng — hai cột đều là
    * `citext` nên phép nối vẫn khớp bất kể ai gõ hoa hay thường, chỉ khác
    * cách viết được trả về.
@@ -67,14 +67,13 @@ export class RecollectService {
             AND archive_check_status NOT IN ('failed', 'unreadable')
           GROUP BY student_mssv
        )
-       SELECT e.student_mssv AS mssv, e.student_name AS name
+       SELECT r.student_mssv AS mssv, r.student_name AS name
          FROM attended a
-         JOIN examcollect.exam_session s ON s.id = $1
-         JOIN examcollect.enrollment e
-           ON e.home_class_id = s.class_id AND e.student_mssv = a.student_mssv
+         JOIN examcollect.session_roster r
+           ON r.exam_session_id = $1 AND r.student_mssv = a.student_mssv
          LEFT JOIN collected c ON c.student_mssv = a.student_mssv
         WHERE COALESCE(c.n, 0) < (SELECT n FROM required)
-        ORDER BY e.student_name`,
+         ORDER BY r.student_name`,
       [examSessionId],
     ) as Promise<MissingStudent[]>;
   }

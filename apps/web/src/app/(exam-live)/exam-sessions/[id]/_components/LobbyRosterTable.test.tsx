@@ -91,9 +91,68 @@ describe('LobbyRosterTable - toolbar', () => {
   it('shows Thi bổ sung filter when makeup exists', () => {
     renderTable([
       row({ studentMssv: 'SV01', fullName: 'A', roomStatus: 'present' }),
-      row({ studentMssv: 'SV90', fullName: 'B', roomStatus: 'makeup' }),
+      row({ studentMssv: 'SV90', fullName: 'B', roomStatus: 'present', makeupFromClass: 'Nhóm 05' }),
     ]);
     expect(screen.getByRole('button', { name: 'Thi bổ sung' })).toBeInTheDocument();
+  });
+
+  it('hides Thi ngoài phòng filter when no outside-room rows', () => {
+    renderTable([row({ studentMssv: 'SV01', fullName: 'A', roomStatus: 'present' })]);
+    expect(screen.queryByRole('button', { name: 'Thi ngoài phòng' })).not.toBeInTheDocument();
+  });
+
+  it('shows Nghi ngờ cùng máy filter and opens the review dialog', () => {
+    const group = {
+      machineKey: 'computer:pc-1',
+      hostname: 'Student02',
+      seatLabel: 'P01',
+      roomName: 'A1.1 · Phòng máy A1.1',
+      students: [
+        {
+          mssv: 'SV01',
+          name: 'Nguyễn Văn A',
+          firstJoinedAt: '2026-12-20T08:00:00.000Z',
+          connected: true,
+          seatLabel: 'P01',
+          filenames: [],
+        },
+        {
+          mssv: 'SV02',
+          name: 'Trần Thị B',
+          firstJoinedAt: '2026-12-20T08:01:00.000Z',
+          connected: true,
+          seatLabel: 'P01',
+          filenames: [],
+        },
+      ],
+    };
+    renderTable([
+      row({
+        studentMssv: 'SV01',
+        fullName: 'Nguyễn Văn A',
+        roomStatus: 'present',
+        sharedMachine: group,
+      }),
+    ]);
+
+    expect(screen.getByRole('button', { name: /^Nghi ngờ cùng máy$/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Nghi ngờ cùng máy P01 · Student02 với SV02 Trần Thị B/ }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('Tín hiệu để kiểm tra lại, không phải kết luận làm bài hộ.')).toBeInTheDocument();
+    expect(screen.getAllByText('Ghế {SOMAY}: P01', { exact: false })).toHaveLength(2);
+  });
+
+  it('shows Thi ngoài phòng filter when an outside-room approval exists', () => {
+    renderTable([
+      row({ studentMssv: 'SV01', fullName: 'A', roomStatus: 'present' }),
+      row({
+        studentMssv: 'SV91',
+        fullName: 'C',
+        roomStatus: 'present',
+        outsideRoomApproval: { hostname: 'Student02', roomName: 'A1.1 · Phòng máy A1.1' },
+      }),
+    ]);
+    expect(screen.getByRole('button', { name: 'Thi ngoài phòng' })).toBeInTheDocument();
   });
 
   it('filter Chưa nộp keeps absent without files and drops fully submitted', () => {
@@ -224,6 +283,28 @@ describe('LobbyRosterTable - thẻ dưới 820px và tiêu đề cột sạch', 
     );
   });
 
+  it('hiện ghi chú duyệt thi bổ sung kèm máy và phòng', () => {
+    renderTable([
+      row({
+        studentMssv: 'SV03',
+        fullName: 'Lê Văn C',
+        roomStatus: 'present',
+        rosterSource: 'manual',
+        rosterApproval: {
+          hostname: 'Student02',
+          roomName: 'A1.1 · Phòng máy A1.1 - Lab thuật toán - Khoa học máy tính',
+        },
+      }),
+    ]);
+
+    expect(
+      screen.getByText(
+        'Đã duyệt thi bổ sung: Student02 · A1.1 · Phòng máy A1.1 - Lab thuật toán - Khoa học máy tính',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Thêm tay')).not.toBeInTheDocument();
+  });
+
   it('dưới 820px chuyển sang danh sách thẻ <ul role="list">, mở được dialog bài nộp và gỡ SV thêm tay', async () => {
     const mm = mockMatchMedia(true);
     const onRemoveManual = vi.fn();
@@ -266,7 +347,7 @@ describe('LobbyRosterTable - thẻ dưới 820px và tiêu đề cột sạch', 
       expect(container.querySelector('table')).toBeNull();
       expect(screen.getByRole('list')).toBeInTheDocument();
       expect(screen.getByText('File nộp (ZIP)')).toBeInTheDocument();
-      expect(screen.getByText('Thêm tay')).toBeInTheDocument();
+      expect(screen.getByText('Đã duyệt thi bổ sung')).toBeInTheDocument();
 
       const viewButton = screen.getByRole('button', { name: 'Xem bài nộp' });
       fireEvent.click(viewButton);

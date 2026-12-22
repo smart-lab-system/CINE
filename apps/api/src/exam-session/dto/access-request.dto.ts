@@ -1,12 +1,9 @@
-import { IsBoolean, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
+import { IsBoolean, IsString, IsUUID, Length, Matches } from 'class-validator';
 import { STUDENT_MSSV_REGEX } from './agent-join.dto';
 
 /**
- * Agent -> Server, when `agent:join` came back `NOT_ENROLLED`.
- *
- * This is the one place the agent still asks the student for a name: there
- * is no roster row to take an authoritative one from, which is precisely
- * why they are here.
+ * Agent -> Server. Phiên và MSSV phải khớp lượt vào thi đã kiểm tra;
+ * họ tên do máy chủ tra từ danh mục sinh viên.
  */
 export class RequestAccessDto {
   @IsString()
@@ -19,10 +16,6 @@ export class RequestAccessDto {
   })
   studentId!: string;
 
-  @IsString()
-  @Length(1, 100)
-  fullName!: string;
-
   // Free text the invigilator reads before deciding. Bounded so one student
   // cannot push a wall of text into the pending list.
   @IsString()
@@ -30,20 +23,11 @@ export class RequestAccessDto {
   reason!: string;
 }
 
-/**
- * Teacher -> Server. `homeClassId` is required to approve and ignored to
- * reject: approving writes an enrollment, and an enrollment has to name the
- * class a submission will be routed to. The invigilator picks it — nothing
- * infers it.
- */
+/** Duyệt hoặc từ chối. Lớp gốc do máy chủ tự suy từ enrollment / lớp của phiên. */
 export class ResolveAccessRequestDto {
   @IsUUID()
   requestId!: string;
 
   @IsBoolean()
   approve!: boolean;
-
-  @IsOptional()
-  @IsUUID()
-  homeClassId?: string;
 }

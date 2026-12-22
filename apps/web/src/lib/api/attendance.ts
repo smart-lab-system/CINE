@@ -50,10 +50,31 @@ export interface Attendance {
   confirmedCount: number | null;
   present: AttendanceStudent[];
   absent: AttendanceStudent[];
+  /** Lớp khác cùng môn - có mặt hay không vẫn nằm trong nhóm này. */
   makeup: AttendanceStudent[];
   /** MSSV lowercase → frozen | manual */
   sessionRosterSources: Record<string, SessionRosterSource>;
+  outsideRoomApprovals?: Record<string, { hostname: string; roomName: string }>;
+  rosterApprovals?: Record<string, { hostname: string; roomName: string }>;
+  sharedMachineGroups?: SharedMachineGroup[];
   discrepancy: AttendanceDiscrepancy | null;
+}
+
+export interface SharedMachineStudent {
+  mssv: string;
+  name: string;
+  firstJoinedAt: string | null;
+  connected: boolean;
+  seatLabel: string | null;
+  filenames: string[];
+}
+
+export interface SharedMachineGroup {
+  machineKey: string;
+  hostname: string | null;
+  seatLabel: string | null;
+  roomName: string | null;
+  students: SharedMachineStudent[];
 }
 
 function fail(error: unknown, response: Response): Error {

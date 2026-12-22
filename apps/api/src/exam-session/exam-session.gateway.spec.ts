@@ -98,7 +98,24 @@ function makeGateway() {
     findOne: jest.fn().mockResolvedValue({ id: 'room-1', code: 'H301' }),
   } as unknown as Repository<RoomEntity>;
 
-  const computers = {} as unknown as Repository<ComputerEntity>;
+  const computerInRoom = {
+    id: 'pc-1',
+    roomId: 'room-1',
+    hostname: 'PC-01',
+    macAddress: 'aa:bb:cc:dd:ee:01',
+    agentMachineId: 'machine-1',
+    location: 'P01',
+  };
+  const computerQuery = {
+    where: jest.fn().mockReturnThis(),
+    orWhere: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    getMany: jest.fn().mockResolvedValue([computerInRoom]),
+    getOne: jest.fn().mockResolvedValue(computerInRoom),
+  };
+  const computers = {
+    createQueryBuilder: jest.fn(() => computerQuery),
+  } as unknown as Repository<ComputerEntity>;
 
   const gateway = new ExamSessionGateway(
     examSessions,
@@ -124,8 +141,15 @@ function makeGateway() {
     materials,
     rooms,
     computers,
+    computerQuery,
   };
 }
+
+const MACHINE = {
+  machineId: 'machine-1',
+  machineName: 'PC-01',
+  macAddress: 'AA:BB:CC:DD:EE:01',
+};
 
 describe('ExamSessionGateway.handleAgentJoin', () => {
   it('coalesces shared lookups and skips isFrozen when 10 agents join concurrently', async () => {
@@ -149,6 +173,7 @@ describe('ExamSessionGateway.handleAgentJoin', () => {
           fullName: `SV ${mssv}`,
           studentId: mssv,
           sessionCode: 'abcdef',
+          ...MACHINE,
         }),
       ),
     );
@@ -184,6 +209,7 @@ describe('ExamSessionGateway.handleAgentJoin', () => {
       fullName: 'SV 20000001',
       studentId: '20000001',
       sessionCode: 'ABCDEF',
+      ...MACHINE,
     });
 
     expect(emitted).toHaveLength(1);
@@ -201,23 +227,22 @@ describe('ExamSessionGateway.handleAgentJoin', () => {
       fullName: 'SV 20000099',
       studentId: '20000099',
       sessionCode: 'ABCDEF',
+      ...MACHINE,
     });
 
     expect(emitted).toHaveLength(1);
     expect(emitted[0].event).toBe('agent:join:error');
     expect(emitted[0].payload).toMatchObject({ code: 'NOT_ENROLLED' });
+    expect(socket.data.accessRequestCandidate).toMatchObject({
+      examSessionId: 'session-1',
+      studentId: '20000099',
+      outsideRoom: null,
+      machine: { hostname: 'PC-01', roomName: 'H301' },
+    });
   });
 
   it('stores the resolved seat so collection can render {SOMAY}', async () => {
-    const { gateway, attendance, computers, examSessions } = makeGateway();
-    const qb = {
-      where: jest.fn().mockReturnThis(),
-      andWhere: jest.fn().mockReturnThis(),
-      getOne: jest.fn().mockResolvedValue({ location: 'P01' }),
-    };
-    (computers as unknown as { createQueryBuilder: jest.Mock }).createQueryBuilder = jest.fn(
-      () => qb,
-    );
+    const { gateway, attendance, examSessions } = makeGateway();
     (examSessions.listRequiredDeliverablesWithEntries as jest.Mock).mockResolvedValue([
       {
         deliverable: {
@@ -234,13 +259,82 @@ describe('ExamSessionGateway.handleAgentJoin', () => {
       fullName: 'SV 20000001',
       studentId: '20000001',
       sessionCode: 'abcdef',
-      machineName: 'PC-01',
+      ...MACHINE,
     });
 
+    expect(attendance.recordJoin).toHaveBeenCalledWith(
+      'session-1',
+      '20000001',
+      expect.any(Date),
+      expect.objectContaining({
+        computerId: 'pc-1',
+        hostname: 'PC-01',
+        seatLabel: 'P01',
+      }),
+    );
     expect(attendance.rememberSeatLabel).toHaveBeenCalledWith('session-1', '20000001', 'P01');
     expect(socket.data).toMatchObject({ seatLabel: 'P01' });
     expect(emitted[0].payload).toMatchObject({
       requiredFiles: ['P01_20000001.zip'],
     });
+  });
+
+  it.each([true, false])('offers approval for a registered outside machine (on roster: %s)', async (onRoster) => {
+    const { gateway, computerQuery, sessionRoster } = makeGateway();
+    if (!onRoster) (sessionRoster.findEntry as jest.Mock).mockResolvedValueOnce(null);
+    computerQuery.getMany.mockResolvedValueOnce([
+      {
+        id: 'pc-other',
+        roomId: 'room-other',
+        hostname: 'PC-01',
+        macAddress: 'aa:bb:cc:dd:ee:01',
+        agentMachineId: 'machine-1',
+        location: 'P01',
+        status: 'active',
+      },
+    ]);
+
+    const { socket, emitted } = makeSocket('sock-wrong-room');
+    await gateway.handleAgentJoin(socket, {
+      studentId: '20000001',
+      sessionCode: 'ABCDEF',
+      ...MACHINE,
+    });
+
+    expect(socket.data.accessRequestCandidate).toMatchObject({
+      examSessionId: 'session-1', studentId: '20000001', outsideRoom: { computerId: 'pc-other', roomId: 'room-other' },
+    });
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0].event).toBe('agent:join:error');
+    expect(emitted[0].payload).toMatchObject({ code: 'OUTSIDE_ROOM_APPROVAL_REQUIRED' });
+  });
+
+  it('allows a reconnect from the approved machine but still requires approval on another machine', async () => {
+    const { gateway, computerQuery, sessionRoster } = makeGateway();
+    const approved = { computerId: 'pc-other', roomId: 'room-other', examRoomId: 'room-1' };
+    (sessionRoster.findEntry as jest.Mock).mockResolvedValue({ studentName: 'Sinh viên', outsideRoomApproval: approved });
+    const computer = { id: 'pc-other', roomId: 'room-other', hostname: 'PC-01', location: 'P01', status: 'active' };
+    computerQuery.getMany.mockResolvedValueOnce([computer]);
+    const payload = { studentId: '20000001', sessionCode: 'ABCDEF', ...MACHINE };
+    const first = makeSocket('sock-approved');
+    await gateway.handleAgentJoin(first.socket, payload);
+    expect(first.emitted[0].event).toBe('agent:join:ack');
+
+    computerQuery.getMany.mockResolvedValueOnce([{ ...computer, id: 'pc-different' }]);
+    const second = makeSocket('sock-unapproved');
+    await gateway.handleAgentJoin(second.socket, payload);
+    expect(second.emitted[0].payload).toMatchObject({ code: 'OUTSIDE_ROOM_APPROVAL_REQUIRED' });
+  });
+
+  it('emits MACHINE_NOT_IN_ROOM when a catalog session join has no machine identity', async () => {
+    const { gateway, sessionRoster } = makeGateway();
+    const { socket, emitted } = makeSocket('sock-no-machine');
+    await gateway.handleAgentJoin(socket, {
+      studentId: '20000001',
+      sessionCode: 'ABCDEF',
+    });
+
+    expect(sessionRoster.findEntry).not.toHaveBeenCalled();
+    expect(emitted[0].payload).toMatchObject({ code: 'MACHINE_NOT_IN_ROOM' });
   });
 });

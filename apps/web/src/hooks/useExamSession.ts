@@ -1,5 +1,6 @@
 'use client';
 
+import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createExamSession,
@@ -94,6 +95,15 @@ function invalidateSessionRoster(queryClient: ReturnType<typeof useQueryClient>,
   void queryClient.invalidateQueries({
     queryKey: ['exam-session-submissions', examSessionId],
   });
+}
+
+export function useRefreshAfterAccessApproval(examSessionId: string) {
+  const queryClient = useQueryClient();
+  return useCallback(() => {
+    invalidateSessionRoster(queryClient, examSessionId);
+    void queryClient.invalidateQueries({ queryKey: ['submissions', 'overview'] });
+    void queryClient.invalidateQueries({ queryKey: ['exam-sessions', examSessionId, 'grading-results'] });
+  }, [examSessionId, queryClient]);
 }
 
 export function useSessionRoster(examSessionId: string | undefined) {

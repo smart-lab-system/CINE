@@ -22,18 +22,20 @@ import type { Socket } from 'socket.io-client';
 export interface RequestAccessPayload {
   sessionCode: string;
   studentId: string;
-  fullName: string;
   reason: string;
 }
 
 export type AccessErrorCode =
   | 'SESSION_NOT_FOUND'
   | 'INVALID_INPUT'
+  | 'SESSION_NOT_ACTIVE'
+  | 'STUDENT_NOT_ACTIVE'
+  | 'JOIN_REQUIRED'
   | 'ALREADY_ENROLLED'
   | 'REQUEST_NOT_FOUND'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
-  | 'CLASS_REQUIRED';
+  | 'SESSION_MISSING_CLASS';
 
 export type RequestAccessAck =
   | { ok: true; requestId: string }

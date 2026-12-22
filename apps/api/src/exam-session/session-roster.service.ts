@@ -80,11 +80,8 @@ export class SessionRosterService {
    * NÀY không".
    *
    * `agent:join` hỏi ảnh chốt chứ không hỏi `enrollment`, và khác biệt đó
-   * quan trọng đúng ở ca thi bù. Duyệt một yêu cầu xin phép ghi enrollment
-   * theo lớp GỐC của sinh viên (để định tuyến bài nộp đúng người dạy), nên
-   * hỏi "em có enrollment ở lớp của phiên không" sẽ từ chối chính người
-   * giám thị vừa cho vào. Ảnh chốt là danh sách đã tính cả hai đường: lúc
-   * mở phiên nó chụp enrollment của lớp, và mỗi lượt duyệt thêm một dòng.
+   * quan trọng ở ca thi bù. Duyệt yêu cầu có thể thêm vào đúng phiên với
+   * lớp gốc để định tuyến bài, dù sinh viên không thuộc lớp tổ chức thi.
    *
    * `student_mssv` là `citext`, nên phép so khớp không phân biệt hoa
    * thường — điều đó do KIỂU CỘT quyết định, không phải do code ở đây.
@@ -478,22 +475,13 @@ export class SessionRosterService {
         );
       }
 
-      const enrollment = await this.findEnrollmentForSession(
+      // Em có enrollment (thi bù lớp khác) thì giữ lớp/GV GỐC của họ.
+      // Không có enrollment nào thì họ thuộc lớp của phiên này.
+      const { homeClassId, homeTeacherId } = await this.resolveHomeAssignment(
         manager,
         session,
         student.mssv,
       );
-
-      // Em có enrollment (thi bù lớp khác) thì giữ lớp/GV GỐC của họ —
-      // định tuyến ở §3.3. Không có enrollment nào thì họ thuộc lớp của
-      // phiên này.
-      const homeClassId = enrollment?.homeClassId ?? session.classId;
-      const homeTeacherId = enrollment?.homeTeacherId ?? session.teacherId;
-      if (!homeClassId) {
-        throw new BadRequestException(
-          'Phiên thi này không gắn lớp — không thêm được sinh viên.',
-        );
-      }
 
       const saved = await rosterRepo.save(
         rosterRepo.create({
@@ -515,58 +503,49 @@ export class SessionRosterService {
   }
 
   /**
-   * Thêm vào ảnh chốt, KHÔNG ném nếu đã có — dùng cho đường duyệt
-   * access-request.
-   *
-   * Vì sao cần: duyệt một yêu cầu vào thi ghi `enrollment`, và trước
-   * thay đổi này chỉ ghi `enrollment`. Em được duyệt vào thi được, nộp
-   * bài được, nhưng KHÔNG có trong ảnh chốt — nên bảng điểm (Task 7),
-   * vốn đọc ảnh chốt để biết ai thuộc về nó, sẽ bỏ sót đúng em đó.
-   *
-   * Khác `addManually`: đường kia là thao tác có chủ đích của giảng
-   * viên, nên trùng người là lỗi đáng báo. Ở đây trùng người chỉ là
-   * duyệt lại một yêu cầu — im lặng bỏ qua mới đúng.
-   *
-   * Không có ca "duyệt trước khi đóng băng": muốn có yêu cầu vào thi
-   * thì phải `agent:join` trước, mà join bị guard chặn khi ảnh chốt còn
-   * rỗng. Thứ tự đó là thứ giữ cho hàm này không vô tình biến một ảnh
-   * chốt rỗng thành "đã đóng băng".
+   * Lớp/GV định tuyến bài của một MSSV trong phiên này.
+   * Có enrollment cùng môn thì giữ lớp gốc; không thì lấy lớp và GV của phiên.
    */
+  async resolveHomeAssignment(
+    manager: EntityManager,
+    session: ExamSessionEntity,
+    mssv: string,
+  ): Promise<{ homeClassId: string; homeTeacherId: string }> {
+    const enrollment = await this.findEnrollmentForSession(manager, session, mssv);
+    const homeClassId = enrollment?.homeClassId ?? session.classId;
+    const homeTeacherId = enrollment?.homeTeacherId ?? session.teacherId;
+    if (!homeClassId) {
+      throw new BadRequestException(
+        'Phiên thi này không gắn lớp - không thêm được sinh viên.',
+      );
+    }
+    return { homeClassId, homeTeacherId };
+  }
+
+  /** Thêm vào danh sách phiên và tạo dòng chưa nộp trong giao dịch duyệt. */
   async ensureManual(
-    /** Chỉ cần id — người gọi (access-request gateway) cầm DTO, không cầm entity. */
+    manager: EntityManager,
     examSessionId: string,
     student: { mssv: string; name: string; homeClassId: string; homeTeacherId: string },
-  ): Promise<void> {
-    // Một transaction: cùng lý do như `freeze` — ảnh chốt và chỗ ngồi
-    // phải cùng tồn tại hoặc cùng không.
-    await this.dataSource.transaction(async (manager) => {
-      await manager
-        .getRepository(SessionRosterEntity)
-        .createQueryBuilder()
-        .insert()
-        .values({
-          examSessionId,
-          studentMssv: student.mssv,
-          studentName: student.name,
-          homeClassId: student.homeClassId,
-          homeTeacherId: student.homeTeacherId,
-          source: 'manual',
-        })
-        .orIgnore()
-        .execute();
+  ): Promise<SessionRosterEntity> {
+    const roster = manager.getRepository(SessionRosterEntity);
+    const where = { examSessionId, studentMssv: student.mssv };
+    await roster.createQueryBuilder().insert().values({
+      ...where,
+      studentName: student.name,
+      homeClassId: student.homeClassId,
+      homeTeacherId: student.homeTeacherId,
+      source: 'manual',
+    }).orIgnore().execute();
 
-      // Cũng gieo chỗ ngồi ở đây. Em được duyệt vào thi rồi chỉ nộp 1
-      // trong 3 file bắt buộc thì hai file kia không có dòng nào — em
-      // biến mất khỏi bảng điểm ở đúng hai ô đó.
-      await this.seedSeats(manager, examSessionId, [
-        {
-          mssv: student.mssv,
-          name: student.name,
-          homeClassId: student.homeClassId,
-          homeTeacherId: student.homeTeacherId,
-        },
-      ]);
-    });
+    const row = await roster.findOneOrFail({ where, lock: { mode: 'pessimistic_write' } });
+    await this.seedSeats(manager, examSessionId, [{
+      mssv: row.studentMssv,
+      name: row.studentName,
+      homeClassId: row.homeClassId,
+      homeTeacherId: row.homeTeacherId,
+    }]);
+    return row;
   }
 
   /**

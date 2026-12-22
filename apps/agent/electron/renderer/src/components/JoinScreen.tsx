@@ -82,6 +82,9 @@ export function JoinScreen({
       <Centered>
         <Spinner />
         <p className="mt-1.5 text-small font-semibold">Đã gửi yêu cầu</p>
+        {state.joinError?.code === 'OUTSIDE_ROOM_APPROVAL_REQUIRED' && (
+          <p className="text-small text-muted-foreground">Xin phép dự thi từ máy ngoài phòng thi.</p>
+        )}
         <p className="max-w-[26ch] text-caption text-muted-foreground">
           Đang chờ giảng viên duyệt. Đừng tắt cửa sổ này - nếu chờ quá lâu, báo trực tiếp giám thị trong phòng.
         </p>
@@ -193,7 +196,12 @@ function ErrorBanner({
       </StatusLine>
     );
   }
-  const label = error.code === 'SESSION_NOT_FOUND' ? 'Không tìm thấy phiên thi.' : 'Sai thông tin.';
+  const label =
+    error.code === 'SESSION_NOT_FOUND'
+      ? 'Không tìm thấy phiên thi.'
+      : error.code === 'MACHINE_NOT_IN_ROOM'
+        ? 'Máy không thuộc phòng thi.'
+        : 'Sai thông tin.';
   return (
     <StatusLine tone="danger">
       <b>{label}</b>
@@ -204,12 +212,11 @@ function ErrorBanner({
 }
 
 function AccessRequestForm({ studentId }: { studentId: string }) {
-  const [fullName, setFullName] = useState('');
   const [reason, setReason] = useState('');
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    window.agent.sendAccessRequest({ fullName: fullName.trim(), reason: reason.trim() });
+    if (reason.trim()) window.agent.sendAccessRequest({ reason: reason.trim() });
   };
 
   return (
@@ -217,17 +224,19 @@ function AccessRequestForm({ studentId }: { studentId: string }) {
       <BrandMark />
       <h1 className="-mb-1 text-h2 font-bold">Gửi yêu cầu vào thi</h1>
       <p className="-mt-2 text-small text-muted-foreground">
-        MSSV {studentId} chưa có trong danh sách lớp. Giảng viên sẽ duyệt trực tiếp.
+        MSSV {studentId} chưa có trong danh sách dự thi của phiên.
       </p>
-      <Field label="Họ và tên" value={fullName} onChange={(e) => setFullName(e.target.value)} autoFocus />
+      <p className="text-small text-muted-foreground">Họ tên sẽ được lấy từ danh mục sinh viên theo MSSV.</p>
       <Field
         label="Lý do"
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         placeholder="VD: thi bù, chuyển từ nhóm khác"
+        maxLength={300}
+        autoFocus
       />
       <div className="mt-auto">
-        <AppButton type="submit" disabled={fullName.trim().length === 0 || reason.trim().length === 0}>
+        <AppButton type="submit" disabled={!reason.trim()}>
           Gửi yêu cầu
         </AppButton>
       </div>

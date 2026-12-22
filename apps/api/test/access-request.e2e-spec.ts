@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
+import { randomUUID } from 'node:crypto';
 import { io, Socket } from 'socket.io-client';
 import { AppModule } from '../src/app.module';
 import { PostgresExceptionFilter } from '../src/common/postgres-exception.filter';
@@ -28,8 +29,18 @@ describe('Access request (e2e)', () => {
   let classId: string;
   let teacherId: string;
   let accessCookie: string;
+  let teacherToken: string;
+  let rosteredMssv: string;
+  let examMachineId: string;
+  let outsideMachineId: string;
+  let outsideRoomId: string;
 
-  const STRANGER_MSSV = 'SV20127777';
+  const testMssv = (suffix: string) => `AR${randomUUID().replace(/-/g, '').slice(0, 12)}${suffix}`;
+  const STRANGER_MSSV = testMssv('1');
+  const DENIED_MSSV = testMssv('2');
+  const OTHER_TEACHER_MSSV = testMssv('3');
+  const WAITING_MSSV = testMssv('4');
+  const OUTSIDE_MSSV = testMssv('5');
   const STRANGER_NAME = 'Lê Văn C';
   const REASON = 'Đăng ký muộn, chưa có trong danh sách';
 
@@ -69,6 +80,15 @@ describe('Access request (e2e)', () => {
     });
   }
 
+  async function requestAccess(agent: Socket, studentId: string, expected: string, machineId = examMachineId) {
+    const error = once<{ code: string }>(agent, 'agent:join:error');
+    agent.emit('agent:join', { studentId, sessionCode, machineId });
+    expect((await error).code).toBe(expected);
+    return ack<{ ok: boolean; requestId: string }>(agent, 'agent:request-access', {
+      sessionCode, studentId, reason: REASON,
+    });
+  }
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -89,11 +109,28 @@ describe('Access request (e2e)', () => {
       .post('/auth/login')
       .send({ email, password: 'correct-horse-battery' });
     const token: string = login.body.accessToken;
+    teacherToken = token;
     accessCookie = `access_token=${token}`;
 
     const course = { name: 'Access Course' };
     courseName = course.name;
-    const room = { name: `Access Room ${stamp}` };
+    const [room] = await dataSource.query(
+      `INSERT INTO examcollect.room (code, name, capacity, status)
+       VALUES ($1, $1, 40, 'active') RETURNING id`, [`AR-ROOM-${stamp}`],
+    );
+    const [outsideRoom] = await dataSource.query(
+      `INSERT INTO examcollect.room (code, name, capacity, status)
+       VALUES ($1, $1, 40, 'active') RETURNING id`, [`AR-OTHER-${stamp}`],
+    );
+    outsideRoomId = outsideRoom.id;
+    examMachineId = randomUUID();
+    outsideMachineId = randomUUID();
+    await dataSource.query(
+      `INSERT INTO examcollect.computer (room_id, hostname, cpu, ram_gb, storage, os, status, agent_machine_id)
+       VALUES ($1, 'PC-EXAM', 'Test CPU', 8, 'Test disk', 'Windows', 'active', $2),
+              ($3, 'PC-OTHER', 'Test CPU', 8, 'Test disk', 'Windows', 'active', $4)`,
+      [room.id, examMachineId, outsideRoomId, outsideMachineId],
+    );
     const [klass] = await dataSource.query(
       `INSERT INTO examcollect.class (course_name, name, teacher_id)
        VALUES ($1, 'N03', $2) RETURNING id`,
@@ -106,12 +143,27 @@ describe('Access request (e2e)', () => {
     // Điều này cũng làm bối cảnh test đúng hơn bối cảnh cũ: ca thật của
     // access-request là "roster CÓ tồn tại, em này không nằm trong đó",
     // không phải "lớp chưa có ai".
+    rosteredMssv = testMssv('0');
     await dataSource.query(
       `INSERT INTO examcollect.enrollment
          (student_mssv, student_name, home_class_id, home_teacher_id)
        VALUES ($1, $2, $3, $4)`,
-      [`AR${Date.now() % 100000}`, 'Sinh viên có trong roster', classId, teacherId],
+      [rosteredMssv, 'Sinh viên có trong roster', classId, teacherId],
     );
+    const [nominalClass] = await dataSource.query(
+      `INSERT INTO examcollect.nominal_class (code, name, status)
+       VALUES ($1, 'Lớp kiểm thử', 'active') RETURNING id`, [`AR-NC-${stamp}`],
+    );
+    for (const [mssv, fullName] of [
+      [rosteredMssv, 'Sinh viên có trong roster'], [STRANGER_MSSV, STRANGER_NAME],
+      [DENIED_MSSV, 'Người bị từ chối'], [OTHER_TEACHER_MSSV, 'Người thứ ba'],
+      [WAITING_MSSV, 'Người chờ lâu'], [OUTSIDE_MSSV, 'Sinh viên ngoài phòng'],
+    ]) {
+      await dataSource.query(
+        `INSERT INTO examcollect.student (mssv, full_name, nominal_class_id, status)
+         VALUES ($1, $2, $3, 'active')`, [mssv, fullName, nominalClass.id],
+      );
+    }
 
     const created = await request(app.getHttpServer())
       .post('/exam-sessions')
@@ -119,7 +171,7 @@ describe('Access request (e2e)', () => {
       .send({
         name: `Access Session ${stamp}`,
         classId,
-        roomName: room.name,
+        roomId: room.id,
         semesterName: 'HK kiểm thử',
         examType: 'TK',
         startTime: new Date(Date.now() - 60_000).toISOString(),
@@ -146,7 +198,7 @@ describe('Access request (e2e)', () => {
     // one event per agent. Closing the pool out from under them turns a
     // green run into a wall of red ERROR lines that mean nothing.
     await new Promise((resolve) => setTimeout(resolve, 500));
-    await app.close();
+    await app?.close();
   });
 
   it('lets an approved student in, and records who opened the door', async () => {
@@ -162,9 +214,9 @@ describe('Access request (e2e)', () => {
     const refused = await new Promise<{ code: string }>((resolve) => {
       agent.on('agent:join:error', resolve);
       agent.emit('agent:join', {
-        fullName: STRANGER_NAME,
         studentId: STRANGER_MSSV,
         sessionCode,
+        machineId: examMachineId,
       });
     });
     expect(refused.code).toBe('NOT_ENROLLED');
@@ -180,9 +232,7 @@ describe('Access request (e2e)', () => {
       {
         sessionCode,
         studentId: STRANGER_MSSV,
-        // A student with no roster row has no authoritative name, so this is
-        // the one place the agent still asks for one.
-        fullName: STRANGER_NAME,
+        fullName: 'Tên cũ do client gửi phải bị bỏ qua',
         reason: REASON,
       },
     );
@@ -197,23 +247,15 @@ describe('Access request (e2e)', () => {
     const resolved = await ack<{ ok: boolean }>(teacher, 'teacher:resolve-access-request', {
       requestId: seen.requestId,
       approve: true,
-      homeClassId: classId,
     });
     expect(resolved.ok).toBe(true);
     await granted;
 
-    // Approval puts the student on the roster: a submission has to be
-    // routable to a class and a teacher, and inventing that at collection
-    // time would be exactly the guessing this design forbids.
-    const [enrollment] = await dataSource.query(
-      `SELECT student_name, home_class_id, home_teacher_id
-         FROM examcollect.enrollment WHERE home_class_id = $1 AND student_mssv = $2`,
+    const enrollment = await dataSource.query(
+      `SELECT 1 FROM examcollect.enrollment WHERE home_class_id = $1 AND student_mssv = $2`,
       [classId, STRANGER_MSSV],
     );
-    expect(enrollment).toBeDefined();
-    expect(enrollment.student_name).toBe(STRANGER_NAME);
-    expect(enrollment.home_class_id).toBe(classId);
-    expect(enrollment.home_teacher_id).toBe(teacherId);
+    expect(enrollment).toHaveLength(0);
 
     // A machine-enforced rule opened by a human must leave a trace.
     const [entry] = await dataSource.query(
@@ -229,8 +271,7 @@ describe('Access request (e2e)', () => {
     expect(entry.new_value.reason).toBe(REASON);
 
     // And the door is actually open now.
-    const rejoined = open();
-    await connected(rejoined);
+    const rejoined = agent;
     const ackBody = await new Promise<{ studentName: string }>((resolve, reject) => {
       rejoined.on('agent:join:ack', resolve);
       rejoined.on('agent:join:error', (e) => reject(new Error(JSON.stringify(e))));
@@ -238,43 +279,30 @@ describe('Access request (e2e)', () => {
         fullName: 'bỏ qua',
         studentId: STRANGER_MSSV,
         sessionCode,
+        machineId: examMachineId,
       });
     });
     expect(ackBody.studentName).toBe(STRANGER_NAME);
 
-    // Và một yêu cầu THỨ HAI của cùng em phải bị chặn ngay, không xếp thêm
-    // một dòng vào hàng chờ của giám thị.
-    //
-    // Guard này hỏi ẢNH CHỐT chứ không hỏi enrollment của lớp phiên, và đó là
-    // khác biệt có thật: lượt duyệt ở trên ghi enrollment vào lớp GỐC của em.
-    // Với ca thi bù — lớp gốc KHÁC lớp phiên — hỏi enrollment theo lớp phiên
-    // sẽ không bắt được, và giám thị thấy lại một yêu cầu đã xử lý xong.
+    // Không nhận yêu cầu mới nếu socket chưa qua lượt kiểm tra vào thi.
     const again = open();
     await connected(again);
     const repeat = await ack<{ ok: boolean; code?: string }>(again, 'agent:request-access', {
       sessionCode,
       studentId: STRANGER_MSSV,
-      fullName: STRANGER_NAME,
       reason: REASON,
     });
     expect(repeat.ok).toBe(false);
-    expect(repeat.code).toBe('ALREADY_ENROLLED');
+    expect(repeat.code).toBe('JOIN_REQUIRED');
 
-    // Và em phải có CHỖ NGỒI, không chỉ có quyền vào.
-    //
-    // Đây là nửa còn lại của §7.1.2, đi qua một cửa khác. `enrollment`
-    // trả lời "em được phép thi"; `session_roster` trả lời "em đáng lẽ
-    // có mặt"; dòng `submission` là chỗ mà kết luận về em sẽ được ghi.
-    // Thiếu cái thứ ba thì em được duyệt vào, ngồi xuống, không nộp gì,
-    // rồi biến mất khỏi bảng điểm — không bị đánh vắng, không bị đếm,
-    // chỉ là không tồn tại.
+    // Có tên trong phiên và có dòng chưa nộp cho mỗi yêu cầu nộp bài.
     const roster = await dataSource.query(
-      `SELECT source FROM examcollect.session_roster
+      `SELECT source, student_name, home_class_id, home_teacher_id FROM examcollect.session_roster
         WHERE exam_session_id = $1 AND student_mssv = $2`,
       [sessionId, STRANGER_MSSV],
     );
     expect(roster).toHaveLength(1);
-    expect(roster[0].source).toBe('manual');
+    expect(roster[0]).toMatchObject({ source: 'manual', student_name: STRANGER_NAME, home_class_id: classId, home_teacher_id: teacherId });
 
     const seats = await dataSource.query(
       `SELECT s.status, s.submitted_at
@@ -289,6 +317,24 @@ describe('Access request (e2e)', () => {
     expect(seats).toHaveLength(deliverables[0].n);
     expect(seats.every((r: { status: string }) => r.status === 'not_submitted')).toBe(true);
     expect(seats.every((r: { submitted_at: Date | null }) => r.submitted_at === null)).toBe(true);
+
+    const [rosterView, submissionView, overview, attendance] = await Promise.all([
+      request(app.getHttpServer()).get(`/exam-sessions/${sessionId}/roster`).set('Authorization', `Bearer ${teacherToken}`),
+      request(app.getHttpServer()).get(`/exam-sessions/${sessionId}/submissions`).set('Authorization', `Bearer ${teacherToken}`),
+      request(app.getHttpServer()).get('/submissions/overview').query({ student: STRANGER_MSSV }).set('Authorization', `Bearer ${teacherToken}`),
+      request(app.getHttpServer()).get(`/exam-sessions/${sessionId}/attendance`).set('Authorization', `Bearer ${teacherToken}`),
+    ]);
+    expect(rosterView.body.students).toContainEqual({ mssv: STRANGER_MSSV, name: STRANGER_NAME, source: 'manual' });
+    expect(submissionView.body.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ studentMssv: STRANGER_MSSV, status: 'not_submitted' }),
+    ]));
+    expect(overview.body.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: sessionId })]));
+    const attendanceMssv = [
+      ...(attendance.body.present ?? []),
+      ...(attendance.body.absent ?? []),
+      ...(attendance.body.makeup ?? []),
+    ].map((row: { mssv: string }) => row.mssv);
+    expect(attendanceMssv).toContain(STRANGER_MSSV);
   });
 
   it('tells the student when the invigilator refuses', async () => {
@@ -300,12 +346,7 @@ describe('Access request (e2e)', () => {
     const agent = open();
     await connected(agent);
     const pending = once<{ requestId: string }>(teacher, 'lobby:access_request');
-    await ack(agent, 'agent:request-access', {
-      sessionCode,
-      studentId: 'SV20128888',
-      fullName: 'Người Bị Từ Chối',
-      reason: 'không có lý do hợp lệ',
-    });
+    expect((await requestAccess(agent, DENIED_MSSV, 'NOT_ENROLLED')).ok).toBe(true);
     const seen = await pending;
 
     const denied = once<{ examSessionId: string }>(agent, 'agent:access-denied');
@@ -317,8 +358,8 @@ describe('Access request (e2e)', () => {
 
     // A refusal must not quietly add anybody to the roster.
     const rows = await dataSource.query(
-      `SELECT 1 FROM examcollect.enrollment WHERE home_class_id = $1 AND student_mssv = $2`,
-      [classId, 'SV20128888'],
+      `SELECT 1 FROM examcollect.session_roster WHERE exam_session_id = $1 AND student_mssv = $2`,
+      [sessionId, DENIED_MSSV],
     );
     expect(rows).toHaveLength(0);
   });
@@ -340,21 +381,12 @@ describe('Access request (e2e)', () => {
 
     const agent = open();
     await connected(agent);
-    const requested = await ack<{ ok: boolean; requestId: string }>(
-      agent,
-      'agent:request-access',
-      {
-        sessionCode,
-        studentId: 'SV20126666',
-        fullName: 'Người Thứ Ba',
-        reason: 'thử',
-      },
-    );
+    const requested = await requestAccess(agent, OTHER_TEACHER_MSSV, 'NOT_ENROLLED');
 
     const reply = await ack<{ ok: boolean; code?: string }>(
       intruder,
       'teacher:resolve-access-request',
-      { requestId: requested.requestId, approve: true, homeClassId: classId },
+      { requestId: requested.requestId, approve: true },
     );
 
     // Otherwise any authenticated teacher could admit students to any exam.
@@ -364,12 +396,7 @@ describe('Access request (e2e)', () => {
   it('replays still-pending requests to a teacher who subscribes later', async () => {
     const agent = open();
     await connected(agent);
-    await ack(agent, 'agent:request-access', {
-      sessionCode,
-      studentId: 'SV20125555',
-      fullName: 'Người Chờ Lâu',
-      reason: 'máy hỏng, vào muộn',
-    });
+    expect((await requestAccess(agent, WAITING_MSSV, 'NOT_ENROLLED')).ok).toBe(true);
 
     // The invigilator refreshes the page — a brand-new socket that missed
     // the original broadcast. A request nobody can see is a student waiting
@@ -386,6 +413,48 @@ describe('Access request (e2e)', () => {
     reopened.emit('teacher:subscribe', { examSessionId: sessionId });
     await new Promise((r) => setTimeout(r, 500));
 
-    expect(replayed.map((r) => r.studentId)).toContain('SV20125555');
+    expect(replayed.map((r) => r.studentId)).toContain(WAITING_MSSV);
+  });
+
+  it.each([true, false])('approves a registered outside-room machine (on roster: %s)', async (onRoster) => {
+    const studentId = onRoster ? rosteredMssv : OUTSIDE_MSSV;
+    const teacher = open({ cookie: accessCookie });
+    await connected(teacher);
+    teacher.emit('teacher:subscribe', { examSessionId: sessionId });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const agent = open();
+    await connected(agent);
+
+    const pending = once<{ requestId: string; needsRoster: boolean; outsideRoom: { hostname: string } }>(teacher, 'lobby:access_request');
+    const request = await requestAccess(agent, studentId, 'OUTSIDE_ROOM_APPROVAL_REQUIRED', outsideMachineId);
+    expect(request.ok).toBe(true);
+    expect(await pending).toMatchObject({ requestId: request.requestId, needsRoster: !onRoster, outsideRoom: { hostname: 'PC-OTHER' } });
+    const granted = once(agent, 'agent:access-granted');
+    expect(await ack(teacher, 'teacher:resolve-access-request', {
+      requestId: request.requestId, approve: true,
+    })).toMatchObject({ ok: true });
+    await granted;
+
+    const reconnect = open();
+    await connected(reconnect);
+    const joined = once(reconnect, 'agent:join:ack');
+    reconnect.emit('agent:join', { studentId, sessionCode, machineId: outsideMachineId });
+    expect(await joined).toMatchObject({ examSessionId: sessionId });
+    const [row] = await dataSource.query(
+      `SELECT source, outside_room_approval, roster_approval FROM examcollect.session_roster WHERE exam_session_id = $1 AND student_mssv = $2`,
+      [sessionId, studentId],
+    );
+    expect(row).toMatchObject({ source: onRoster ? 'frozen' : 'manual', outside_room_approval: { roomId: outsideRoomId } });
+    if (!onRoster) {
+      expect(row.roster_approval).toMatchObject({ hostname: 'PC-OTHER' });
+    }
+    if (!onRoster) {
+      const seats = await dataSource.query(
+        `SELECT status FROM examcollect.submission WHERE exam_session_id = $1 AND student_mssv = $2`,
+        [sessionId, studentId],
+      );
+      expect(seats.length).toBeGreaterThan(0);
+      expect(seats.every((seat: { status: string }) => seat.status === 'not_submitted')).toBe(true);
+    }
   });
 });
