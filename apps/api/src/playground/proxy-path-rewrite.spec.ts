@@ -65,4 +65,20 @@ describe('proxy-path-rewrite', () => {
       `function sv(l){let{basename:i="/pg/${slug}",children:u}=l`,
     );
   });
+
+  it('rewrites basename property and asset strings, leaves routes', () => {
+    const js = `createBrowserRouter(routes,{basename:"/"});import("/assets/page.js");fetch("/Home")`;
+    expect(rewriteJsBody(js, slug)).toBe(
+      `createBrowserRouter(routes,{basename:"/pg/${slug}"});import("/pg/${slug}/assets/page.js");fetch("/Home")`,
+    );
+  });
+
+  it('rewrites srcset and css @import', () => {
+    expect(rewriteHtmlBody(`<img srcset="/img/a.png 1x, /img/b.png 2x">`, slug)).toBe(
+      `<img srcset="/pg/${slug}/img/a.png?pg=1 1x, /pg/${slug}/img/b.png?pg=1 2x">`,
+    );
+    expect(rewriteCssBody(`@import "/css/extra.css";`, slug)).toBe(
+      `@import "/pg/${slug}/css/extra.css";`,
+    );
+  });
 });

@@ -21,7 +21,8 @@ import {
 } from './course-playground-language';
 import {
   buildPreviewSlug,
-  buildPublicPreviewUrl,
+  playgroundAssetBase,
+  publicPreviewUrlFromLocal,
 } from './preview-slug';
 import { scanEntry, type ConsoleLanguage, type PlaygroundLanguage } from './entry-scanner';
 import { scanHtmlEntry } from './html-entry';
@@ -876,6 +877,7 @@ export class PlaygroundService {
         const preview = await startVitePreview({
           workDir,
           runId: row.id,
+          basePath: playgroundAssetBase(row.previewSlug),
         });
         row.containerName = preview.containerName;
         row.hostPort = preview.hostPort;
@@ -953,7 +955,7 @@ export class PlaygroundService {
     entryPath?: string | null,
   ): string {
     if (!row.previewSlug) return localUrl;
-    return buildPublicPreviewUrl(row.previewSlug, entryPath) ?? localUrl;
+    return publicPreviewUrlFromLocal(row.previewSlug, localUrl, entryPath) ?? localUrl;
   }
 
   /** Slug chưa dùng; nếu trùng thì thêm hậu tố từ id tạm. */
