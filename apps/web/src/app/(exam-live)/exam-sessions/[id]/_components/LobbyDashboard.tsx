@@ -22,6 +22,7 @@ export interface LobbyDashboardProps {
   /** Vắng mặt sau deadline (thường 0 trước hết giờ). */
   absentCount: number;
   makeupCount: number;
+  sharedMachineCount: number;
   fullySubmitted: number;
   notSubmitted: number;
   invalidCount: number;
@@ -48,6 +49,7 @@ export function LobbyDashboard({
   notJoinedCount,
   absentCount,
   makeupCount,
+  sharedMachineCount,
   fullySubmitted,
   notSubmitted,
   invalidCount,
@@ -91,6 +93,14 @@ export function LobbyDashboard({
       icon: <Users className="h-3.5 w-3.5" aria-hidden="true" />,
       variant: 'info',
       hide: makeupCount === 0,
+    },
+    {
+      key: 'shared_machine',
+      label: 'Nghi ngờ cùng máy',
+      value: sharedMachineCount,
+      icon: <FileWarning className="h-3.5 w-3.5" aria-hidden="true" />,
+      variant: 'destructive',
+      hide: sharedMachineCount === 0,
     },
     {
       key: 'submitted',

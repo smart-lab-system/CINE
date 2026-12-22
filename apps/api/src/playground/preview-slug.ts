@@ -32,9 +32,39 @@ export function playgroundPublicBase(): string | null {
 }
 
 /**
- * URL mở giao diện qua reverse proxy `/pg/{slug}/`.
- * `entryPath` (static) có thể là `html/index.html` - nối sau slug.
+ * Prefix Vite `base` khi preview đi qua `/pg/{slug}/`.
+ * Không có `PLAYGROUND_PUBLIC_BASE` thì trả null - container vẫn phục vụ ở `/`.
  */
+export function playgroundAssetBase(slug: string | null | undefined): string | null {
+  if (!slug || !playgroundPublicBase()) return null;
+  return `/pg/${slug}/`;
+}
+
+/**
+ * URL công khai từ URL local của container.
+ * `entryPath` kiểu `html/index.html` được giữ. `pom.xml` / `app.js` không phải path web.
+ * Path trong local URL (`/home`) được nối sau slug để không mở nhầm `/` (404 JSON).
+ */
+export function publicPreviewUrlFromLocal(
+  slug: string,
+  localUrl: string,
+  entryPath?: string | null,
+): string | null {
+  const fileEntry =
+    entryPath && !/^(pom\.xml|package\.json|app\.js|server\.js|index\.js)$/i.test(entryPath)
+      ? entryPath
+      : null;
+  if (fileEntry) return buildPublicPreviewUrl(slug, fileEntry);
+  let suffix = '';
+  try {
+    const path = new URL(localUrl).pathname;
+    if (path && path !== '/') suffix = path.replace(/^\/+/, '');
+  } catch {
+    suffix = '';
+  }
+  return buildPublicPreviewUrl(slug, suffix);
+}
+
 export function buildPublicPreviewUrl(slug: string, entryPath?: string | null): string | null {
   const base = playgroundPublicBase();
   if (!base || !slug) return null;

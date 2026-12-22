@@ -66,13 +66,18 @@ export interface AttendanceView {
   present: AttendanceStudentView[];
   /** On the roster and not here — the names to call out. */
   absent: AttendanceStudentView[];
-  /** Here, but belonging to another class of the same course. */
+  /** Belonging to another class of the same course, whether or not connected. */
   makeup: AttendanceStudentView[];
   /**
    * Map MSSV (lowercase) → nguồn ảnh chốt. Lobby gắn vào mọi dòng bảng
    * (kể cả em chỉ hiện qua submission), để nút gỡ biết ai là `manual`.
    */
   sessionRosterSources: Record<string, SessionRosterSource>;
+  outsideRoomApprovals?: Record<string, { hostname: string; roomName: string }>;
+  /** MSSV lowercase → máy/phòng lúc duyệt bổ sung vào danh sách thi. */
+  rosterApprovals?: Record<string, { hostname: string; roomName: string }>;
+  /** Máy có từ 2 MSSV trở lên - tín hiệu nghi ngờ làm bài hộ, không phải kết luận. */
+  sharedMachineGroups?: import('./shared-machine').SharedMachineGroup[];
   /** Only computed once the session is finalized and a headcount exists. */
   discrepancy: AttendanceDiscrepancy | null;
 }

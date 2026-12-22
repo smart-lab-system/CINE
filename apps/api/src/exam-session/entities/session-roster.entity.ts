@@ -6,6 +6,20 @@ import { ExamSessionEntity } from './exam-session.entity';
 
 export type SessionRosterSource = 'frozen' | 'manual' | 'attached';
 
+export interface OutsideRoomApproval {
+  computerId: string;
+  roomId: string;
+  examRoomId: string;
+  hostname: string;
+  roomName: string;
+}
+
+/** Máy và phòng lúc giảng viên duyệt sinh viên vào danh sách thi. */
+export interface RosterApproval {
+  hostname: string;
+  roomName: string;
+}
+
 /**
  * Ai ĐÁNG LẼ phải có mặt ở phiên thi này — chụp cứng lúc mở phiên
  * (CLAUDE.md §7.1.1).
@@ -76,4 +90,12 @@ export class SessionRosterEntity extends BaseEntity {
     default: 'frozen',
   })
   source!: SessionRosterSource;
+
+  /** Ngoại lệ chỉ dành cho sinh viên này, ở máy và phiên đã được duyệt. */
+  @Column({ name: 'outside_room_approval', type: 'jsonb', nullable: true })
+  outsideRoomApproval!: OutsideRoomApproval | null;
+
+  /** Ghi chú vận hành khi sinh viên được duyệt bổ sung vào danh sách thi. */
+  @Column({ name: 'roster_approval', type: 'jsonb', nullable: true })
+  rosterApproval!: RosterApproval | null;
 }

@@ -62,7 +62,6 @@ export interface JoinRequest {
 }
 
 export interface SendAccessRequestRequest {
-  fullName: string;
   reason: string;
 }
 

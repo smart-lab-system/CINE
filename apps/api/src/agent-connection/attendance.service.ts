@@ -17,9 +17,20 @@ import {
   AttendanceStudentView,
   AttendanceView,
 } from './attendance.types';
+import {
+  buildSharedMachineGroups,
+  type JoinMachineSnapshot,
+} from './shared-machine';
 
 /** The events that mean "this student is currently in the room". */
 const PRESENT_EVENTS = new Set(['connected', 'reconnected']);
+
+/** Cắt theo độ dài cột: ghi nhật ký join không được làm hỏng sự kiện vào phòng. */
+function clipJoinField(value: string | null | undefined, max: number): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  return trimmed.length > max ? trimmed.slice(0, max) : trimmed;
+}
 
 /**
  * Attendance, written to the log and read back out of it.
@@ -70,6 +81,7 @@ export class AttendanceService {
     examSessionId: string,
     studentMssv: string,
     startTime: Date,
+    machine?: JoinMachineSnapshot,
   ): Promise<void> {
     // Stamped here, not left to the column default. The default is the
     // moment the INSERT reaches Postgres, which is not the moment the thing
@@ -87,6 +99,12 @@ export class AttendanceService {
         eventType: seenBefore > 0 ? 'reconnected' : 'connected',
         joinedLate: occurredAt.getTime() > startTime.getTime(),
         occurredAt,
+        machineId: clipJoinField(machine?.machineId, 64),
+        hostname: clipJoinField(machine?.hostname, 100),
+        macAddress: clipJoinField(machine?.macAddress, 17),
+        computerId: clipJoinField(machine?.computerId, 36),
+        seatLabel: persistableSeatLabel(machine?.seatLabel ?? '') || null,
+        roomName: clipJoinField(machine?.roomName, 200),
       });
     } catch (error) {
       this.logger.error(
@@ -163,11 +181,24 @@ export class AttendanceService {
         studentName: true,
         homeClassId: true,
         source: true,
+        outsideRoomApproval: true,
+        rosterApproval: true,
       },
     });
     const sessionRosterSources: Record<string, SessionRosterSource> = {};
+    const outsideRoomApprovals: NonNullable<AttendanceView['outsideRoomApprovals']> = {};
+    const rosterApprovals: NonNullable<AttendanceView['rosterApprovals']> = {};
     for (const row of sessionRosterRows) {
-      sessionRosterSources[row.studentMssv.toLowerCase()] = row.source;
+      const key = row.studentMssv.toLowerCase();
+      sessionRosterSources[key] = row.source;
+      if (row.outsideRoomApproval) {
+        const { hostname, roomName } = row.outsideRoomApproval;
+        outsideRoomApprovals[key] = { hostname, roomName };
+      }
+      if (row.rosterApproval) {
+        const { hostname, roomName } = row.rosterApproval;
+        rosterApprovals[key] = { hostname, roomName };
+      }
     }
 
     // Lớp của phiên CỘNG mọi lớp mà ảnh chốt đã kéo vào: sinh viên thi bù
@@ -223,16 +254,10 @@ export class AttendanceService {
       (view.connected ? present : absent).push(view);
     }
 
-    // Anyone with events who is not on this class's roster. Driven by the
-    // log rather than by the roster, because that is exactly the population
-    // the roster cannot describe.
-    for (const [key, state] of seen) {
-      const enrollment = byMssv.get(key);
-      if (!enrollment || enrollment.homeClassId === session.classId) {
-        continue;
-      }
-      if (!state.connected) {
-        // Not in the room now: an invigilator has nothing to check.
+    // Sinh viên lớp khác cùng môn: giữ trong nhóm makeup cả khi chưa vào
+    // hoặc đã mất kết nối, để bảng vận hành vẫn đọc được trạng thái kết nối.
+    for (const enrollment of effectiveEntries) {
+      if (!session.classId || enrollment.homeClassId === session.classId) {
         continue;
       }
       makeup.push(
@@ -257,8 +282,41 @@ export class AttendanceService {
       absent: absent.sort(byName),
       makeup: makeup.sort(byName),
       sessionRosterSources,
+      outsideRoomApprovals,
+      rosterApprovals,
+      sharedMachineGroups: await this.buildSharedMachineView(session.id, events, seen, byMssv),
       discrepancy: await this.buildDiscrepancy(session, seen, byMssv, classNames),
     };
+  }
+
+  /** Nhóm MSSV từng vào cùng một máy. Chỉ để giảng viên kiểm tra lại. */
+  private async buildSharedMachineView(
+    examSessionId: string,
+    events: AgentConnectionEventEntity[],
+    seen: Map<string, StudentState>,
+    byMssv: Map<string, { studentMssv: string; studentName: string; homeClassId: string }>,
+  ) {
+    const seats = await this.submissions.find({
+      where: { examSessionId },
+      select: { studentMssv: true, studentNameInput: true, seatLabel: true },
+    });
+    const names = new Map<string, string>();
+    for (const row of byMssv.values()) {
+      names.set(row.studentMssv.toLowerCase(), row.studentName);
+    }
+    for (const row of seats) {
+      const key = row.studentMssv.toLowerCase();
+      if (!names.has(key) && row.studentNameInput) names.set(key, row.studentNameInput);
+    }
+    const connected = new Map(
+      [...seen.entries()].map(([mssv, state]) => [mssv, state.connected]),
+    );
+    return buildSharedMachineGroups({
+      events,
+      names,
+      connected,
+      seats,
+    });
   }
 
   /**

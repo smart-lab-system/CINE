@@ -18,16 +18,22 @@ export interface PendingAccessRequest {
   fullName: string;
   reason: string;
   requestedAt: string;
+  needsRoster?: boolean;
+  outsideRoom?: { hostname: string; roomName: string } | null;
 }
 
 export type AccessRequestErrorCode =
   | 'SESSION_NOT_FOUND'
   | 'INVALID_INPUT'
+  | 'SESSION_NOT_ACTIVE'
+  | 'STUDENT_NOT_ACTIVE'
+  | 'JOIN_REQUIRED'
+  | 'MACHINE_CHANGED'
   | 'ALREADY_ENROLLED'
   | 'REQUEST_NOT_FOUND'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
-  | 'CLASS_REQUIRED';
+  | 'SESSION_MISSING_CLASS';
 
 export type ResolveAccessRequestAck =
   | { ok: true }
@@ -36,9 +42,6 @@ export type ResolveAccessRequestAck =
 export interface ResolveAccessRequestPayload {
   requestId: string;
   approve: boolean;
-  /** Required to approve, ignored to reject - the server enforces this,
-   *  not this function. */
-  homeClassId?: string;
 }
 
 const ACK_TIMEOUT_MS = 15_000;

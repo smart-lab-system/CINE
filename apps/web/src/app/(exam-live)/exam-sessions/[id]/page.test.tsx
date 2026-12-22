@@ -33,6 +33,7 @@ const useOpenSessionMock = vi.fn();
 const useExamMaterialsMock = vi.fn();
 const confirmMutateMock = vi.fn();
 const refetchAttendanceMock = vi.fn();
+const refreshAfterAccessApprovalMock = vi.fn();
 vi.mock('@/hooks/useExamSession', () => ({
   useExamSessionDetail: (...args: unknown[]) => useExamSessionDetailMock(...args),
   useSubmissions: (...args: unknown[]) => useSubmissionsMock(...args),
@@ -40,6 +41,7 @@ vi.mock('@/hooks/useExamSession', () => ({
   useConfirmSessionEnd: (...args: unknown[]) => useConfirmSessionEndMock(...args),
   useRecollect: (...args: unknown[]) => useRecollectMock(...args),
   useAttendance: (...args: unknown[]) => useAttendanceMock(...args),
+  useRefreshAfterAccessApproval: () => refreshAfterAccessApprovalMock,
   useConfirmAttendance: (...args: unknown[]) => useConfirmAttendanceMock(...args),
   useOpenSession: (...args: unknown[]) => useOpenSessionMock(...args),
   useExamMaterials: (...args: unknown[]) => useExamMaterialsMock(...args),
@@ -49,11 +51,6 @@ vi.mock('@/hooks/useExamSession', () => ({
   // the page around it is what is under test.
   useUploadExamMaterial: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
   useDeleteExamMaterial: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
-}));
-
-const useTeachingClassesMock = vi.fn();
-vi.mock('@/hooks/useTeaching', () => ({
-  useTeachingClasses: () => useTeachingClassesMock(),
 }));
 
 const resolveAccessRequestMock = vi.fn();
@@ -224,6 +221,7 @@ beforeEach(() => {
   useConfirmAttendanceMock.mockReset();
   confirmMutateMock.mockReset();
   refetchAttendanceMock.mockReset();
+  refreshAfterAccessApprovalMock.mockReset();
   useAttendanceMock.mockReturnValue(attendanceOf());
   useExamMaterialsMock.mockReset();
   useExamMaterialsMock.mockReturnValue({ data: [], isLoading: false, isError: false, error: null });
@@ -239,8 +237,6 @@ beforeEach(() => {
     isPending: false,
     error: null,
   });
-  useTeachingClassesMock.mockReset();
-  useTeachingClassesMock.mockReturnValue({ data: [] });
   resolveAccessRequestMock.mockReset();
   toastWarningMock.mockReset();
 });
@@ -321,7 +317,9 @@ describe('ExamSessionLobbyPage', () => {
     });
     // Chưa từng kết nối + chưa hết giờ → Chưa kết nối (không còn gộp thành Vắng mặt).
     expect(within(roster).getByText('Chưa kết nối')).toBeInTheDocument();
-    expect(within(roster).getByText('Thi bổ sung')).toBeInTheDocument();
+    expect(within(roster).getAllByText('Có mặt')).toHaveLength(2);
+    expect(within(roster).getByText('Lớp gốc: Nhóm 05')).toBeInTheDocument();
+    expect(within(roster).queryByText('Thi bổ sung')).not.toBeInTheDocument();
   });
 
   it('tells a machine that came back apart from someone who appeared after the count', async () => {
@@ -985,38 +983,8 @@ describe('ExamSessionLobbyPage', () => {
       await waitFor(() => expect(screen.queryByText('Người Lạ')).not.toBeInTheDocument());
     });
 
-    it('offers EVERY class the lecturer owns, even one with a stale course name', async () => {
+    it('approves a student who is not on the roster without selecting a class', async () => {
       useExamSessionDetailMock.mockReturnValue(activeSessionWithDeliverables());
-      useTeachingClassesMock.mockReturnValue({
-        data: [
-          { id: 'class-mine', name: 'Nhóm 01', courseName: 'CTDL&GT', studentCount: 0 },
-          // Dòng dữ liệu cũ, tên môn viết lệch một dấu cách. Bản trước lọc ô
-          // chọn theo tên môn, nên lớp này BIẾN MẤT - ngay trên đường duyệt
-          // thi bù, nơi chọn đúng lớp gốc quyết định bài của em về tay ai.
-          // Hệ thống phục vụ một môn, nên phép lọc ấy không còn lọc được gì,
-          // chỉ còn giấu được. Thừa một dòng hơn thiếu đúng dòng cần.
-          { id: 'class-legacy', name: 'Nhóm 02 (dữ liệu cũ)', courseName: 'CTDL & GT', studentCount: 0 },
-        ],
-      });
-      render(<ExamSessionLobbyPage />);
-      trigger('connect');
-      trigger('lobby:access_request', accessRequest());
-      await waitFor(() => expect(screen.getByText('Người Lạ')).toBeInTheDocument());
-
-      fireEvent.click(screen.getByRole('button', { name: 'Duyệt' }));
-      fireEvent.click(await screen.findByRole('combobox'));
-
-      expect(await screen.findByText('Nhóm 01')).toBeInTheDocument();
-      expect(screen.getByText('Nhóm 02 (dữ liệu cũ)')).toBeInTheDocument();
-    });
-
-    it('removes the request from the panel once approved', async () => {
-      useExamSessionDetailMock.mockReturnValue(activeSessionWithDeliverables());
-      useTeachingClassesMock.mockReturnValue({
-        data: [
-          { id: 'class-mine', name: 'Nhóm 01', courseName: 'CTDL&GT', studentCount: 0 },
-        ],
-      });
       resolveAccessRequestMock.mockResolvedValue({ ok: true });
       render(<ExamSessionLobbyPage />);
       trigger('connect');
@@ -1024,33 +992,40 @@ describe('ExamSessionLobbyPage', () => {
       await waitFor(() => expect(screen.getByText('Người Lạ')).toBeInTheDocument());
 
       fireEvent.click(screen.getByRole('button', { name: 'Duyệt' }));
-      fireEvent.click(await screen.findByRole('combobox'));
-      fireEvent.click(await screen.findByText('Nhóm 01'));
-      fireEvent.click(screen.getByRole('button', { name: 'Duyệt vào thi' }));
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: 'Duyệt vào thi' }));
 
       expect(resolveAccessRequestMock).toHaveBeenCalledWith({
         requestId: 'req-1',
         approve: true,
-        homeClassId: 'class-mine',
       });
+      await waitFor(() => expect(screen.queryByText('Người Lạ')).not.toBeInTheDocument());
+    });
+
+    it('shows the outside room and approves a rostered student without selecting a class', async () => {
+      useExamSessionDetailMock.mockReturnValue(activeSessionWithDeliverables());
+      resolveAccessRequestMock.mockResolvedValue({ ok: true });
+      render(<ExamSessionLobbyPage />);
+      trigger('lobby:access_request', accessRequest({
+        needsRoster: false, outsideRoom: { hostname: 'PC-42', roomName: 'H302' },
+      }));
+      expect(await screen.findByText('Máy ngoài phòng thi')).toBeInTheDocument();
+      expect(screen.getByText('Máy PC-42 · Phòng H302')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Duyệt' }));
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: 'Duyệt vào thi' }));
+      expect(resolveAccessRequestMock).toHaveBeenCalledWith({ requestId: 'req-1', approve: true });
+      trigger('lobby:access_request_resolved', { requestId: 'req-1', approved: true });
+      expect(refreshAfterAccessApprovalMock).toHaveBeenCalled();
       await waitFor(() => expect(screen.queryByText('Người Lạ')).not.toBeInTheDocument());
     });
 
     it('shows the server error and keeps the row when the server refuses to approve', async () => {
       useExamSessionDetailMock.mockReturnValue(activeSessionWithDeliverables());
-      useTeachingClassesMock.mockReturnValue({
-        data: [
-          { id: 'class-mine', name: 'Nhóm 01', courseName: 'CTDL&GT', studentCount: 0 },
-        ],
-      });
-      // The most likely real-world failure: approving without CLASS_REQUIRED
-      // - the server enforces it even though the button is already disabled
-      // client-side until a class is picked, so this exercises the actual
-      // server round-trip failing for some other reason with the same code.
       resolveAccessRequestMock.mockResolvedValue({
         ok: false,
-        code: 'CLASS_REQUIRED',
-        message: 'Hãy chọn lớp cho sinh viên này trước khi duyệt.',
+        code: 'SESSION_NOT_ACTIVE',
+        message: 'Phiên thi đã đóng cửa vào. Không thể duyệt yêu cầu.',
       });
       render(<ExamSessionLobbyPage />);
       trigger('connect');
@@ -1058,16 +1033,13 @@ describe('ExamSessionLobbyPage', () => {
       await waitFor(() => expect(screen.getByText('Người Lạ')).toBeInTheDocument());
 
       fireEvent.click(screen.getByRole('button', { name: 'Duyệt' }));
-      fireEvent.click(await screen.findByRole('combobox'));
-      fireEvent.click(await screen.findByText('Nhóm 01'));
-      fireEvent.click(screen.getByRole('button', { name: 'Duyệt vào thi' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Duyệt vào thi' }));
 
       await waitFor(() =>
         expect(
-          screen.getByText('Hãy chọn lớp cho sinh viên này trước khi duyệt.'),
+          screen.getByText('Phiên thi đã đóng cửa vào. Không thể duyệt yêu cầu.'),
         ).toBeInTheDocument(),
       );
-      // The row stays - nothing was actually approved.
       expect(screen.getByText('Người Lạ')).toBeInTheDocument();
     });
 
@@ -1084,7 +1056,6 @@ describe('ExamSessionLobbyPage', () => {
       expect(resolveAccessRequestMock).toHaveBeenCalledWith({
         requestId: 'req-1',
         approve: false,
-        homeClassId: undefined,
       });
       await waitFor(() => expect(screen.queryByText('Người Lạ')).not.toBeInTheDocument());
     });

@@ -139,6 +139,11 @@ export class PlaygroundProxyController {
     }
 
     res.setHeader('cache-control', 'no-store');
+    // Helmet gắn CSP của API (`script-src 'self'`, `img-src 'self'`). Trang bài làm
+    // dùng Tailwind/Daisy qua CDN và ảnh S3. Giữ CSP thì local đẹp, preview trắng.
+    for (const name of PREVIEW_DOC_HEADERS) {
+      res.removeHeader(name);
+    }
 
     if (reqIsHead(res)) {
       upRes.resume();
@@ -181,6 +186,14 @@ export function restPathAfterSlug(req: Request, slug: string): string {
   // Exact `/playground/proxy/:slug` or trailing slash only → upstream `/`
   return '';
 }
+
+const PREVIEW_DOC_HEADERS = [
+  'content-security-policy',
+  'content-security-policy-report-only',
+  'x-content-security-policy',
+  'cross-origin-embedder-policy',
+  'cross-origin-opener-policy',
+];
 
 const HOP_BY_HOP = new Set([
   'connection',

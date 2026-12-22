@@ -62,25 +62,37 @@ async function readPublishedPort(
   return null;
 }
 
+/** Chỉ nhận prefix playground đã kiểm, tránh nhét chuỗi lạ vào `docker build`. */
+export function viteBuildBaseArg(basePath: string | null | undefined): string | null {
+  if (!basePath) return null;
+  if (!/^\/pg\/[a-z0-9-]{1,160}\/$/.test(basePath)) return null;
+  return basePath;
+}
+
 /**
  * npm build trong Docker → nginx phục vụ dist (SPA fallback).
+ * `basePath` là `/pg/{slug}/` khi preview công khai, để CSS/JS/ảnh trùng URL trình duyệt.
  * Lần đầu kéo node/nginx + npm install có thể vài phút.
  */
 export async function startVitePreview(opts: {
   workDir: string;
   runId: string;
+  /** `/pg/{slug}/` khi có preview công khai. Bỏ trống thì build với base `/`. */
+  basePath?: string | null;
   docker?: DockerCli;
 }): Promise<VitePreviewStart> {
   const docker = opts.docker ?? spawnCli();
   const { containerName, imageTag } = namesForRun(opts.runId);
+  const baseArg = viteBuildBaseArg(opts.basePath);
 
   await materializeViteTemplate(opts.workDir);
   await docker.run(['rm', '-f', containerName], { maxStdoutBytes: 1_024, wallMs: 30_000 }).catch(() => undefined);
 
-  const build = await docker.run(
-    ['build', '-t', imageTag, opts.workDir],
-    { maxStdoutBytes: 512 * 1024, wallMs: 12 * 60_000 },
-  );
+  const buildArgs = ['build', '-t', imageTag];
+  if (baseArg) buildArgs.push('--build-arg', `PLAYGROUND_BASE=${baseArg}`);
+  buildArgs.push(opts.workDir);
+
+  const build = await docker.run(buildArgs, { maxStdoutBytes: 512 * 1024, wallMs: 12 * 60_000 });
   if (build.code !== 0) {
     throw new Error(
       `docker build Vite thất bại: ${build.stderr || build.stdout.toString('utf8').slice(-2000)}`,

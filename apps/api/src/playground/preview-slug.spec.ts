@@ -1,7 +1,9 @@
 import {
   buildPreviewSlug,
   buildPublicPreviewUrl,
+  playgroundAssetBase,
   playgroundPublicBase,
+  publicPreviewUrlFromLocal,
   slugifyPreviewName,
 } from './preview-slug';
 
@@ -36,5 +38,26 @@ describe('preview-slug', () => {
   it('không có base → null', () => {
     delete process.env.PLAYGROUND_PUBLIC_BASE;
     expect(buildPublicPreviewUrl('x')).toBeNull();
+    expect(playgroundAssetBase('22699781-nguyen-van-a')).toBeNull();
+  });
+
+  it('asset base là /pg/{slug}/ khi có public base', () => {
+    process.env.PLAYGROUND_PUBLIC_BASE = 'https://examcine.site';
+    expect(playgroundAssetBase('22699781-nguyen-van-a')).toBe('/pg/22699781-nguyen-van-a/');
+    expect(playgroundAssetBase(null)).toBeNull();
+  });
+
+  it('giữ path HTML của container, bỏ entry không phải trang web', () => {
+    process.env.PLAYGROUND_PUBLIC_BASE = 'https://examcine.site';
+    const slug = '22691861-nguyen-gia-bao-40';
+    expect(publicPreviewUrlFromLocal(slug, 'http://127.0.0.1:32784/home', 'pom.xml')).toBe(
+      `https://examcine.site/pg/${slug}/home`,
+    );
+    expect(publicPreviewUrlFromLocal(slug, 'http://127.0.0.1:32783/html/index.html', 'html/index.html')).toBe(
+      `https://examcine.site/pg/${slug}/html/index.html`,
+    );
+    expect(publicPreviewUrlFromLocal(slug, 'http://127.0.0.1:32782/', 'app.js')).toBe(
+      `https://examcine.site/pg/${slug}/`,
+    );
   });
 });

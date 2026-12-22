@@ -47,4 +47,19 @@ export class AgentJoinDto {
   @IsString()
   @Length(1, 64)
   machineName?: string;
+
+  /**
+   * UUID ổn định Agent lưu trên máy (`lab-mgmt/machine-id`).
+   * Dùng cùng hostname + MAC để đối chiếu máy với phòng của phiên.
+   */
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  machineId?: string;
+
+  /** MAC adapter Agent dùng khi resolve catalog. Tối đa 17 ký tự. */
+  @IsOptional()
+  @IsString()
+  @Length(1, 17)
+  macAddress?: string;
 }

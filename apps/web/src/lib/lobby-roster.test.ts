@@ -112,11 +112,20 @@ describe('resolveRoomStatus', () => {
     ).toBe('absent');
   });
 
-  it('makeup → makeup (kể cả khi mất kết nối)', () => {
-    const data = attendance({
-      makeup: [student('SV03', 'C', { connected: false, homeClassName: 'CNM02' })],
+  it('thi bổ sung vẫn đọc trạng thái kết nối, không ghi đè thành makeup', () => {
+    const connected = attendance({
+      makeup: [student('SV03', 'C', { connected: true, firstSeenAt: '2026-10-08T08:00:00Z', homeClassName: 'CNM02' })],
     });
-    expect(resolveRoomStatus('SV03', data, BEFORE_END)).toBe('makeup');
+    expect(resolveRoomStatus('SV03', connected, BEFORE_END)).toBe('present');
+
+    const dropped = attendance({
+      makeup: [student('SV03', 'C', {
+        connected: false,
+        firstSeenAt: '2026-10-08T08:00:00Z',
+        homeClassName: 'CNM02',
+      })],
+    });
+    expect(resolveRoomStatus('SV03', dropped, BEFORE_END)).toBe('disconnected');
   });
 
   it('không có trong attendance → unknown', () => {
@@ -171,6 +180,8 @@ describe('filterLobbyRows', () => {
     mssv: string,
     roomStatus: LobbyRosterRow['roomStatus'],
     byDeliverable: LobbyRosterRow['byDeliverable'] = {},
+    makeupFromClass?: string,
+    outsideRoomApproval?: LobbyRosterRow['outsideRoomApproval'],
   ): LobbyRosterRow {
     return {
       studentMssv: mssv,
@@ -178,6 +189,8 @@ describe('filterLobbyRows', () => {
       roomStatus,
       attendanceStudent: null,
       rosterSource: null,
+      makeupFromClass,
+      outsideRoomApproval,
       byDeliverable,
     };
   }
@@ -185,9 +198,23 @@ describe('filterLobbyRows', () => {
   const rows: LobbyRosterRow[] = [
     lobbyRow('SV01', 'present', { d1: { state: 'collected' } }),
     lobbyRow('SV02', 'absent'),
-    lobbyRow('SV03', 'makeup'),
+    lobbyRow('SV03', 'present', {}, 'CNM02'),
     lobbyRow('SV04', 'disconnected'),
     lobbyRow('SV05', 'not_joined'),
+    lobbyRow('SV06', 'present', {}, undefined, {
+      hostname: 'Student02',
+      roomName: 'A1.1 · Phòng máy A1.1',
+    }),
+    {
+      ...lobbyRow('SV07', 'present'),
+      sharedMachine: {
+        machineKey: 'computer:pc-1',
+        hostname: 'Student02',
+        seatLabel: 'P01',
+        roomName: null,
+        students: [],
+      },
+    },
   ];
 
   it("filter 'not_submitted' gồm cả dòng absent / not_joined", () => {
@@ -197,10 +224,12 @@ describe('filterLobbyRows', () => {
       'SV03',
       'SV04',
       'SV05',
+      'SV06',
+      'SV07',
     ]);
   });
 
-  it("filter 'makeup' chỉ makeup", () => {
+  it("filter 'makeup' chỉ sinh viên có lớp gốc khác", () => {
     const filtered = filterLobbyRows(rows, 'makeup', deliverables);
     expect(filtered.map((r) => r.studentMssv)).toEqual(['SV03']);
   });
@@ -220,7 +249,22 @@ describe('filterLobbyRows', () => {
   it("filter 'present' gồm present và disconnected (nhóm có mặt cũ)", () => {
     expect(filterLobbyRows(rows, 'present', deliverables).map((r) => r.studentMssv)).toEqual([
       'SV01',
+      'SV03',
       'SV04',
+      'SV06',
+      'SV07',
+    ]);
+  });
+
+  it("filter 'outside_room' chỉ sinh viên đã duyệt thi ngoài phòng", () => {
+    expect(filterLobbyRows(rows, 'outside_room', deliverables).map((r) => r.studentMssv)).toEqual([
+      'SV06',
+    ]);
+  });
+
+  it("filter 'shared_machine' chỉ sinh viên nghi ngờ cùng máy", () => {
+    expect(filterLobbyRows(rows, 'shared_machine', deliverables).map((r) => r.studentMssv)).toEqual([
+      'SV07',
     ]);
   });
 });
@@ -272,5 +316,58 @@ describe('buildLobbyRosterRows', () => {
     expect(lobby[1].roomStatus).toBe('not_joined');
     expect(lobby[2].roomStatus).toBe('unknown');
     expect(lobby[2].attendanceStudent).toBeNull();
+  });
+
+  it('gắn ghi chú duyệt thi bổ sung theo MSSV', () => {
+    const data = attendance({
+      present: [student('SV01', 'An')],
+      rosterApprovals: {
+        sv01: { hostname: 'Student02', roomName: 'A1.1 · Phòng máy A1.1 - Lab thuật toán - Khoa học máy tính' },
+      },
+    });
+    const lobby = buildLobbyRosterRows(data, [submissionRow('SV01')], BEFORE_END);
+    expect(lobby[0].rosterApproval).toEqual({
+      hostname: 'Student02',
+      roomName: 'A1.1 · Phòng máy A1.1 - Lab thuật toán - Khoa học máy tính',
+    });
+  });
+
+  it('gắn nhóm nghi ngờ cùng máy theo MSSV', () => {
+    const data = attendance({
+      present: [student('SV01', 'An'), student('SV02', 'Bình')],
+      sharedMachineGroups: [
+        {
+          machineKey: 'computer:pc-1',
+          hostname: 'Student02',
+          seatLabel: 'P01',
+          roomName: 'A1.1 · Phòng máy A1.1',
+          students: [
+            {
+              mssv: 'SV01',
+              name: 'An',
+              firstJoinedAt: '2026-10-08T08:00:00.000Z',
+              connected: true,
+              seatLabel: 'P01',
+              filenames: [],
+            },
+            {
+              mssv: 'SV02',
+              name: 'Bình',
+              firstJoinedAt: '2026-10-08T08:01:00.000Z',
+              connected: true,
+              seatLabel: 'P01',
+              filenames: [],
+            },
+          ],
+        },
+      ],
+    });
+    const lobby = buildLobbyRosterRows(
+      data,
+      [submissionRow('SV01'), submissionRow('SV02')],
+      BEFORE_END,
+    );
+    expect(lobby[0].sharedMachine?.machineKey).toBe('computer:pc-1');
+    expect(lobby[1].sharedMachine?.students).toHaveLength(2);
   });
 });

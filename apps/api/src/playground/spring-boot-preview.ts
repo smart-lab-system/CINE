@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import { readFile, writeFile, cp, access, readdir } from 'node:fs/promises';
 import { basename, join, relative, sep } from 'node:path';
 import { spawnCli, type DockerCli } from '../sandbox-worker/docker-cli';
@@ -143,6 +144,50 @@ async function readAppHostPort(docker: DockerCli, project: string): Promise<numb
   return null;
 }
 
+type SpringProbe = 'html' | 'other' | 'down';
+
+function probeSpringPath(host: string, port: number, path: string): Promise<SpringProbe> {
+  return new Promise((resolve) => {
+    const req = httpRequest(
+      { hostname: host, port, path, method: 'GET', timeout: 2_000 },
+      (res) => {
+        const ct = String(res.headers['content-type'] ?? '');
+        res.resume();
+        const code = res.statusCode ?? 500;
+        const ok = code >= 200 && code < 300;
+        resolve(ok && ct.includes('text/html') ? 'html' : 'other');
+      },
+    );
+    req.on('error', () => resolve('down'));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve('down');
+    });
+    req.end();
+  });
+}
+
+/**
+ * Nhiều bài Spring map trang chủ ở `/home`, `/` chỉ trả JSON 404.
+ * Chọn path HTML đầu tiên để preview mở đúng giao diện.
+ */
+export async function pickSpringUiPath(host: string, port: number): Promise<string> {
+  const candidates = ['/', '/home', '/index', '/index.html'];
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const root = await probeSpringPath(host, port, '/');
+    if (root === 'down') {
+      await new Promise((r) => setTimeout(r, 1_000));
+      continue;
+    }
+    if (root === 'html') return '/';
+    for (const path of candidates.slice(1)) {
+      if ((await probeSpringPath(host, port, path)) === 'html') return path;
+    }
+    return '/';
+  }
+  return '/';
+}
+
 /**
  * Build + up Spring Boot + MariaDB. Lần đầu có thể vài phút (Maven download).
  */
@@ -185,10 +230,11 @@ export async function startSpringBootPreview(opts: {
   for (let i = 0; i < 60; i++) {
     const hostPort = await readAppHostPort(docker, project);
     if (hostPort) {
+      const uiPath = await pickSpringUiPath(previewHost(), hostPort);
       return {
         composeProject: project,
         hostPort,
-        previewUrl: `http://${previewHost()}:${hostPort}/`,
+        previewUrl: `http://${previewHost()}:${hostPort}${uiPath}`,
       };
     }
     await new Promise((r) => setTimeout(r, 2_000));

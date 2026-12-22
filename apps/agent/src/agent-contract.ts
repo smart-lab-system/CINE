@@ -15,9 +15,7 @@ export interface AgentJoinPayload {
   sessionCode: string;
   /**
    * No longer sent on join and ignored if it is: the server answers with the
-   * roster name instead of comparing one. Still asked for - once - when a
-   * student has no roster row and has to request access, because then there
-   * is no authoritative name to fall back on.
+   * roster name instead of comparing one.
    */
   fullName?: string;
   /**
@@ -27,6 +25,10 @@ export interface AgentJoinPayload {
    * as fallback with room code when location is empty. Read, never asked.
    */
   machineName?: string;
+  /** UUID ổn định trên máy - server đối chiếu với danh mục phòng của phiên. */
+  machineId?: string;
+  /** MAC adapter Agent dùng khi resolve catalog. */
+  macAddress?: string;
 }
 
 export interface AgentJoinAck {
@@ -67,7 +69,9 @@ export type AgentJoinErrorCode =
   | 'SESSION_NOT_ACTIVE'
   | 'INVALID_INPUT'
   | 'NOT_ENROLLED'
-  | 'RATE_LIMITED';
+  | 'OUTSIDE_ROOM_APPROVAL_REQUIRED'
+  | 'RATE_LIMITED'
+  | 'MACHINE_NOT_IN_ROOM';
 
 export interface AgentJoinError {
   code: AgentJoinErrorCode;

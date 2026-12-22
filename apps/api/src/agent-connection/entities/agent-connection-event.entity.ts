@@ -39,4 +39,24 @@ export class AgentConnectionEventEntity {
 
   @Column({ name: 'occurred_at', type: 'timestamptz', default: () => 'now()' })
   occurredAt!: Date;
+
+  /** UUID Agent lúc vào phòng. Null với sự kiện ngắt kết nối hoặc agent cũ. */
+  @Column({ name: 'machine_id', type: 'varchar', length: 64, nullable: true })
+  machineId!: string | null;
+
+  @Column({ name: 'hostname', type: 'varchar', length: 100, nullable: true })
+  hostname!: string | null;
+
+  @Column({ name: 'mac_address', type: 'varchar', length: 17, nullable: true })
+  macAddress!: string | null;
+
+  @Column({ name: 'computer_id', type: 'uuid', nullable: true })
+  computerId!: string | null;
+
+  /** Nhãn ghế `{SOMAY}` lúc vào phòng. */
+  @Column({ name: 'seat_label', type: 'varchar', length: 200, nullable: true })
+  seatLabel!: string | null;
+
+  @Column({ name: 'room_name', type: 'varchar', length: 200, nullable: true })
+  roomName!: string | null;
 }

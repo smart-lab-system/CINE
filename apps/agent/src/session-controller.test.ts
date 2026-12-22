@@ -394,7 +394,7 @@ describe('SessionController - join flow (design spec §4)', () => {
     await waitForState(controller, (s) => s.joinPhase === 'access_request_form');
 
     accessRequestReply = { ok: true, requestId: 'req-42' };
-    controller.sendAccessRequest({ fullName: 'Người Lạ', reason: 'Thi bù' });
+    controller.sendAccessRequest({ reason: 'Thi bù' });
     await waitForState(controller, (s) => s.joinPhase === 'access_request_pending');
 
     // The invigilator approves - server broadcasts agent:access-granted to
@@ -417,10 +417,24 @@ describe('SessionController - join flow (design spec §4)', () => {
 
     accessRequestReply = { ok: false, code: 'ALREADY_ENROLLED', message: 'already enrolled by now' };
     nextJoinReply = { type: 'ack', ack: {} }; // what the auto-retry should hit
-    controller.sendAccessRequest({ fullName: 'Người Lạ', reason: 'Thi bù' });
+    controller.sendAccessRequest({ reason: 'Thi bù' });
 
     const state = await waitForState(controller, (s) => s.joinPhase === 'joined');
     expect(state.studentName).toBe('Nguyễn Văn A');
+    controller.quit();
+  });
+
+  it('automatically requests approval for a registered machine outside the room', async () => {
+    nextJoinReply = { type: 'error', error: { code: 'OUTSIDE_ROOM_APPROVAL_REQUIRED', message: 'Máy ngoài phòng thi' } };
+    accessRequestReply = { ok: true, requestId: 'req-outside' };
+    const controller = new SessionController({ backendUrl: baseUrl, workspaceRoot: tmpWorkspaceRoot() });
+    controller.join({ studentId: 'SV20129999', sessionCode: 'ABC123' });
+    await waitForState(controller, (state) => state.joinPhase === 'access_request_pending');
+
+    nextJoinReply = { type: 'ack', ack: {} };
+    const socket = [...ns.sockets.values()][ns.sockets.size - 1];
+    socket.emit('agent:access-granted');
+    await waitForState(controller, (state) => state.joinPhase === 'joined');
     controller.quit();
   });
 
@@ -430,7 +444,7 @@ describe('SessionController - join flow (design spec §4)', () => {
 
     controller.join({ studentId: 'SV20129999', sessionCode: 'ABC123' });
     await waitForState(controller, (s) => s.joinPhase === 'access_request_form');
-    controller.sendAccessRequest({ fullName: 'Người Lạ', reason: 'Thi bù' });
+    controller.sendAccessRequest({ reason: 'Thi bù' });
     await waitForState(controller, (s) => s.joinPhase === 'access_request_pending');
 
     const socket = [...ns.sockets.values()][ns.sockets.size - 1];

@@ -15,8 +15,8 @@
  * either.
  */
 
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import * as fs from "node:fs";
+import * as path from "node:path";
 
 /**
  * Folders that are produced rather than written.
@@ -27,28 +27,28 @@ import * as path from 'node:path';
  * the difference between a snapshot that finishes and one that does not.
  */
 export const IGNORED_DIRECTORIES = new Set([
-  'node_modules',
-  '.git',
-  'dist',
-  'build',
-  '__pycache__',
-  '.venv',
-  'venv',
-  'target',
-  'obj',
-  '.next',
-  '.idea',
-  '.vscode',
+  "node_modules",
+  ".git",
+  "dist",
+  "build",
+  "__pycache__",
+  ".venv",
+  "venv",
+  "target",
+  "obj",
+  ".next",
+  ".idea",
+  ".vscode",
   // Java / Spring / Gradle / IDE build output (pack + snapshot)
-  '.gradle',
-  'out',
-  'bin',
-  '.settings',
-  'classes',
-  'coverage',
-  '.turbo',
-  '.cache',
-  '.svn',
+  ".gradle",
+  "out",
+  "bin",
+  ".settings",
+  "classes",
+  "coverage",
+  ".turbo",
+  ".cache",
+  ".svn",
 ]);
 
 /** Trần file lẻ khi đóng gói bài nộp chính thức (lớn hơn snapshot backup). */
@@ -132,7 +132,7 @@ export function collectPackFiles(
     return null;
   };
 
-  const err = walk(workspaceDir, '');
+  const err = walk(workspaceDir, "");
   if (err) {
     return { ok: false, reason: err };
   }
@@ -149,14 +149,65 @@ export function collectPackFiles(
  * normally at finalize; only the safety net skips it.
  */
 export const SNAPSHOT_EXTENSIONS = new Set([
-  '.txt', '.md', '.rtf', '.csv', '.json', '.xml', '.yml', '.yaml',
-  '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.pdf', '.odt',
-  '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.heic',
-  '.py', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.java', '.kt',
-  '.c', '.h', '.cpp', '.hpp', '.cc', '.cs', '.go', '.rs', '.rb', '.php',
-  '.swift', '.m', '.r', '.scala', '.pl', '.lua', '.dart',
-  '.html', '.htm', '.css', '.scss', '.sql', '.sh', '.bat', '.ps1',
-  '.ipynb', '.env.example',
+  ".txt",
+  ".md",
+  ".rtf",
+  ".csv",
+  ".json",
+  ".xml",
+  ".yml",
+  ".yaml",
+  ".doc",
+  ".docx",
+  ".xls",
+  ".xlsx",
+  ".ppt",
+  ".pptx",
+  ".pdf",
+  ".odt",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".bmp",
+  ".webp",
+  ".heic",
+  ".py",
+  ".js",
+  ".mjs",
+  ".cjs",
+  ".ts",
+  ".tsx",
+  ".jsx",
+  ".java",
+  ".kt",
+  ".c",
+  ".h",
+  ".cpp",
+  ".hpp",
+  ".cc",
+  ".cs",
+  ".go",
+  ".rs",
+  ".rb",
+  ".php",
+  ".swift",
+  ".m",
+  ".r",
+  ".scala",
+  ".pl",
+  ".lua",
+  ".dart",
+  ".html",
+  ".htm",
+  ".css",
+  ".scss",
+  ".sql",
+  ".sh",
+  ".bat",
+  ".ps1",
+  ".ipynb",
+  ".env.example",
 ]);
 
 /** One file is never someone's answer past this. */
@@ -211,7 +262,10 @@ export function collectSnapshotFiles(workspaceDir: string): SnapshotFile[] {
         continue;
       }
 
-      if (!entry.isFile() || !SNAPSHOT_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
+      if (
+        !entry.isFile() ||
+        !SNAPSHOT_EXTENSIONS.has(path.extname(entry.name).toLowerCase())
+      ) {
         continue;
       }
 
@@ -231,7 +285,7 @@ export function collectSnapshotFiles(workspaceDir: string): SnapshotFile[] {
     }
   };
 
-  walk(workspaceDir, '');
+  walk(workspaceDir, "");
   return files;
 }
 
@@ -248,7 +302,7 @@ export function resolveWithinWorkspace(
   workspaceDir: string,
   entryPath: string,
 ): string | null {
-  if (!entryPath || entryPath.endsWith('/') || entryPath.endsWith('\\')) {
+  if (!entryPath || entryPath.endsWith("/") || entryPath.endsWith("\\")) {
     return null;
   }
   // A Windows-style absolute path is not absolute to posix `path` on Linux,
@@ -260,7 +314,9 @@ export function resolveWithinWorkspace(
 
   const root = path.resolve(workspaceDir);
   const resolved = path.resolve(root, entryPath);
-  return resolved === root || resolved.startsWith(root + path.sep) ? resolved : null;
+  return resolved === root || resolved.startsWith(root + path.sep)
+    ? resolved
+    : null;
 }
 
 /**

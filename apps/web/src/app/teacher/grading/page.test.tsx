@@ -15,14 +15,22 @@ vi.mock('next/navigation', () => ({
 const h = vi.hoisted(() => ({
   overview: { data: [] as unknown[], isLoading: false, isError: false, error: null as Error | null },
   summaries: { data: undefined as unknown, isLoading: false, isError: false, error: null as Error | null },
-  results: { data: undefined as unknown, isLoading: false, isError: false, error: null as Error | null, refetch: vi.fn() },
+  results: { data: undefined as unknown, isLoading: false, isSuccess: true, isError: false, error: null as Error | null, refetch: vi.fn() },
   progress: { data: undefined as unknown, isLoading: false, isError: false, error: null as Error | null, dataUpdatedAt: 0, refetch: vi.fn() },
   online: true,
   prepareProps: [] as unknown[],
   runningProps: [] as unknown[],
+  roster: [] as Array<{ mssv: string; name: string; source: string }>,
 }));
 
 vi.mock('@/hooks/useSubmissionOverview', () => ({ useSessionOverview: () => h.overview }));
+vi.mock('@/hooks/useExamSession', () => ({ useSessionRoster: () => ({ data: { students: h.roster } }) }));
+vi.mock('@/hooks/useGradingEvidence', () => ({
+  useSessionEvidenceMatrix: () => ({ data: undefined }),
+  useSessionReconciliation: () => ({ data: undefined }),
+  useToggleEvidenceFlag: () => ({ mutate: vi.fn() }),
+  useSaveReconcileDecision: () => ({ mutate: vi.fn() }),
+}));
 vi.mock('@/hooks/useGrading', () => ({
   useGradingResults: () => h.results,
   useGradingSessionSummaries: () => h.summaries,
@@ -96,11 +104,12 @@ beforeEach(() => {
   search = 'sessionId=s1';
   h.overview = { data: [session()], isLoading: false, isError: false, error: null };
   h.summaries = { data: [], isLoading: false, isError: false, error: null };
-  h.results = { data: [result()], isLoading: false, isError: false, error: null, refetch: vi.fn() };
+  h.results = { data: [result()], isLoading: false, isSuccess: true, isError: false, error: null, refetch: vi.fn() };
   h.progress = { data: progress(), isLoading: false, isError: false, error: null, dataUpdatedAt: 1, refetch: vi.fn() };
   h.online = true;
   h.prepareProps.length = 0;
   h.runningProps.length = 0;
+  h.roster = [];
 });
 
 describe('/teacher/grading - without a session: the picker', () => {
@@ -170,6 +179,13 @@ describe('ruler origin note (G2 §4.5)', () => {
 });
 
 describe('/teacher/grading?sessionId=… - one route, three states (spec §1)', () => {
+  it('lists newly admitted students while their grading results are not yet available', () => {
+    h.results = { ...h.results, data: [] };
+    h.roster = [{ mssv: 'SV999', name: 'Sinh viên được duyệt', source: 'manual' }];
+    render(<GradingPage />);
+    expect(screen.getByText('Sinh viên chưa có kết quả chấm (1)')).toBeInTheDocument();
+    expect(screen.getByText('Sinh viên được duyệt · SV999')).toHaveAttribute('href', '/teacher/submissions/s1?student=SV999');
+  });
   it('no results yet → PREPARE', () => {
     h.results = { ...h.results, data: [] };
     h.progress = { ...h.progress, data: progress({ total: 0, done: 0 }) };
@@ -449,7 +465,7 @@ describe('view=prepare - look back at the prepare step', () => {
   it('the list screen links to the prepare review and keeps a state filter', () => {
     search = 'sessionId=s1&state=needsYou';
     render(<GradingPage />);
-    expect(screen.getByRole('link', { name: 'Thiết lập' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Xem bước chuẩn bị' })).toHaveAttribute(
       'href',
       '/teacher/grading?sessionId=s1&state=needsYou&view=prepare',
     );
@@ -458,7 +474,7 @@ describe('view=prepare - look back at the prepare step', () => {
   it('the running screen links to the prepare review', () => {
     h.progress = { ...h.progress, data: progress({ total: 2, pending: 1, done: 1 }) };
     render(<GradingPage />);
-    expect(screen.getByRole('link', { name: 'Thiết lập' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Xem bước chuẩn bị' })).toHaveAttribute(
       'href',
       '/teacher/grading?sessionId=s1&view=prepare',
     );
@@ -468,7 +484,7 @@ describe('view=prepare - look back at the prepare step', () => {
     h.results = { ...h.results, data: [] };
     h.progress = { ...h.progress, data: progress({ total: 0, done: 0 }) };
     render(<GradingPage />);
-    expect(screen.queryByRole('link', { name: 'Thiết lập' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Xem bước chuẩn bị' })).not.toBeInTheDocument();
   });
 
   it('view=prepare on a graded session replaces the list with the read-only prepare panel', () => {
@@ -478,7 +494,7 @@ describe('view=prepare - look back at the prepare step', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.queryByTestId('running-panel')).not.toBeInTheDocument();
     expect(screen.queryByTestId('review-groups')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Thiết lập' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Xem bước chuẩn bị' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Quay lại danh sách bài' })).toHaveAttribute(
       'href',
       '/teacher/grading?sessionId=s1&state=needsYou',

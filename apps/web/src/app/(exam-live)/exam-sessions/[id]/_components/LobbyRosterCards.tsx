@@ -5,8 +5,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   ROOM_STATUS_LABEL,
+  rosterApprovalNote,
+  sharedMachineNote,
   type LobbyRosterRow,
 } from '@/lib/lobby-roster';
+import type { SharedMachineGroup } from '@/lib/api/attendance';
 import type { DeliverableColumn, DeliverableState } from '@/lib/submission-rows';
 import { cn } from '@/lib/utils';
 import {
@@ -27,6 +30,7 @@ interface LobbyRosterCardsProps {
   onRemoveManual?: (mssv: string) => void;
   viewButtonDomId: (mssv: string) => string;
   onSelectStudent: (mssv: string) => void;
+  onSelectSharedMachine: (group: SharedMachineGroup) => void;
 }
 
 /**
@@ -42,6 +46,7 @@ export function LobbyRosterCards({
   onRemoveManual,
   viewButtonDomId,
   onSelectStudent,
+  onSelectSharedMachine,
 }: LobbyRosterCardsProps) {
   return (
     <ul role="list" className="flex flex-col gap-3 p-3">
@@ -50,6 +55,8 @@ export function LobbyRosterCards({
           Boolean(row.byDeliverable[deliverable.id]?.downloadUrl),
         );
         const canRemoveRow = showRemoveColumn && row.rosterSource === 'manual' && Boolean(onRemoveManual);
+        const supplementaryNote = rosterApprovalNote(row);
+        const machineNote = sharedMachineNote(row);
 
         return (
           <li
@@ -66,22 +73,38 @@ export function LobbyRosterCards({
               </Badge>
             </div>
 
-            {(row.attendanceStudent || row.makeupFromClass || row.rosterSource === 'manual') && (
+            {(row.attendanceStudent || row.makeupFromClass || row.outsideRoomApproval || supplementaryNote || machineNote) && (
               <div className="flex flex-col gap-1.5 text-caption">
                 {row.attendanceStudent && (
                   <StudentMarks student={row.attendanceStudent} startTime={startTime} />
                 )}
-                {(row.makeupFromClass || row.rosterSource === 'manual') && (
+                {(row.makeupFromClass || row.outsideRoomApproval || supplementaryNote || machineNote) && (
                   <div className="flex flex-wrap gap-1.5">
                     {row.makeupFromClass && (
                       <Badge variant="info" className="w-fit">
                         Lớp gốc: {row.makeupFromClass}
                       </Badge>
                     )}
-                    {row.rosterSource === 'manual' && (
-                      <Badge variant="outline" className="w-fit">
-                        Thêm tay
+                    {row.outsideRoomApproval && (
+                      <Badge variant="warning" className="w-fit whitespace-normal">
+                        Đã duyệt thi ngoài phòng: {row.outsideRoomApproval.hostname} · {row.outsideRoomApproval.roomName}
                       </Badge>
+                    )}
+                    {supplementaryNote && (
+                      <Badge variant="outline" className="w-fit whitespace-normal">
+                        {supplementaryNote}
+                      </Badge>
+                    )}
+                    {machineNote && row.sharedMachine && (
+                      <button
+                        type="button"
+                        className="w-fit text-left"
+                        onClick={() => onSelectSharedMachine(row.sharedMachine!)}
+                      >
+                        <Badge variant="destructive" className="w-fit whitespace-normal">
+                          {machineNote}
+                        </Badge>
+                      </button>
                     )}
                   </div>
                 )}

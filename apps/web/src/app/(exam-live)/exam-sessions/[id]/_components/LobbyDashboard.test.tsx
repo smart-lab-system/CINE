@@ -9,6 +9,7 @@ const base = {
   notJoinedCount: 8,
   absentCount: 0,
   makeupCount: 0,
+  sharedMachineCount: 0,
   fullySubmitted: 10,
   notSubmitted: 30,
   invalidCount: 1,
@@ -44,6 +45,11 @@ describe('LobbyDashboard', () => {
   it('shows Thi bổ sung when makeupCount > 0', () => {
     render(<LobbyDashboard {...base} makeupCount={2} />);
     expect(screen.getByText('Thi bổ sung')).toBeInTheDocument();
+  });
+
+  it('shows Nghi ngờ cùng máy when sharedMachineCount > 0', () => {
+    render(<LobbyDashboard {...base} sharedMachineCount={2} />);
+    expect(screen.getByText('Nghi ngờ cùng máy')).toBeInTheDocument();
   });
 
   it('shows confirmed count and time when confirmed', () => {

@@ -15,9 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { resolveAccessRequest, type PendingAccessRequest } from '@/lib/access-request';
-import type { TeachingClass } from '@/lib/api/teaching';
 
 function formatTime(iso: string): string {
   const date = new Date(iso);
@@ -27,10 +25,6 @@ function formatTime(iso: string): string {
 
 interface AccessRequestPanelProps {
   requests: PendingAccessRequest[];
-  /** Already filtered to this session's course - a class from a different
-   *  course would fail server-side anyway (`findClassForCourse`), so
-   *  there is no point offering it. */
-  classes: TeachingClass[];
   onResolved: (requestId: string) => void;
 }
 
@@ -43,7 +37,7 @@ interface AccessRequestPanelProps {
  * dropped on the floor, so the teacher was never told a student was
  * waiting at all. Reported directly against the live app.
  */
-export function AccessRequestPanel({ requests, classes, onResolved }: AccessRequestPanelProps) {
+export function AccessRequestPanel({ requests, onResolved }: AccessRequestPanelProps) {
   if (requests.length === 0) {
     return null;
   }
@@ -64,7 +58,6 @@ export function AccessRequestPanel({ requests, classes, onResolved }: AccessRequ
           <RequestRow
             key={request.requestId}
             request={request}
-            classes={classes}
             onResolved={() => onResolved(request.requestId)}
           />
         ))}
@@ -75,20 +68,15 @@ export function AccessRequestPanel({ requests, classes, onResolved }: AccessRequ
 
 function RequestRow({
   request,
-  classes,
   onResolved,
 }: {
   request: PendingAccessRequest;
-  classes: TeachingClass[];
   onResolved: () => void;
 }) {
   const [approveOpen, setApproveOpen] = useState(false);
-  // '' rather than undefined, and always passed to Select's `value` below
-  // - React warns loudly if a controlled input ever starts undefined and
-  // later gets a real value ("changing from uncontrolled to controlled").
-  const [homeClassId, setHomeClassId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const needsRoster = request.needsRoster ?? true;
 
   async function submit(approve: boolean) {
     setSubmitting(true);
@@ -97,7 +85,6 @@ function RequestRow({
       const ack = await resolveAccessRequest({
         requestId: request.requestId,
         approve,
-        homeClassId: approve ? homeClassId : undefined,
       });
       if (!ack.ok) {
         setError(ack.message);
@@ -125,6 +112,16 @@ function RequestRow({
           <span className="font-mono text-small text-muted-foreground">{request.studentId}</span>
         </p>
         <p className="text-small text-muted-foreground">{request.reason}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {request.outsideRoom && <Badge variant="warning">Máy ngoài phòng thi</Badge>}
+          {needsRoster && <Badge variant="outline">Chưa có trong danh sách dự thi</Badge>}
+          {!needsRoster && <Badge variant="outline">Đã có trong danh sách dự thi</Badge>}
+        </div>
+        {request.outsideRoom && (
+          <p className="text-small text-muted-foreground">
+            Máy {request.outsideRoom.hostname} · Phòng {request.outsideRoom.roomName}
+          </p>
+        )}
         <p className="text-caption text-muted-foreground">
           Xin vào lúc {formatTime(request.requestedAt)}
         </p>
@@ -144,29 +141,20 @@ function RequestRow({
           Duyệt
         </Button>
       </div>
+      {error && !approveOpen && (
+        <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
+      )}
 
       <Dialog open={approveOpen} onOpenChange={(next) => !submitting && setApproveOpen(next)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Duyệt {request.fullName} vào thi?</DialogTitle>
             <DialogDescription>
-              Chọn lớp để thêm sinh viên này vào danh sách - bài nộp sau này sẽ được tính vào
-              lớp bạn chọn ở đây.
+              {needsRoster && 'Sinh viên sẽ được thêm vào danh sách thi của phiên này. '}
+              {request.outsideRoom && `Cho phép thi từ máy ${request.outsideRoom.hostname}, phòng ${request.outsideRoom.roomName}, trong phiên này.`}
+              {!needsRoster && !request.outsideRoom && 'Sinh viên sẽ được vào phiên thi.'}
             </DialogDescription>
           </DialogHeader>
-
-          <Select value={homeClassId} onValueChange={setHomeClassId}>
-            <SelectTrigger id={`home-class-${request.requestId}`}>
-              <SelectValue placeholder="Chọn lớp" />
-            </SelectTrigger>
-            <SelectContent>
-              {classes.map((klass) => (
-                <SelectItem key={klass.id} value={klass.id}>
-                  {klass.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
 
           {error && (
             <Alert variant="destructive">
@@ -178,7 +166,7 @@ function RequestRow({
             <Button variant="outline" onClick={() => setApproveOpen(false)} disabled={submitting}>
               Huỷ
             </Button>
-            <Button disabled={submitting || !homeClassId} onClick={() => void submit(true)}>
+            <Button disabled={submitting} onClick={() => void submit(true)}>
               {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               Duyệt vào thi
             </Button>

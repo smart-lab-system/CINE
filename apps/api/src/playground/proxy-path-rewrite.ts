@@ -76,7 +76,9 @@ export function rewriteSetCookieHeader(slug: string, cookie: string): string {
 
 const ATTR_URL_RE =
   /\b((?:href|src|action|poster|formaction|data-src|data-href)\s*=\s*)(["'])([^"']*)\2/gi;
+const SRCSET_RE = /\b(srcset\s*=\s*)(["'])([^"']*)\2/gi;
 const CSS_URL_RE = /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi;
+const CSS_IMPORT_RE = /@import\s+(['"])([^'"]+)\1/gi;
 
 /** Bust CDN entries that cached Nest 404 before the catch-all route was fixed. */
 const PG_ASSET_BUST = 'pg=1';
@@ -87,6 +89,24 @@ function withCacheBust(url: string): string {
   return url.includes('?') ? `${url}&${PG_ASSET_BUST}` : `${url}?${PG_ASSET_BUST}`;
 }
 
+function rewriteSrcsetValue(
+  value: string,
+  slug: string,
+  localHostPort?: number | null,
+): string {
+  return value
+    .split(',')
+    .map((part) => {
+      const trimmed = part.trim();
+      if (!trimmed) return part;
+      const match = trimmed.match(/^(\S+)(.*)$/);
+      if (!match) return part;
+      const next = withCacheBust(rewriteAbsoluteUrl(slug, match[1], localHostPort));
+      return `${next}${match[2]}`;
+    })
+    .join(', ');
+}
+
 export function rewriteHtmlBody(
   html: string,
   slug: string,
@@ -95,6 +115,10 @@ export function rewriteHtmlBody(
   return html
     .replace(ATTR_URL_RE, (_m, attr: string, quote: string, value: string) => {
       const next = withCacheBust(rewriteAbsoluteUrl(slug, value, localHostPort));
+      return `${attr}${quote}${next}${quote}`;
+    })
+    .replace(SRCSET_RE, (_m, attr: string, quote: string, value: string) => {
+      const next = rewriteSrcsetValue(value, slug, localHostPort);
       return `${attr}${quote}${next}${quote}`;
     })
     .replace(CSS_URL_RE, (_m, quote: string, value: string) => {
@@ -108,20 +132,53 @@ export function rewriteCssBody(
   slug: string,
   localHostPort?: number | null,
 ): string {
-  return css.replace(CSS_URL_RE, (_m, quote: string, value: string) => {
+  const withImports = css.replace(CSS_IMPORT_RE, (_m, quote: string, value: string) => {
+    const next = rewriteAbsoluteUrl(slug, value.trim(), localHostPort);
+    return `@import ${quote}${next}${quote}`;
+  });
+  return withImports.replace(CSS_URL_RE, (_m, quote: string, value: string) => {
     const next = rewriteAbsoluteUrl(slug, value.trim(), localHostPort);
     return `url(${quote}${next}${quote})`;
   });
 }
 
 /**
- * React Router (minified) defaults `basename` to `"/"`. Under `/pg/{slug}` the
- * SPA must use that prefix or every route (`/Home`, …) fails to match → blank root.
+ * Đường dẫn file tĩnh trong chuỗi JS (`"/assets/index.js"`, `"/css/app.css"`).
+ * Không đụng route không đuôi (`"/Home"`) - basename của router xử lý phần đó.
+ */
+export function isRewritableAssetPath(path: string): boolean {
+  if (!path.startsWith('/') || path.startsWith('//') || path.startsWith('/pg/')) return false;
+  if (/^\/(assets|static|css|js|img|images|image|fonts|font|media|public|dist|uploads)\//i.test(path)) {
+    return true;
+  }
+  return /\.(?:css|js|mjs|cjs|png|jpe?g|gif|svg|webp|ico|avif|woff2?|ttf|otf|eot|mp4|webm|json|map|html?)(?:[?#]|$)/i.test(
+    path,
+  );
+}
+
+/**
+ * React Router mặc định `basename` là `"/"`. Dưới `/pg/{slug}` route không khớp
+ * nên trang trắng hoặc mất layout. Asset tuyệt đối trong bundle cũng phải cùng prefix.
  */
 export function rewriteJsBody(js: string, slug: string): string {
   const prefix = publicPgPrefix(slug);
-  // Router default: basename:i="/"  (and similar single-letter minified bindings)
-  return js.replace(/basename:([A-Za-z_$][\w$]*)="\/"/g, `basename:$1="${prefix}"`);
+  let out = js.replace(
+    /basename:([A-Za-z_$][\w$]*)=(["'])\/\2/g,
+    (_m, ident: string, quote: string) => `basename:${ident}=${quote}${prefix}${quote}`,
+  );
+  out = out.replace(
+    /basename\s*:\s*(["'])\/\1/g,
+    (_m, quote: string) => `basename:${quote}${prefix}${quote}`,
+  );
+  out = out.replace(
+    /(["'`])(\/(?!\/|pg\/)[^"'`\\\r\n]+)\1/g,
+    (full, quote: string, path: string) => {
+      if (!isRewritableAssetPath(path)) return full;
+      if (path === prefix || path.startsWith(`${prefix}/`)) return full;
+      return `${quote}${prefix}${path}${quote}`;
+    },
+  );
+  return out;
 }
 
 export function shouldRewriteBody(

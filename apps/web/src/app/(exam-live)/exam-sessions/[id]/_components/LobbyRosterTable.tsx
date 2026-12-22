@@ -27,9 +27,12 @@ import {
   filterLobbyRows,
   matchesLobbySearch,
   ROOM_STATUS_LABEL,
+  rosterApprovalNote,
+  sharedMachineNote,
   type LobbyRosterFilter,
   type LobbyRosterRow,
 } from '@/lib/lobby-roster';
+import type { SharedMachineGroup } from '@/lib/api/attendance';
 import { NARROW_LIST_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import type { DeliverableColumn, DeliverableState } from '@/lib/submission-rows';
 import { cn } from '@/lib/utils';
@@ -62,6 +65,8 @@ const FILTERS: { id: LobbyRosterFilter; label: string }[] = [
   { id: 'present', label: 'Có mặt' },
   { id: 'absent', label: 'Vắng mặt' },
   { id: 'makeup', label: 'Thi bổ sung' },
+  { id: 'outside_room', label: 'Thi ngoài phòng' },
+  { id: 'shared_machine', label: 'Nghi ngờ cùng máy' },
   { id: 'not_submitted', label: 'Chưa nộp' },
 ];
 
@@ -119,10 +124,13 @@ export function LobbyRosterTable({
 }: LobbyRosterTableProps) {
   const isNarrow = useMediaQuery(NARROW_LIST_QUERY);
   const [selectedStudentMssv, setSelectedStudentMssv] = useState<string | null>(null);
+  const [selectedSharedMachine, setSelectedSharedMachine] = useState<SharedMachineGroup | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const closingStudentMssvRef = useRef<string | null>(null);
 
-  const hasMakeup = rows.some((row) => row.roomStatus === 'makeup');
+  const hasMakeup = rows.some((row) => Boolean(row.makeupFromClass));
+  const hasOutsideRoom = rows.some((row) => Boolean(row.outsideRoomApproval));
+  const hasSharedMachine = rows.some((row) => Boolean(row.sharedMachine));
   const showRemoveColumn =
     canRemoveManual && rows.some((row) => row.rosterSource === 'manual');
   const visibleRows = useMemo(
@@ -223,6 +231,12 @@ export function LobbyRosterTable({
               if (item.id === 'makeup' && !hasMakeup) {
                 return null;
               }
+              if (item.id === 'outside_room' && !hasOutsideRoom) {
+                return null;
+              }
+              if (item.id === 'shared_machine' && !hasSharedMachine) {
+                return null;
+              }
               const active = filter === item.id;
               return (
                 <Button
@@ -287,6 +301,7 @@ export function LobbyRosterTable({
             onRemoveManual={onRemoveManual}
             viewButtonDomId={viewButtonDomId}
             onSelectStudent={setSelectedStudentMssv}
+            onSelectSharedMachine={setSelectedSharedMachine}
           />
         </div>
       ) : (
@@ -328,7 +343,10 @@ export function LobbyRosterTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {visibleRows.map((row) => (
+            {visibleRows.map((row) => {
+              const supplementaryNote = rosterApprovalNote(row);
+              const machineNote = sharedMachineNote(row);
+              return (
               <TableRow key={row.studentMssv}>
                 <TableCell className="font-medium text-foreground">{row.fullName}</TableCell>
                 <TableCell className="font-mono text-muted-foreground">{row.studentMssv}</TableCell>
@@ -349,10 +367,26 @@ export function LobbyRosterTable({
                         Lớp gốc: {row.makeupFromClass}
                       </Badge>
                     )}
-                    {row.rosterSource === 'manual' ? (
-                      <Badge variant="outline" className="w-fit">
-                        Thêm tay
+                    {row.outsideRoomApproval && (
+                      <Badge variant="warning" className="w-fit whitespace-normal">
+                        Đã duyệt thi ngoài phòng: {row.outsideRoomApproval.hostname} · {row.outsideRoomApproval.roomName}
                       </Badge>
+                    )}
+                    {supplementaryNote ? (
+                      <Badge variant="outline" className="w-fit whitespace-normal">
+                        {supplementaryNote}
+                      </Badge>
+                    ) : null}
+                    {machineNote && row.sharedMachine ? (
+                      <button
+                        type="button"
+                        className="w-fit text-left"
+                        onClick={() => setSelectedSharedMachine(row.sharedMachine ?? null)}
+                      >
+                        <Badge variant="destructive" className="w-fit whitespace-normal">
+                          {machineNote}
+                        </Badge>
+                      </button>
                     ) : null}
                   </div>
                 </TableCell>
@@ -439,10 +473,72 @@ export function LobbyRosterTable({
                   </TableCell>
                 ) : null}
               </TableRow>
-            ))}
+              );
+            })}
           </TableBody>
         </Table>
       )}
+
+      <Dialog
+        open={selectedSharedMachine !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedSharedMachine(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Nghi ngờ cùng máy</DialogTitle>
+            <DialogDescription>
+              Tín hiệu để kiểm tra lại, không phải kết luận làm bài hộ.
+            </DialogDescription>
+          </DialogHeader>
+          {selectedSharedMachine && (
+            <div className="space-y-3 text-small">
+              <p>
+                Máy:{' '}
+                <span className="font-medium text-foreground">
+                  {[selectedSharedMachine.seatLabel, selectedSharedMachine.hostname]
+                    .filter(Boolean)
+                    .join(' · ') || 'Chưa rõ'}
+                </span>
+              </p>
+              {selectedSharedMachine.roomName && (
+                <p>Phòng: {selectedSharedMachine.roomName}</p>
+              )}
+              <ul className="space-y-2">
+                {selectedSharedMachine.students.map((student) => {
+                  const row = rows.find(
+                    (item) => item.studentMssv.toLowerCase() === student.mssv.toLowerCase(),
+                  );
+                  const filenames = Object.values(row?.byDeliverable ?? {})
+                    .map((cell) => cell?.filename)
+                    .filter((name): name is string => Boolean(name));
+                  return (
+                    <li key={student.mssv} className="rounded-md border border-border p-3">
+                      <p className="font-medium text-foreground">
+                        {student.name}{' '}
+                        <span className="font-mono text-muted-foreground">{student.mssv}</span>
+                      </p>
+                      <p className="text-muted-foreground">
+                        {student.connected ? 'Đang kết nối' : 'Không kết nối'}
+                        {student.firstJoinedAt
+                          ? ` · Vào lúc ${formatAttendanceTime(student.firstJoinedAt)}`
+                          : ''}
+                        {student.seatLabel ? ` · Ghế {SOMAY}: ${student.seatLabel}` : ''}
+                      </p>
+                      {filenames.length > 0 && (
+                        <p className="mt-1 font-mono text-caption text-muted-foreground">
+                          {filenames.join(', ')}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={selectedStudent !== null}

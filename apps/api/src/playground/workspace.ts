@@ -42,6 +42,7 @@ const STATIC_ASSET_EXT = new Set([
   '.woff',
   '.woff2',
   '.ttf',
+  '.otf',
   '.eot',
   '.map',
 ]);
@@ -170,6 +171,8 @@ export function allowInZip(
       return true;
     }
     if (/(^|\/)(node_modules|dist|\.git)(\/|$)/i.test(path)) return false;
+    // Vite đọc VITE_* lúc build. Thiếu .env thì ảnh, API và cờ giao diện rơi về mặc định.
+    if (base === '.env' || base.startsWith('.env.')) return true;
     if (opts.expressMode) {
       return (
         EXPRESS_EXT.has(ext) ||

@@ -17,10 +17,10 @@ import {
   useFinalizeExamSession,
   useOpenSession,
   useRecollect,
+  useRefreshAfterAccessApproval,
   useRemoveSessionRosterStudent,
   useSubmissions,
 } from '@/hooks/useExamSession';
-import { useTeachingClasses } from '@/hooks/useTeaching';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -154,6 +154,7 @@ export default function ExamSessionLobbyPage() {
   const openSession = useOpenSession(examSessionId);
   const removeManualRoster = useRemoveSessionRosterStudent(examSessionId);
   const refetchAttendance = attendance.refetch;
+  const refreshAfterAccessApproval = useRefreshAfterAccessApproval(examSessionId);
 
   const [liveSubmissions, setLiveSubmissions] = useState<LiveSubmissionMap>({});
   const [rosterFilter, setRosterFilter] = useState<LobbyRosterFilter>('all');
@@ -170,14 +171,6 @@ export default function ExamSessionLobbyPage() {
   // written synchronously inside a socket callback and never needs to
   // trigger a render on its own.
   const knownAccessRequestIds = useRef<Set<string>>(new Set());
-  const teachingClasses = useTeachingClasses();
-  // MỌI lớp của giảng viên, không lọc. Trước đây danh sách này lọc theo tên
-  // môn, và vì tên môn là chuỗi tự do nên gõ lệch một ký tự là lớp biến mất
-  // khỏi ô chọn - ngay trên đường duyệt thi bù, nơi chọn đúng lớp gốc quyết
-  // định bài của em về tay ai. Hệ thống phục vụ một môn, nên phép lọc đó chỉ
-  // còn khả năng giấu lớp chứ không còn khả năng lọc.
-  const classesForThisCourse = teachingClasses.data ?? [];
-
   /**
    * A room of forty agents joins in a burst, and each join is one event. A
    * refetch per event would be forty requests for one answer, so they
@@ -298,9 +291,16 @@ export default function ExamSessionLobbyPage() {
       knownAccessRequestIds.current.add(payload.requestId);
       setPendingAccessRequests((prev) => [...prev, payload]);
       toast.warning(`${payload.fullName} (MSSV ${payload.studentId}) xin vào phiên thi`, {
-        description: payload.reason,
+        description: payload.outsideRoom
+          ? `Máy ${payload.outsideRoom.hostname} · Phòng ${payload.outsideRoom.roomName} - ${payload.reason}`
+          : payload.reason,
         duration: 10_000,
       });
+    }
+
+    function handleAccessResolved({ requestId, approved }: { requestId: string; approved: boolean }) {
+      setPendingAccessRequests((prev) => prev.filter((request) => request.requestId !== requestId));
+      if (approved) refreshAfterAccessApproval();
     }
 
     socket.on('connect', handleConnect);
@@ -309,6 +309,7 @@ export default function ExamSessionLobbyPage() {
     socket.on('lobby:submission_status', handleSubmissionStatus);
     socket.on('exam:finalize', handleExamFinalize);
     socket.on('lobby:access_request', handleAccessRequest);
+    socket.on('lobby:access_request_resolved', handleAccessResolved);
     socket.on('teacher:subscribe:error', handleSubscribeError);
 
     // UNAUTHORIZED is the one code here that is usually recoverable, and it
@@ -347,6 +348,7 @@ export default function ExamSessionLobbyPage() {
       socket.off('lobby:submission_status', handleSubmissionStatus);
       socket.off('exam:finalize', handleExamFinalize);
       socket.off('lobby:access_request', handleAccessRequest);
+      socket.off('lobby:access_request_resolved', handleAccessResolved);
       socket.off('teacher:subscribe:error', handleSubscribeError);
       // Disconnect on unmount, not just remove listeners - see
       // lib/socket.ts's comment on why this page owns the connect/
@@ -354,7 +356,7 @@ export default function ExamSessionLobbyPage() {
       // leave just this session's room otherwise).
       socket.disconnect();
     };
-  }, [examSessionId, refetchSession, scheduleAttendanceRefetch]);
+  }, [examSessionId, refetchSession, refreshAfterAccessApproval, scheduleAttendanceRefetch]);
 
   const deliverables = useMemo(
     () =>
@@ -425,7 +427,10 @@ export default function ExamSessionLobbyPage() {
     let notJoinedCount = 0;
     let absentCount = 0;
     let makeupCount = 0;
+    let sharedMachineCount = 0;
     for (const row of lobbyRows) {
+      if (row.makeupFromClass) makeupCount += 1;
+      if (row.sharedMachine) sharedMachineCount += 1;
       switch (row.roomStatus) {
         case 'present':
           presentCount += 1;
@@ -436,14 +441,11 @@ export default function ExamSessionLobbyPage() {
         case 'absent':
           absentCount += 1;
           break;
-        case 'makeup':
-          makeupCount += 1;
-          break;
         default:
           break;
       }
     }
-    return { presentCount, notJoinedCount, absentCount, makeupCount };
+    return { presentCount, notJoinedCount, absentCount, makeupCount, sharedMachineCount };
   }, [lobbyRows]);
 
   // Ai CÓ MẶT - `rows` là hợp của roster và người đã nộp, nên nó cũng
@@ -452,9 +454,9 @@ export default function ExamSessionLobbyPage() {
   const attendedMssv = useMemo(
     () =>
       new Set(
-        [...(attendance.data?.present ?? []), ...(attendance.data?.makeup ?? [])].map(
-          (student) => student.mssv,
-        ),
+        [...(attendance.data?.present ?? []), ...(attendance.data?.makeup ?? [])]
+          .filter((student) => student.connected)
+          .map((student) => student.mssv),
       ),
     [attendance.data],
   );
@@ -770,7 +772,6 @@ export default function ExamSessionLobbyPage() {
           <>
             <AccessRequestPanel
               requests={pendingAccessRequests}
-              classes={classesForThisCourse}
               onResolved={(requestId) => {
                 knownAccessRequestIds.current.delete(requestId);
                 setPendingAccessRequests((prev) => prev.filter((r) => r.requestId !== requestId));
@@ -798,6 +799,7 @@ export default function ExamSessionLobbyPage() {
               notJoinedCount={statusCounts.notJoinedCount}
               absentCount={statusCounts.absentCount}
               makeupCount={statusCounts.makeupCount}
+              sharedMachineCount={statusCounts.sharedMachineCount}
               fullySubmitted={fullySubmitted}
               notSubmitted={notSubmitted}
               invalidCount={invalidCount}

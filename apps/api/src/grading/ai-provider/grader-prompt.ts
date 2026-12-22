@@ -1,6 +1,12 @@
-import { GradingQsApproachHint, GradingRubricCriterion } from './ai-grading-provider';
-import { SYSTEM_DELIMITER_RULE, wrapSubmission } from '../harness/submission-envelope';
-import { Anchor } from './anchor.types';
+import {
+  GradingQsApproachHint,
+  GradingRubricCriterion,
+} from "./ai-grading-provider";
+import {
+  SYSTEM_DELIMITER_RULE,
+  wrapSubmission,
+} from "../harness/submission-envelope";
+import { Anchor } from "./anchor.types";
 
 /**
  * Ghép context cho Grader, xếp theo BA LỚP CACHE lồng nhau.
@@ -25,15 +31,15 @@ import { Anchor } from './anchor.types';
  * `cacheReadTokens` về 0 giữa lượt thì mới nâng, và tra giá trước.
  */
 
-const CACHE_CONTROL = { type: 'ephemeral' as const };
+const CACHE_CONTROL = { type: "ephemeral" as const };
 
 /** Khối nội dung gửi đi. Giữ kiểu tối giản để file này không phụ thuộc SDK. */
 export type PromptBlock =
-  | { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }
+  | { type: "text"; text: string; cache_control?: { type: "ephemeral" } }
   | {
-      type: 'document';
-      source: { type: 'base64'; media_type: 'application/pdf'; data: string };
-      cache_control?: { type: 'ephemeral' };
+      type: "document";
+      source: { type: "base64"; media_type: "application/pdf"; data: string };
+      cache_control?: { type: "ephemeral" };
     };
 
 export interface GraderPromptInput {
@@ -76,22 +82,22 @@ export interface GraderPrompt {
  * thống; mỗi giá trị động lọt vào đây là cả ba lớp cache sập.
  */
 const SYSTEM_RULES = [
-  'Bạn chấm bài thi theo rubric của giảng viên.',
-  '',
-  'QUY TẮC TRẢ LỜI',
-  '- Với MỖI tiêu chí, đưa ra verdict: met / partially_met / not_met.',
-  '- Với MỖI tiêu chí, trích NGUYÊN VĂN đoạn trong bài làm chứng minh cho',
-  '  verdict đó. Trích đúng từng chữ, không diễn đạt lại, không tóm tắt.',
-  '- Nếu sinh viên KHÔNG hề đề cập tiêu chí đó, để trích dẫn RỖNG. Đừng bịa',
-  '  một đoạn không có trong bài — dẫn chứng bịa bị phát hiện bằng máy, và',
-  '  nó làm hỏng toàn bộ lượt chấm.',
-  '- Liệt kê vào uncoveredContent những đoạn trong bài làm không thuộc tiêu',
-  '  chí nào. Đây là chỗ để ghi nhận một em trả lời đúng theo hướng khác.',
-  '',
-  'KHÔNG cho điểm số. Không tính tổng. Hệ thống tự tính điểm từ verdict.',
-  '',
+  "Bạn chấm bài thi theo rubric của giảng viên.",
+  "",
+  "QUY TẮC TRẢ LỜI",
+  "- Với MỖI tiêu chí, đưa ra verdict: met / partially_met / not_met.",
+  "- Với MỖI tiêu chí, trích NGUYÊN VĂN đoạn trong bài làm chứng minh cho",
+  "  verdict đó. Trích đúng từng chữ, không diễn đạt lại, không tóm tắt.",
+  "- Nếu sinh viên KHÔNG hề đề cập tiêu chí đó, để trích dẫn RỖNG. Đừng bịa",
+  "  một đoạn không có trong bài - dẫn chứng bịa bị phát hiện bằng máy, và",
+  "  nó làm hỏng toàn bộ lượt chấm.",
+  "- Liệt kê vào uncoveredContent những đoạn trong bài làm không thuộc tiêu",
+  "  chí nào. Đây là chỗ để ghi nhận một em trả lời đúng theo hướng khác.",
+  "",
+  "KHÔNG cho điểm số. Không tính tổng. Hệ thống tự tính điểm từ verdict.",
+  "",
   SYSTEM_DELIMITER_RULE,
-].join('\n');
+].join("\n");
 
 function renderRubric(criteria: GradingRubricCriterion[]): string {
   // Sắp theo `id` để thứ tự TẤT ĐỊNH. Đầu vào tới từ một câu query có
@@ -100,41 +106,43 @@ function renderRubric(criteria: GradingRubricCriterion[]): string {
   // được hai chuyện với nhau.
   const sorted = [...criteria].sort((a, b) => a.id.localeCompare(b.id));
   return [
-    '<rubric>',
+    "<rubric>",
     ...sorted.map(
-      (c) => `  <criterion id="${c.id}" maxPoints="${c.maxPoints}">${c.description}</criterion>`,
+      (c) =>
+        `  <criterion id="${c.id}" maxPoints="${c.maxPoints}">${c.description}</criterion>`,
     ),
-    '</rubric>',
-  ].join('\n');
+    "</rubric>",
+  ].join("\n");
 }
 
-function renderQsApproaches(approaches: GradingQsApproachHint[] | undefined): string {
-  if (!approaches || approaches.length === 0) return '';
+function renderQsApproaches(
+  approaches: GradingQsApproachHint[] | undefined,
+): string {
+  if (!approaches || approaches.length === 0) return "";
   const sorted = [...approaches].sort((a, b) => a.key.localeCompare(b.key));
   return [
-    '<solution_approaches>',
-    'Rubric Question-Specific: bài làm theo ĐÚNG MỘT cách giải dưới đây.',
-    'Đặt selectedApproachKey = key của cách giải khớp nhất với bài làm.',
-    'Vẫn chấm verdict cho MỌI tiêu chí (bước); hệ thống chỉ lấy điểm của cách giải đã chọn.',
+    "<solution_approaches>",
+    "Rubric Question-Specific: bài làm theo ĐÚNG MỘT cách giải dưới đây.",
+    "Đặt selectedApproachKey = key của cách giải khớp nhất với bài làm.",
+    "Vẫn chấm verdict cho MỌI tiêu chí (bước); hệ thống chỉ lấy điểm của cách giải đã chọn.",
     ...sorted.map((a) => `  <approach key="${a.key}">${a.name}</approach>`),
-    '</solution_approaches>',
-  ].join('\n');
+    "</solution_approaches>",
+  ].join("\n");
 }
 
 function renderModelAnswerFiles(
   files: Array<{ path: string; text: string }> | undefined,
 ): string {
-  if (!files || files.length === 0) return '';
+  if (!files || files.length === 0) return "";
   const sorted = [...files].sort((a, b) => a.path.localeCompare(b.path));
   return [
-    '<model_answer_files>',
-    'Đáp án mẫu (gói file / zip). Dùng để đối chiếu bài làm.',
+    "<model_answer_files>",
+    "Đáp án mẫu (gói file / zip). Dùng để đối chiếu bài làm.",
     ...sorted.map(
-      (f) =>
-        `<file path="${f.path.replace(/"/g, '')}">\n${f.text}\n</file>`,
+      (f) => `<file path="${f.path.replace(/"/g, "")}">\n${f.text}\n</file>`,
     ),
-    '</model_answer_files>',
-  ].join('\n');
+    "</model_answer_files>",
+  ].join("\n");
 }
 
 /**
@@ -172,29 +180,32 @@ function renderModelAnswerFiles(
  * chỗ khác nhau, chứ không phải một chỗ làm sai.
  */
 function escapeXml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 function renderAnchors(anchors: Anchor[] | undefined): string {
   if (!anchors || anchors.length === 0) {
-    return '';
+    return "";
   }
   return [
-    '<teacher_corrections>',
-    'Những lần giảng viên này SỬA phán đoán của hệ thống ở chính rubric trên.',
-    'Dùng chúng để hiểu chuẩn chấm của thầy/cô, KHÔNG phải để kết luận rằng',
-    'mọi phán đoán của hệ thống đều sai.',
+    "<teacher_corrections>",
+    "Những lần giảng viên này SỬA phán đoán của hệ thống ở chính rubric trên.",
+    "Dùng chúng để hiểu chuẩn chấm của thầy/cô, KHÔNG phải để kết luận rằng",
+    "mọi phán đoán của hệ thống đều sai.",
     ...anchors.map((a) =>
       [
         `  <correction criterion="${escapeXml(a.criterionId)}">`,
         `    <excerpt>${escapeXml(a.studentExcerpt)}</excerpt>`,
         `    <system_said>${escapeXml(a.aiVerdict)}</system_said>`,
         `    <teacher_said>${escapeXml(a.teacherVerdict)}</teacher_said>`,
-        '  </correction>',
-      ].join('\n'),
+        "  </correction>",
+      ].join("\n"),
     ),
-    '</teacher_corrections>',
-  ].join('\n');
+    "</teacher_corrections>",
+  ].join("\n");
 }
 
 export function buildGraderPrompt(input: GraderPromptInput): GraderPrompt {
@@ -218,14 +229,14 @@ export function buildGraderPrompt(input: GraderPromptInput): GraderPrompt {
   // được — cache lớp ② chỉ hữu ích khi hai phiên cùng môn được chấm cách
   // nhau dưới 5 phút, và đó là ca hiếm.
   userContent.push({
-    type: 'text',
+    type: "text",
     text: [
       renderQsApproaches(input.qsApproaches),
       renderRubric(input.criteria),
       renderAnchors(input.anchors),
     ]
       .filter(Boolean)
-      .join('\n\n'),
+      .join("\n\n"),
     cache_control: CACHE_CONTROL,
   });
 
@@ -235,53 +246,55 @@ export function buildGraderPrompt(input: GraderPromptInput): GraderPrompt {
   // PDF: document block, KHÔNG trích text — sơ đồ/công thức mất nếu chỉ lấy chữ.
   if (input.questionText) {
     userContent.push({
-      type: 'text',
+      type: "text",
       text: `<exam_question>\n${input.questionText}\n</exam_question>`,
     });
   }
   if (input.questionPdf) {
     userContent.push({
-      type: 'document',
+      type: "document",
       source: {
-        type: 'base64',
-        media_type: 'application/pdf',
-        data: input.questionPdf.toString('base64'),
+        type: "base64",
+        media_type: "application/pdf",
+        data: input.questionPdf.toString("base64"),
       },
     });
   }
   if (input.modelAnswerPdf) {
     userContent.push({
-      type: 'document',
+      type: "document",
       source: {
-        type: 'base64',
-        media_type: 'application/pdf',
-        data: input.modelAnswerPdf.toString('base64'),
+        type: "base64",
+        media_type: "application/pdf",
+        data: input.modelAnswerPdf.toString("base64"),
       },
     });
   }
 
   const filesBlock = renderModelAnswerFiles(input.modelAnswerFiles);
   if (filesBlock) {
-    userContent.push({ type: 'text', text: filesBlock });
+    userContent.push({ type: "text", text: filesBlock });
   }
 
   // Khối này LUÔN tồn tại, kể cả khi rỗng: nó mang breakpoint ③, và một
   // breakpoint chỉ đặt-khi-có-ghi-chú sẽ làm hai phiên giống nhau có hai
   // hình dạng prompt khác nhau.
   userContent.push({
-    type: 'text',
+    type: "text",
     text: input.modelAnswerNote
       ? `<teacher_note>\n${input.modelAnswerNote}\n</teacher_note>`
-      : '<teacher_note/>',
+      : "<teacher_note/>",
     cache_control: CACHE_CONTROL,
   });
 
   // Phần BIẾN THIÊN — sau mọi breakpoint. Mã định danh nằm ở đây, không
   // bao giờ ở system prompt.
-  userContent.push({ type: 'text', text: envelope.wrapped });
+  userContent.push({ type: "text", text: envelope.wrapped });
 
   return {
-    system: [{ type: 'text', text: SYSTEM_RULES, cache_control: CACHE_CONTROL }],
+    system: [
+      { type: "text", text: SYSTEM_RULES, cache_control: CACHE_CONTROL },
+    ],
     userContent,
     nonce: envelope.nonce,
     injectionSuspected: envelope.injectionSuspected,

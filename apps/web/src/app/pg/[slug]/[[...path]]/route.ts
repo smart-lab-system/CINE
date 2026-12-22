@@ -102,6 +102,16 @@ async function proxyToApi(
   outHeaders.set('cache-control', 'no-store');
   outHeaders.delete('etag');
   outHeaders.delete('expires');
+  // CSP của API chặn script CDN và ảnh ngoài origin - bài làm mất giao diện.
+  for (const name of [
+    'content-security-policy',
+    'content-security-policy-report-only',
+    'x-content-security-policy',
+    'cross-origin-embedder-policy',
+    'cross-origin-opener-policy',
+  ]) {
+    outHeaders.delete(name);
+  }
 
   return new Response(upstream.body, {
     status: upstream.status,

@@ -30,7 +30,12 @@ import { TeacherSubscribeDto } from './dto/teacher-subscribe.dto';
 import { ExamSessionService } from './exam-session.service';
 import { ExamFinalizeReason, ExamSessionEvents } from './exam-session.events';
 import { EnrollmentService } from '../course/enrollment.service';
-import { AccessRequestStore } from './access-request.store';
+import {
+  AccessRequestCandidate,
+  AccessRequestStore,
+  lobbyAccessRequest,
+  matchesOutsideRoomApproval,
+} from './access-request.store';
 import { AgentJoinLockStore } from './agent-join-lock.store';
 import { AttendanceService } from '../agent-connection/attendance.service';
 import { StorageService } from '../storage/storage.service';
@@ -129,7 +134,11 @@ type AgentJoinErrorCode =
   // Khác SESSION_NOT_ACTIVE ở chỗ nó là việc của GIẢNG VIÊN, không
   // phải của đồng hồ — nên thông điệp nói đúng nút cần bấm.
   | 'SESSION_NOT_OPEN'
-  | 'RATE_LIMITED';
+  | 'RATE_LIMITED'
+  | 'OUTSIDE_ROOM_APPROVAL_REQUIRED'
+  // Máy không thuộc phòng catalog của phiên (roomId). Phiên chỉ có
+  // roomName cũ không có roomId thì bỏ qua bước này.
+  | 'MACHINE_NOT_IN_ROOM';
 
 interface AgentJoinError {
   code: AgentJoinErrorCode;
@@ -250,6 +259,8 @@ export class ExamSessionGateway
   >();
   private readonly roomCodeCache = new Map<string, { value: string; expiresAt: number }>();
   private readonly inFlightRoomCode = new Map<string, Promise<string>>();
+  private readonly roomCache = new Map<string, { value: RoomEntity | null; expiresAt: number }>();
+  private readonly inFlightRoom = new Map<string, Promise<RoomEntity | null>>();
   private readonly materialCountCache = new Map<string, { value: number; expiresAt: number }>();
   private readonly inFlightMaterialCount = new Map<string, Promise<number>>();
 
@@ -358,6 +369,8 @@ export class ExamSessionGateway
       return;
     }
 
+    delete client.data.accessRequestCandidate;
+
     // `plainToInstance`/`validate()` assume an object to walk — a
     // string/number/array/null payload (`socket.emit('agent:join',
     // 'foo')`) isn't one, and `validate()` throws a raw TypeError on it
@@ -445,22 +458,83 @@ export class ExamSessionGateway
       return;
     }
 
+    let sessionComputer: ComputerEntity | undefined;
+    if (session.roomId) {
+      const matches = await this.findComputers(dto);
+      // Chỉ đề nghị ngoại lệ nếu xác định được đúng một máy hoạt động ở phòng khác.
+      sessionComputer = matches.find((pc) => pc.roomId === session.roomId);
+      if (!sessionComputer && matches.length === 1 && matches[0].status === 'active') {
+        sessionComputer = matches[0];
+      }
+      if (!sessionComputer) {
+        this.logger.warn(
+          `agent:join refused: machine is not in session ${session.id} room ${session.roomId}`,
+        );
+        this.emitJoinError(
+          client,
+          'MACHINE_NOT_IN_ROOM',
+          'Máy này không thuộc phòng của phiên thi. Hãy dùng đúng máy đã đăng ký trong phòng.',
+        );
+        return;
+      }
+    }
+
     // Security rule 1, hỏi ẢNH CHỐT của phiên này.
     // Tìm dòng của sinh viên trước: có dòng nghĩa là ảnh chốt chắc chắn đã
     // tồn tại, tiết kiệm 1 truy vấn COUNT(*) cho mỗi lượt join hợp lệ. Chỉ
     // gọi isFrozen khi không tìm thấy dòng để phân biệt SESSION_NOT_OPEN
     // với NOT_ENROLLED.
     const enrollment = await this.sessionRoster.findEntry(session.id, dto.studentId);
-    if (!enrollment) {
-      if (!(await this.sessionRoster.isFrozen(session.id))) {
-        this.logger.warn(`agent:join refused: session ${session.id} chưa đóng băng danh sách dự thi`);
+    if (!enrollment && !(await this.sessionRoster.isFrozen(session.id))) {
+      this.emitJoinError(
+        client,
+        'SESSION_NOT_OPEN',
+        'Phiên chưa được mở. Giảng viên bấm "Mở phiên thi" trước khi sinh viên vào.',
+      );
+      return;
+    }
+
+    if (session.roomId && sessionComputer && sessionComputer.roomId !== session.roomId) {
+      const approved = matchesOutsideRoomApproval(
+        enrollment?.outsideRoomApproval, sessionComputer.id, sessionComputer.roomId, session.roomId,
+      );
+      if (!approved) {
+        const roomName = await this.formatRoomApprovalLabel(sessionComputer.roomId);
+        client.data.accessRequestCandidate = {
+          examSessionId: session.id,
+          studentId: dto.studentId,
+          examRoomId: session.roomId,
+          outsideRoom: {
+            computerId: sessionComputer.id,
+            roomId: sessionComputer.roomId,
+            examRoomId: session.roomId,
+            hostname: sessionComputer.hostname,
+            roomName,
+          },
+          machine: { hostname: sessionComputer.hostname, roomName },
+        } satisfies AccessRequestCandidate;
         this.emitJoinError(
           client,
-          'SESSION_NOT_OPEN',
-          'Phiên chưa được mở. Giảng viên bấm "Mở phiên thi" trước khi sinh viên vào.',
+          'OUTSIDE_ROOM_APPROVAL_REQUIRED',
+          `Máy ${sessionComputer.hostname} thuộc phòng khác.${enrollment ? '' : ' MSSV cũng chưa có trong danh sách dự thi của phiên.'} Hãy gửi yêu cầu để giảng viên xét duyệt.`,
         );
         return;
       }
+    }
+
+    if (!enrollment) {
+      client.data.accessRequestCandidate = {
+        examSessionId: session.id,
+        studentId: dto.studentId,
+        examRoomId: session.roomId,
+        outsideRoom: null,
+        machine: sessionComputer
+          ? {
+              hostname: sessionComputer.hostname,
+              roomName: await this.formatRoomApprovalLabel(sessionComputer.roomId),
+            }
+          : null,
+      } satisfies AccessRequestCandidate;
       this.logger.warn(
         `agent:join refused: ${dto.studentId} is not on session ${session.id} roster`,
       );
@@ -478,23 +552,31 @@ export class ExamSessionGateway
     const [
       deliverablesWithEntries,
       roomCode,
-      location,
       backupAvailable,
       examMaterialCount,
     ] = await Promise.all([
       this.getDeliverablesWithEntriesCached(session.id),
-      this.resolveRoomCodeCached(session.roomId, session.roomName),
-      this.resolveComputerLocation(session.roomId, dto.machineName ?? null),
+      this.resolveRoomCodeCached(sessionComputer?.roomId ?? session.roomId, session.roomName),
       this.checkBackupAvailable(session.id, dto.studentId),
       this.getMaterialCountForAgentCached(session, new Date()),
-      this.attendance.recordJoin(session.id, dto.studentId, session.startTime),
     ]);
 
     // {SOMAY}: ưu tiên Vị trí (computer.location); không có thì mãPhòng_hostname.
     const seatLabel = resolveSeatLabel({
-      location,
+      location: sessionComputer?.location,
       roomCode,
-      hostname: dto.machineName ?? null,
+      hostname: dto.machineName ?? sessionComputer?.hostname ?? null,
+    });
+    // Ghi máy cùng lúc với sự kiện vào phòng: bảng nhật ký không cho UPDATE.
+    await this.attendance.recordJoin(session.id, dto.studentId, session.startTime, {
+      machineId: dto.machineId ?? sessionComputer?.agentMachineId ?? null,
+      hostname: sessionComputer?.hostname ?? dto.machineName ?? null,
+      macAddress: dto.macAddress ?? sessionComputer?.macAddress ?? null,
+      computerId: sessionComputer?.id ?? null,
+      seatLabel,
+      roomName: sessionComputer
+        ? await this.formatRoomApprovalLabel(sessionComputer.roomId)
+        : session.roomName,
     });
 
     // Rendered once, here, and used for both fields of the ack - the agent
@@ -726,13 +808,7 @@ export class ExamSessionGateway
     // teacher who refreshed mid-exam would otherwise never see a student who
     // asked before the reload — and that student waits forever.
     for (const pending of this.accessRequests.listForSession(examSessionId)) {
-      client.emit('lobby:access_request', {
-        requestId: pending.requestId,
-        studentId: pending.studentId,
-        fullName: pending.fullName,
-        reason: pending.reason,
-        requestedAt: pending.requestedAt,
-      });
+      client.emit('lobby:access_request', lobbyAccessRequest(pending));
     }
   }
 
@@ -960,6 +1036,42 @@ export class ExamSessionGateway
     }
   }
 
+  /** Một lần đọc phòng cho cả mã ghế và nhãn duyệt khi nhiều máy vào cùng lúc. */
+  private loadRoomCached(roomId: string): Promise<RoomEntity | null> {
+    const cached = this.roomCache.get(roomId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return Promise.resolve(cached.value);
+    }
+    const existing = this.inFlightRoom.get(roomId);
+    if (existing) {
+      return existing;
+    }
+    const pending = this.rooms
+      .findOne({ where: { id: roomId } })
+      .then((room) => {
+        this.roomCache.set(roomId, {
+          value: room,
+          expiresAt: Date.now() + ExamSessionGateway.SESSION_META_CACHE_TTL_MS,
+        });
+        return room;
+      })
+      .finally(() => {
+        this.inFlightRoom.delete(roomId);
+      });
+    this.inFlightRoom.set(roomId, pending);
+    return pending;
+  }
+
+  /** Nhãn phòng trên ghi chú duyệt: mã · tên catalog. */
+  private async formatRoomApprovalLabel(roomId: string): Promise<string> {
+    const room = await this.loadRoomCached(roomId);
+    if (!room) return 'Phòng đã đăng ký';
+    const code = room.code?.trim();
+    const name = room.name?.trim();
+    if (code && name) return `${code} · ${name}`;
+    return code || name || 'Phòng đã đăng ký';
+  }
+
   /** Mã phòng catalog; không có roomId thì dùng snapshot roomName trên phiên. */
   private async resolveRoomCode(
     roomId: string | null,
@@ -968,27 +1080,39 @@ export class ExamSessionGateway
     if (!roomId) {
       return roomNameFallback;
     }
-    const room = await this.rooms.findOne({ where: { id: roomId } });
+    const room = await this.loadRoomCached(roomId);
     return room?.code?.trim() || roomNameFallback;
   }
 
-  /** Vị trí máy trong danh sách máy tính (room + hostname), hoặc null. */
-  private async resolveComputerLocation(
-    roomId: string | null,
-    hostname: string | null,
-  ): Promise<string | null> {
-    if (!roomId || !hostname?.trim()) {
-      return null;
+  /**
+   * Máy thuộc phòng phiên: khớp agentMachineId, hoặc hostname + MAC.
+   * Cùng luật với `resolveMachineRole` lúc mở Agent.
+   */
+  private async findComputers(dto: AgentJoinDto): Promise<ComputerEntity[]> {
+    const machineId = dto.machineId?.trim() || null;
+    const host = dto.machineName?.trim().toLowerCase() || null;
+    const mac = dto.macAddress?.trim().toLowerCase() || null;
+    if (!machineId && !(host && mac)) {
+      return [];
     }
-    const computer = await this.computers
-      .createQueryBuilder('c')
-      .where('c.room_id = :roomId', { roomId })
-      .andWhere('LOWER(c.hostname) = LOWER(:hostname)', {
-        hostname: hostname.trim(),
-      })
-      .getOne();
-    const location = computer?.location?.trim();
-    return location || null;
+
+    const qb = this.computers.createQueryBuilder('c');
+    if (machineId) {
+      qb.where('c.agent_machine_id = :machineId', { machineId });
+      if (host && mac) {
+        qb.orWhere(
+          'LOWER(c.hostname) = :host AND LOWER(COALESCE(c.mac_address, \'\')) = :mac',
+          { host, mac },
+        );
+      }
+    } else {
+      qb.where(
+        'LOWER(c.hostname) = :host AND LOWER(COALESCE(c.mac_address, \'\')) = :mac',
+        { host, mac },
+      );
+    }
+
+    return qb.getMany();
   }
 
   private isAgentJoinRateLimited(client: Socket): boolean {

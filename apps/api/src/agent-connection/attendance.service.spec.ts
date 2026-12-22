@@ -24,6 +24,7 @@ function createService(mocks: {
   events?: Partial<AgentConnectionEventEntity>[];
   enrollments?: Partial<EnrollmentEntity>[];
   classes?: Partial<ClassEntity>[];
+  submissions?: Partial<SubmissionEntity>[];
   sessionRoster?: Partial<SessionRosterEntity>[];
 }) {
   const eventsRepo = {
@@ -37,7 +38,9 @@ function createService(mocks: {
       mocks.classes ?? [{ id: 'class-main', name: 'Nhóm 01' }],
     ),
   } as unknown as Repository<ClassEntity>;
-  const submissionsRepo = {} as unknown as Repository<SubmissionEntity>;
+  const submissionsRepo = {
+    find: jest.fn().mockResolvedValue(mocks.submissions ?? []),
+  } as unknown as Repository<SubmissionEntity>;
   const sessionRosterRepo = {
     find: jest.fn().mockResolvedValue(mocks.sessionRoster ?? []),
   } as unknown as Repository<SessionRosterEntity>;
@@ -135,7 +138,7 @@ describe('AttendanceService.buildView', () => {
     expect(enrollmentsRepo.find).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps make-up students out of absent/rosterSize and lists them in makeup when connected', async () => {
+  it('keeps make-up students out of absent/rosterSize and lists them in makeup', async () => {
     const { service } = createService({
       classes: [
         { id: 'class-main', name: 'Nhóm 01' },
@@ -153,6 +156,7 @@ describe('AttendanceService.buildView', () => {
           studentName: 'Phạm Thi Bù',
           homeClassId: 'class-other',
           source: 'manual',
+          rosterApproval: { hostname: 'Student02', roomName: 'A1.1 · Phòng máy A1.1' },
         },
       ],
       events: [
@@ -176,5 +180,87 @@ describe('AttendanceService.buildView', () => {
       homeClassName: 'Nhóm N05',
       rosterSource: 'manual',
     });
+    expect(view.rosterApprovals).toEqual({
+      '20000099': { hostname: 'Student02', roomName: 'A1.1 · Phòng máy A1.1' },
+    });
+  });
+
+  it('keeps a disconnected make-up student in makeup so the lobby can show connection status', async () => {
+    const { service } = createService({
+      classes: [
+        { id: 'class-main', name: 'Nhóm 01' },
+        { id: 'class-other', name: 'Nhóm N05' },
+      ],
+      sessionRoster: [
+        {
+          studentMssv: '20000099',
+          studentName: 'Phạm Thi Bù',
+          homeClassId: 'class-other',
+          source: 'manual',
+        },
+      ],
+      events: [
+        {
+          studentMssv: '20000099',
+          eventType: 'connected',
+          joinedLate: false,
+          occurredAt: new Date('2026-12-03T07:01:00.000Z'),
+        },
+        {
+          studentMssv: '20000099',
+          eventType: 'disconnected',
+          joinedLate: false,
+          occurredAt: new Date('2026-12-03T07:20:00.000Z'),
+        },
+      ],
+    });
+
+    const view = await service.buildView(makeSession());
+
+    expect(view.makeup).toHaveLength(1);
+    expect(view.makeup[0]).toMatchObject({
+      mssv: '20000099',
+      connected: false,
+      homeClassName: 'Nhóm N05',
+    });
+    expect(view.absent.map((s) => s.mssv)).not.toContain('20000099');
+  });
+
+  it('groups students who joined from the same machine as a review signal', async () => {
+    const { service } = createService({
+      sessionRoster: [
+        { studentMssv: '20000001', studentName: 'Nguyễn Văn A', homeClassId: 'class-main', source: 'frozen' },
+        { studentMssv: '20000002', studentName: 'Trần Thị B', homeClassId: 'class-main', source: 'frozen' },
+      ],
+      events: [
+        {
+          studentMssv: '20000001',
+          eventType: 'connected',
+          joinedLate: false,
+          occurredAt: new Date('2026-12-03T07:01:00.000Z'),
+          computerId: 'pc-1',
+          hostname: 'Student02',
+          seatLabel: 'P01',
+          roomName: 'A1.1 · Phòng máy A1.1',
+        },
+        {
+          studentMssv: '20000002',
+          eventType: 'connected',
+          joinedLate: false,
+          occurredAt: new Date('2026-12-03T07:02:00.000Z'),
+          computerId: 'pc-1',
+          hostname: 'Student02',
+          seatLabel: 'P01',
+          roomName: 'A1.1 · Phòng máy A1.1',
+        },
+      ],
+    });
+
+    const view = await service.buildView(makeSession());
+    expect(view.sharedMachineGroups).toHaveLength(1);
+    expect(view.sharedMachineGroups?.[0].students.map((student) => student.mssv)).toEqual([
+      '20000001',
+      '20000002',
+    ]);
   });
 });

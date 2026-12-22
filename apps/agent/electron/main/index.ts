@@ -20,6 +20,8 @@ import {
   type IpcMainEvent,
 } from 'electron';
 import { SessionController, type AgentState, type ExamBoundEvent } from '../../src/session-controller';
+import { collectMachineHardware } from '../../src/lab-mgmt/machine-hardware';
+import { getHostname, loadOrCreateMachineId } from '../../src/lab-mgmt/machine-identity';
 import {
   IPC_CHANNELS,
   type JoinRequest,
@@ -183,6 +185,14 @@ function wireController(): SessionController {
     // (written into the workspace itself) tells the student the exact
     // path either way, so this only has to be *somewhere* findable.
     workspaceRoot: app.getPath('documents'),
+    resolveMachineIdentity: async () => {
+      const hw = await collectMachineHardware();
+      return {
+        machineId: loadOrCreateMachineId(app.getPath('userData')),
+        machineName: hw.hostname || getHostname(),
+        macAddress: hw.macAddress,
+      };
+    },
   });
 
   c.on('state', broadcastState);

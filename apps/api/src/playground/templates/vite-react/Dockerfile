@@ -4,7 +4,9 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
 COPY . .
-RUN npm run build
+# `/pg/{slug}/` khi mở từ bài chấm. Mặc định `/` cho preview localhost.
+ARG PLAYGROUND_BASE=/
+RUN if [ "$PLAYGROUND_BASE" = "/" ]; then npm run build; else npm run build -- --base "$PLAYGROUND_BASE"; fi
 
 FROM nginx:alpine
 COPY nginx-spa.conf /etc/nginx/conf.d/default.conf

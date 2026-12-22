@@ -70,15 +70,18 @@ export class SubmissionOverviewService {
         GROUP BY exam_session_id
       ),
       roster_students AS (
-        -- Enrollment khoá theo LỚP từ đợt thu hẹp master data, nên chân
-        -- course_id của phép nối biến mất. exam_session.class_id là NOT
-        -- NULL từ ExpandMasterDataToText, nên không còn phiên nào cho ra
-        -- roster rỗng vì thiếu lớp.
+        SELECT s.id AS exam_session_id, r.student_mssv, r.student_name
+        FROM ${schema}.exam_session s
+        JOIN ${schema}.session_roster r ON r.exam_session_id = s.id
+        WHERE s.teacher_id = $1
+        UNION ALL
+        -- Phiên chưa có danh sách riêng vẫn dùng danh sách lớp.
         SELECT s.id AS exam_session_id, e.student_mssv, e.student_name
         FROM ${schema}.exam_session s
         JOIN ${schema}.enrollment e
           ON e.home_class_id = s.class_id
         WHERE s.teacher_id = $1
+          AND NOT EXISTS (SELECT 1 FROM ${schema}.session_roster r WHERE r.exam_session_id = s.id)
       ),
       attended AS (
         -- Một dòng mỗi (phiên, SV từng kết nối). DISTINCT ở đây là thứ chặn

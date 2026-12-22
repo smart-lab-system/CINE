@@ -213,6 +213,15 @@ export interface SessionControllerOptions {
   archiveVerdictTimeoutMs?: number;
   /** Chỉ test ghi đè. Mặc định 5 giây. */
   archiveVerdictPollMs?: number;
+  /**
+   * Định danh máy gửi kèm `agent:join`. Electron đọc machine-id + MAC;
+   * test có thể bỏ qua, khi đó chỉ gửi hostname như trước.
+   */
+  resolveMachineIdentity?: () => Promise<{
+    machineId?: string;
+    machineName?: string;
+    macAddress?: string;
+  }>;
 }
 
 /**
@@ -258,6 +267,11 @@ export class SessionController extends EventEmitter {
   private workspaceDir: string | null = null;
   private readonly archiveVerdictTimeoutMs: number;
   private readonly archiveVerdictPollMs: number;
+  private readonly resolveMachineIdentity: () => Promise<{
+    machineId?: string;
+    machineName?: string;
+    macAddress?: string;
+  }>;
   /** Tăng mỗi lần `collectAll` bắt đầu. Lượt cũ đang chờ kết luận so với
    *  giá trị này trước khi xoá thư mục (xem `settleWorkspace`). */
   private collectGeneration = 0;
@@ -267,6 +281,9 @@ export class SessionController extends EventEmitter {
     this.backendUrl = options.backendUrl;
     this.workspaceRoot = options.workspaceRoot;
     this.archiveVerdictTimeoutMs = options.archiveVerdictTimeoutMs ?? ARCHIVE_VERDICT_TIMEOUT_MS;
+    this.resolveMachineIdentity =
+      options.resolveMachineIdentity ??
+      (async () => ({ machineName: machineName() }));
     this.archiveVerdictPollMs = options.archiveVerdictPollMs ?? ARCHIVE_VERDICT_POLL_MS;
     // Without this, the renderer's join form never appears: main.ts's
     // `webContents.on('did-finish-load', ...)` only replays a state if
@@ -316,18 +333,30 @@ export class SessionController extends EventEmitter {
       return;
     }
 
-    this.lastJoinPayload = {
-      studentId: payload.studentId,
-      sessionCode: payload.sessionCode,
-      machineName: machineName(),
-    };
-    this.workspaceDir = path.resolve(this.workspaceRoot, WORKSPACE_DIRNAME, payload.studentId);
-
     this.patch({
       studentId: payload.studentId,
       sessionCode: payload.sessionCode,
       joinError: null,
     });
+    void this.beginJoin(payload);
+  }
+
+  private async beginJoin(payload: { studentId: string; sessionCode: string }): Promise<void> {
+    let identity: { machineId?: string; machineName?: string; macAddress?: string } = {};
+    try {
+      identity = await this.resolveMachineIdentity();
+    } catch (error) {
+      this.log(`Không đọc được định danh máy: ${describeError(error)}`);
+    }
+
+    this.lastJoinPayload = {
+      studentId: payload.studentId,
+      sessionCode: payload.sessionCode,
+      machineName: identity.machineName?.trim() || machineName(),
+      machineId: identity.machineId?.trim() || undefined,
+      macAddress: identity.macAddress?.trim() || undefined,
+    };
+    this.workspaceDir = path.resolve(this.workspaceRoot, WORKSPACE_DIRNAME, payload.studentId);
 
     if (!this.socket) {
       this.connectSocket();
@@ -343,8 +372,11 @@ export class SessionController extends EventEmitter {
     }
   }
 
-  /** State f's "Gửi yêu cầu" - the one place a typed name is real input. */
-  sendAccessRequest(payload: { fullName: string; reason: string }): void {
+  sendAccessRequest(payload: { reason: string }): void {
+    if (
+      this.state.joinPhase !== 'access_request_form' &&
+      !(this.state.joinPhase === 'joining' && this.state.joinError?.code === 'OUTSIDE_ROOM_APPROVAL_REQUIRED')
+    ) return;
     if (!this.socket || !this.state.studentId || !this.state.sessionCode) {
       this.setJoinError('ACCESS_REQUEST_FAILED', 'Chưa có phiên kết nối để gửi yêu cầu.');
       return;
@@ -356,7 +388,6 @@ export class SessionController extends EventEmitter {
     void sendAccessRequest(this.socket, {
       sessionCode,
       studentId,
-      fullName: payload.fullName,
       reason: payload.reason,
     })
       .then((ack) => {
@@ -832,8 +863,13 @@ export class SessionController extends EventEmitter {
     const code = error.code;
     const message = typeof error.message === 'string' ? error.message : '(không có thông tin)';
 
+    if (code === 'OUTSIDE_ROOM_APPROVAL_REQUIRED') {
+      this.patch({ joinError: { code, message } });
+      this.sendAccessRequest({ reason: 'Xin dự thi từ máy đã đăng ký thuộc phòng khác.' });
+      return;
+    }
     if (code === 'NOT_ENROLLED') {
-      this.setJoinPhase('access_request_form');
+      this.patch({ joinPhase: 'access_request_form', joinError: { code, message } });
       return;
     }
     if (code === 'RATE_LIMITED') {
