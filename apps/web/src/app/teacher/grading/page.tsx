@@ -19,6 +19,7 @@ import type { MatrixStudentRow } from '@/lib/api/grading-evidence';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useRulesLink } from '@/hooks/useRulesLink';
 import { useSessionOverview } from '@/hooks/useSubmissionOverview';
+import { useSessionRoster } from '@/hooks/useExamSession';
 import { STATE_ORDER, blockers, countStates, leverageOf, stateOf, type SessionState } from '@/lib/session-triage';
 import type { SessionOverviewItem } from '@/lib/api/submissions';
 import { countSystemUngradable } from '@/lib/regrade-triage';
@@ -111,6 +112,7 @@ function SessionScreen({
   viewPrepare: boolean;
 }) {
   const results = useGradingResults(sessionId);
+  const roster = useSessionRoster(sessionId);
   const progress = useGradingProgress(sessionId);
   const online = useOnlineStatus();
   const rulesLink = useRulesLink(session.rubricId);
@@ -132,6 +134,10 @@ function SessionScreen({
   }, [evidenceMatrix.data?.rows]);
 
   const list = results.data ?? [];
+  const studentsWithResults = new Set(list.map((result) => result.studentMssv.toLowerCase()));
+  const rosterStudentsWithoutResults = (roster.data?.students ?? []).filter(
+    (student) => !studentsWithResults.has(student.mssv.toLowerCase()),
+  );
   const counts = countStates(list);
   const needsYou = list.filter((r) => stateOf(r) === 'needsYou');
 
@@ -189,6 +195,24 @@ function SessionScreen({
         evidenceAnomalyCount={evidenceMatrix.data?.anomalies.length ?? 0}
       />
       <RulerOriginNote sessionId={sessionId} />
+
+      {results.isSuccess && rosterStudentsWithoutResults.length > 0 && (
+        <section className="rounded-lg border border-border p-4" aria-label="Sinh viên chưa có kết quả chấm">
+          <h2 className="font-semibold">
+            Sinh viên chưa có kết quả chấm ({rosterStudentsWithoutResults.length})
+          </h2>
+          <ul className="mt-2 space-y-1 text-small">
+            {rosterStudentsWithoutResults.map((student) => (
+              <li key={student.mssv}>
+                <Link className="underline" href={`/teacher/submissions/${sessionId}?student=${encodeURIComponent(student.mssv)}`}>
+                  {student.name} · {student.mssv}
+                </Link>
+                {student.source === 'manual' ? ' · Bổ sung vào danh sách thi' : ''}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {results.isError && (
         <Alert variant="destructive">
