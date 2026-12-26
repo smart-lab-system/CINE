@@ -13,11 +13,21 @@ export const PLAYGROUND_COURSE_CODES = new Set([
   '4220003950', // Lập trình WWW (Java) → spring-boot
 ]);
 
+/**
+ * Bật "Chạy thử" cho bài nộp của sinh viên chỉ khi web và API cùng bật
+ * (API: PLAYGROUND_STUDENT_CODE_PREVIEW=true). Tắt mặc định, xem
+ * apps/api/src/playground/student-code-preview.ts.
+ */
+export function studentCodePreviewEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_PLAYGROUND_STUDENT_CODE_PREVIEW === 'true';
+}
+
 export function canOfferPlaygroundFromResult(opts: {
   courseCode?: string | null;
   deliverableType?: string | null;
   deliverableLanguage?: string | null;
 }): boolean {
+  if (!studentCodePreviewEnabled()) return false;
   const code = opts.courseCode?.trim() ?? '';
   return PLAYGROUND_COURSE_CODES.has(code);
 }

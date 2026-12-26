@@ -10,6 +10,7 @@ import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { PlaygroundService } from './playground.service';
+import { previewRequestHeaders } from './preview-request-headers';
 import {
   rewriteCssBody,
   rewriteHtmlBody,
@@ -62,7 +63,9 @@ export class PlaygroundProxyController {
 
     await new Promise<void>((resolve) => {
       const headers = {
-        ...stripHopByHop(req.headers as Record<string, string | string[] | undefined>),
+        ...previewRequestHeaders(
+          stripHopByHop(req.headers as Record<string, string | string[] | undefined>),
+        ),
         host: `127.0.0.1:${target.hostPort}`,
         // Uncompressed so we can rewrite HTML/CSS/JS absolute paths.
         'accept-encoding': 'identity',
